@@ -785,15 +785,17 @@
    "deps": [
     "A1-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "14.12",
    "planned_end": "16.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 371 passed (прогон координатора); ClamAV/S3 — на имитациях",
+   "commits": [
+    "d08e047"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -805,15 +807,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 371 passed, цикл копия-восстановление-сверка; внешнее хранилище и расписание не сделаны",
+   "commits": [
+    "13b5539"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

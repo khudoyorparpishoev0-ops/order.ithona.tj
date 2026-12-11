@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-11T20:37:14+00:00",
- "integration_head": "410230e",
+ "generated": "2026-12-11T20:41:28+00:00",
+ "integration_head": "29e6c1d",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "f45c278",
-   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
-   "ahead_of_integration": "0",
+   "head": "bd713df",
+   "head_subject": "AGENT-01 A1-03/A1-04/A1-08: 2FA, user management, sessions, rate limiting, RLS hardening",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
@@ -46,93 +46,94 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "f45c278",
-   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
-   "ahead_of_integration": "0",
+   "head": "7ae4b67",
+   "head_subject": "A2-01: главная книга (ledger) — двойная запись, неизменяемость, идемпотентность, RLS",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
     "updated": "2026-12-11",
-    "current_task": "A2-01 ledger — ждёт фундамент AGENT-01 (core, identity, RLS-контекст, audit)",
-    "last_completed_task": "A2-SYNC: FINANCIAL_MODEL, ACCOUNTING_RULES, WORKFLOWS приведены к решениям директора №2, 3, 6, 7, 8, 27, 28, 37; создан контракт LEDGER_IMPLEMENTATION_NOTES",
+    "current_task": "A2-02 treasury (счета, передачи через 1040, резервы, обмен, сверка, API)",
+    "last_completed_task": "A2-01 ledger: план счетов (сид при создании компании), JournalEntry/EntryLine, post_entry/reverse_entry, триггеры баланса и неизменяемости, RLS + конфиденциальность, периоды, временные начальные остатки, селекторы",
     "remaining_tasks": [
-     "A2-01 ledger",
-     "A2-02 treasury (счета, 1005, передачи, 1040)",
-     "A2-02r резервы по фонду валюты",
-     "A2-06 сверка кассы",
-     "A2-07 обмен валют",
+     "A2-02 treasury",
      "A2-08 adjustments",
-     "A2-10 временные начальные остатки",
-     "A2-09 периоды (T2)"
+     "A2-09 периоды: проверки перед закрытием (T2)"
     ],
     "changed_files": [
-     "docs/FINANCIAL_MODEL.md",
-     "docs/ACCOUNTING_RULES.md",
-     "docs/WORKFLOWS.md",
-     "docs/LEDGER_IMPLEMENTATION_NOTES.md",
-     "docs/checkpoints/agent-02.json"
+     "backend/apps/ledger/**"
     ],
     "last_commit": "см. git log agent/02-financial-core",
-    "test_results": "кода нет; документы: правки внесены скриптом с проверкой единственности каждой замены, диаграммы не менялись",
+    "test_results": "TEST_DB_SUFFIX=a02 pytest -q apps/ledger → 42 passed; ruff check apps/ledger → All checks passed!",
     "known_issues": [
-     "Числовые примеры после правок пересчитаны вручную, скриптом не проверялись",
-     "WF-12 (с чем сравнивать лимит бухгалтера) и WF-13 не утверждены — действует строгий вариант",
-     "DATABASE_SCHEMA, API_SPECIFICATION, TEST_PLAN, BUSINESS_PROCESSES, REPORTS_SPEC ещё содержат «расход датой документа / при регистрации» — их владельцам нужно привести к №37"
+     "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку (обход: вложенный transaction.atomic)",
+     "Нет core.selectors.get_rate — курс читается из FxRate напрямую",
+     "fin_app имеет DELETE на все таблицы — неизменяемость держат только триггеры",
+     "TRUNCATE проводок владельцем таблицы триггером не запрещён (нужен тестовой инфраструктуре flush)"
     ],
-    "dependencies": [
-     "AGENT-01: core.UUIDModel, CompanyScopedModel, MoneyField, Company, Currency, FxRate, нумератор, RLS-контекст, audit.services.record, фикстуры ролей"
-    ],
-    "next_action": "После слияния фундамента в develop: git merge develop в agent/02-financial-core, реализовать ledger по LEDGER_IMPLEMENTATION_NOTES §1–2, тесты L-01…L-10"
+    "dependencies": [],
+    "next_action": "Реализовать backend/apps/treasury по LEDGER_IMPLEMENTATION_NOTES §3; хук остатков регистрируется через apps.ledger.hooks.register_money_hook"
    }
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "f45c278",
-   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
+   "head": "95b5a76",
+   "head_subject": "AGENT-03 checkpoint: counterparties, expenses, projects",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
-    "updated": "2026-12-11",
     "branch": "agent/03-business-finance",
-    "worktree": "/home/user/wt/a03",
-    "current_task": null,
-    "last_completed_task": "A3-SYNC: синхронизация документов с решениями директора, подтверждение маршрутов API, план реализации заявок",
-    "remaining_tasks": [
+    "updated": "2026-12-11",
+    "last_completed": [
      "A3-01 counterparties",
-     "A3-02 projects",
-     "A3-02b бюджеты и бюджетный контроль",
-     "A2-03 requests (передан AGENT-03)",
-     "A2-04 accountable (передан AGENT-03)",
-     "A2-05 документальное закрытие и признание расхода",
-     "A3-03 receivables",
-     "A3-05a категории расходов"
+     "A3-05a expenses",
+     "A3-02 projects/contracts/budgets",
+     "A3-02b budget control (base)"
     ],
-    "changed_files": [
-     "docs/OPEN_QUESTIONS.md",
-     "docs/BUSINESS_PROCESSES.md",
-     "docs/PROJECT_SCOPE.md",
-     "docs/BUSINESS_REQUIREMENTS.md",
-     "docs/API_ROUTE_CONFIRMATION_A03.md",
-     "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
-     "docs/checkpoints/agent-03.json"
+    "current_task": null,
+    "commits": "c6c6803 1790b76 4ce3e13 ",
+    "tests": {
+     "command": "TEST_DB_SUFFIX=a03 pytest -q apps/counterparties apps/projects apps/expenses",
+     "result": "108 passed",
+     "full_backend": "141 passed",
+     "ruff": "All checks passed!"
+    },
+    "changed_paths": [
+     "backend/apps/counterparties/",
+     "backend/apps/expenses/",
+     "backend/apps/projects/"
     ],
-    "last_commit": "см. git log -1 ветки agent/03-business-finance",
-    "test_results": "нет: кода ещё нет, только документы",
-    "errors_found": [
-     "9 мест контракта API требуют изменения (docs/API_ROUTE_CONFIRMATION_A03.md), главное — признание расхода после проверки документа"
+    "interfaces_for_requests": [
+     "projects.services.check_budget(project_id, budget_item, amount_base, exclude_request_id=None) -> BudgetCheck",
+     "projects.services.ensure_within_budget(project_id, budget_item, amount_base, payment_request_id=None)",
+     "projects.services.register_occupancy_provider(fn(project_id, budget_item, exclude_request_id=None) -> Decimal)",
+     "projects.services.register_contract_operations_check(fn(contract_id) -> bool)",
+     "projects.services.approve_overrun(project_id=, budget_item=, amount=, reason=, payment_request_id=, idempotency_key=)",
+     "projects.selectors.project_lookup / is_open_for_requests / budget_limits",
+     "expenses.selectors.required_documents(category_id, amount_base, payment_form) / get_category",
+     "expenses.services.seed_defaults(company_id)",
+     "counterparties.selectors.supplier_lookup / get_supplier / get_customer",
+     "counterparties.api.common: roles_or_404, method_roles, idempotency_key, get_or_404"
     ],
-    "dependencies": [
-     "фундамент AGENT-01 (core, identity, базовые классы)",
-     "ledger.services.post_entry и treasury (резервы, передачи) от AGENT-02 — для шагов 3+"
+    "not_done": [
+     "occupancy provider (decision 28) - registered by requests module (A3-03)",
+     "contract operations check - registered by receivables",
+     "seed_defaults is not called automatically on company creation",
+     "contract stage edit/delete endpoints",
+     "true concurrency test of budget line lock (needs requests approval flow)"
     ],
-    "next_action": "После сдачи фундамента AGENT-01: counterparties и projects (не зависят от ledger), затем requests по docs/REQUESTS_IMPLEMENTATION_NOTES.md"
+    "open_points": [
+     "No approved budget or line => limit 0 => EXCEEDED (strict), needs CEO overrun approval",
+     "Document thresholds 10000/1000 TJS are WF-5 proposal defaults, not approved"
+    ],
+    "next_action": "A3-03 requests after ledger/treasury services land"
    }
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "b5bd652",
-   "head_subject": "Integrate frontend scaffold and final design track docs (unit 54, e2e 22 passed)",
-   "ahead_of_integration": "0",
+   "head": "81d23e3",
+   "head_subject": "API v0.3: расход после проверки документа, fact_date, резерв по фонду, сверка auth с кодом",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",

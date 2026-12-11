@@ -134,7 +134,7 @@ def _one(conn, sql, params=None):
     return conn.execute(sql, params).fetchone()[0]
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_real_connection_as_app_role_enforces_rls_and_immutability(app_login_role):
     """D-04: проверки через настоящее соединение роли без SUPERUSER — без SET ROLE и без обёрток приложения."""
     a, b = make_company("ООО «А»"), make_company("ООО «Б»")

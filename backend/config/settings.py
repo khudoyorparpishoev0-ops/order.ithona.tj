@@ -137,7 +137,8 @@ LOGIN_FAILURES_PER_ACCOUNT = 5  # неудачных входов в одну у
 MFA_FAILURES_LIMIT = 5  # неверных кодов второго фактора за окно
 MFA_LOCK_WINDOW = 900
 # Анонимные запросы к API ограничиваются до проверки прав (иначе отказ 401/403 обходил бы троттлинг).
-ANON_API_RATE_LIMIT = int(env("ANON_API_RATE_LIMIT", "120"))  # запросов с одного адреса за окно
+# В разработке и тестах предел высокий (обходы всех маршрутов тест-стражами); в production — 120 в минуту.
+ANON_API_RATE_LIMIT = int(env("ANON_API_RATE_LIMIT", "5000" if DEBUG else "120"))  # запросов с адреса за окно
 ANON_API_RATE_WINDOW = 60
 # Сколько доверенных прокси стоит перед приложением (0 — X-Forwarded-For игнорируется).
 TRUSTED_PROXY_COUNT = int(env("TRUSTED_PROXY_COUNT", "0"))

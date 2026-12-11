@@ -29,7 +29,10 @@ dev = [
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers"
-markers = ["concurrency: tests that use real concurrent transactions"]
+markers = [
+  "concurrency: tests that use real concurrent transactions",
+  "backup: tests that run the real backup/restore cycle (pg_dump, age, pg_restore)",
+]
 
 [tool.ruff]
 line-length = 120

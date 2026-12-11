@@ -82,7 +82,7 @@ def test_database_trigger_enforces_allocation_limit_without_service(ctx):
 
 
 @pytest.mark.concurrency
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_concurrent_allocations_do_not_overspend_document(company, users):
     user = users["ACCOUNTANT"]
     with rls.rls_context(company.pk, user.pk, "ACCOUNTANT"):

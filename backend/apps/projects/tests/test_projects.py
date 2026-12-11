@@ -33,9 +33,13 @@ def idem():
 
 @pytest.fixture(autouse=True)
 def _reset_hooks():
-    yield
+    """Тесты проектов подменяют провайдер занятости; после теста возвращаются зарегистрированные модулями."""
+    provider, checks = services._occupancy_provider, list(services._contract_operation_checks)
     services.reset_occupancy_provider()
     services._contract_operation_checks.clear()
+    yield
+    services.register_occupancy_provider(provider)
+    services._contract_operation_checks[:] = checks
 
 
 @pytest.fixture

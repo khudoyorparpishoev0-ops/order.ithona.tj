@@ -31,3 +31,12 @@ def approved_budget(project_id):
 def budget_limits(project_id) -> dict[str, Decimal]:
     budget = approved_budget(project_id)
     return {line.budget_item: line.amount for line in budget.lines.all()} if budget else {}
+
+
+def get_stage(stage_id, contract_id=None):
+    from .models import ContractStage
+
+    qs = ContractStage.objects.filter(pk=stage_id)
+    if contract_id is not None:
+        qs = qs.filter(contract_id=contract_id)
+    return qs.first()

@@ -167,3 +167,18 @@ def test_direct_treasury_confirmation_keeps_accountable_in_sync(flow):
     issues = flow.ok("ACCOUNTANT", "GET", "/accountable/issues")["results"]
     assert next(i for i in issues if i["id"] == row["id"])["status"] == "RECEIVED"
     assert _mine(flow)["balance"] == D("400.00")
+
+
+@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-22: оплата из кассы не учитывает уже выданное под отчёт по той же "
+                                       "заявке — из кассы уходит вдвое больше утверждённого без решения директора")
+def test_issue_plus_cash_payment_cannot_exceed_approved(flow):
+    """ТЗ §13: превышение утверждённой суммы требует разрешения директора. Утверждено 300: всё выдано под отчёт,
+    после этого кассир не должен без разрешения оплатить из кассы ещё 300 по той же заявке."""
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    office = flow.account_balance("office")
+    _issue(flow, rid, "300.00")
+    resp = flow.call(
+        "CASHIER", "POST", f"/payment-requests/{rid}/payments",
+        {"source_money_account_id": str(flow.w["office"].pk), "amount": "300.00"})
+    assert resp.status_code in (409, 422), f"оплата прошла: {resp.status_code}"
+    assert office - flow.account_balance("office") == D("300.00")

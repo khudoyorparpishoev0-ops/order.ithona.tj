@@ -74,7 +74,7 @@ class Flow:
     def client(self, who):
         ident = who if isinstance(who, str) else str(who.pk)
         if ident not in self.clients:
-            self.clients[ident] = self._mk(who)
+            self.clients[ident] = self._mk(self.users[who] if isinstance(who, str) else who)
         return self.clients[ident]
 
     def call(self, who, method, path, body=None, expect=None, idem=None):

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT-HONA FINANCE — дорожная карта</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16202b;--mute:#5d6b7a;--line:#dfe4ea;--accent:#1d5fd1;
+--done:#1a7f4b;--prog:#1d5fd1;--plan:#6b7785;--block:#b45309;--wait:#8a94a0;--hl:#fff4d6}
+@media(prefers-color-scheme:dark){:root{--bg:#10151b;--card:#1a212a;--ink:#e8edf2;--mute:#9aa7b4;--line:#2c3642;--accent:#6ea4ff;
+--done:#4cc38a;--prog:#6ea4ff;--plan:#9aa7b4;--block:#f0a04b;--wait:#7b8794;--hl:#3a3115}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 24px 8px}
+h1{margin:0 0 4px;font-size:22px}
+.note{color:var(--mute);max-width:900px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 24px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+select,input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input{flex:1;min-width:160px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{padding:16px 24px 48px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile b{display:block;font-size:13px}
+.tile small{color:var(--mute);display:block;min-height:2.6em}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;background:var(--done)}
+.num{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mute)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:12px;overflow-x:auto;align-items:start}
+.col{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:230px}
+.col h2{font-size:15px;margin:0}
+.col .d{color:var(--mute);font-size:12px;margin-bottom:8px}
+.task{border:1px solid var(--line);border-left:4px solid var(--wait);border-radius:8px;padding:8px;margin-top:8px;cursor:pointer;background:var(--bg)}
+.task:focus{outline:2px solid var(--accent)}
+.task .id{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.task .t{font-size:13px}
+.task .tr{font-size:11px;color:var(--mute)}
+.s-done{border-left-color:var(--done)}.s-in_progress{border-left-color:var(--prog)}.s-planned{border-left-color:var(--plan)}.s-blocked{border-left-color:var(--block)}
+.task.sel{outline:2px solid var(--accent)}
+.task.dep{background:var(--hl)}
+.task.dim{opacity:.3}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 14px;font-size:13px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+#detail{position:fixed;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.2);display:none;z-index:9}
+#detail h3{margin:0 0 6px;font-size:15px}
+#detail p{margin:4px 0;font-size:13px}
+#detail button{float:right;padding:2px 8px}
+table{border-collapse:collapse;margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:10px;width:100%;max-width:720px}
+td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+@media(max-width:800px){.board{grid-template-columns:1fr}.bar{position:static}}
+</style>
+</head>
+<body>
+<header>
+<h1>IT-HONA FINANCE — дорожная карта разработки</h1>
+<div class="note" id="note"></div>
+</header>
+<div class="bar">
+<input id="q" type="search" placeholder="Поиск по задачам" aria-label="Поиск по задачам">
+<select id="ftrack" aria-label="Направление"></select>
+<select id="fstatus" aria-label="Статус"></select>
+<button id="reset">Сбросить</button>
+</div>
+<main>
+<div class="sum" id="sum"></div>
+<div class="legend" id="legend"></div>
+<div class="board" id="board"></div>
+<h2 style="font-size:17px;margin-top:28px">Контрольные точки</h2>
+<table id="ms"></table>
+</main>
+<aside id="detail" role="dialog" aria-live="polite"></aside>
+<script>
+const D=/*__DATA__*/null;
+const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const byId=Object.fromEntries(D.tasks.map(t=>[t.id,t])),tr=Object.fromEntries(D.tracks.map(t=>[t.id,t]));
+const colors={done:'--done',in_progress:'--prog',planned:'--plan',blocked:'--block',waiting:'--wait'};
+let sel=null;
+$('#note').textContent='Обновлено '+D.updated+'. '+D.note;
+function opts(node,first,items){node.append(new Option(first,''));items.forEach(([v,l])=>node.append(new Option(l,v)))}
+opts($('#ftrack'),'Все направления',D.tracks.map(t=>[t.id,t.title+' — '+t.role]));
+opts($('#fstatus'),'Все статусы',Object.entries(D.statuses));
+Object.entries(D.statuses).forEach(([k,v])=>{const s=el('span',null,v);s.style.setProperty('--c','var('+colors[k]+')');$('#legend').append(s)});
+D.tracks.forEach(t=>{const ts=D.tasks.filter(x=>x.track===t.id),dn=ts.filter(x=>x.status==='done').length,ip=ts.filter(x=>x.status==='in_progress').length;
+ const d=el('div','tile');d.append(el('b',null,t.title),el('small',null,t.role));
+ const m=el('div','meter'),i=el('i');i.style.width=(ts.length?100*dn/ts.length:0)+'%';m.append(i);d.append(m);
+ d.append(el('div','num','Готово '+dn+' из '+ts.length+(ip?' · в работе '+ip:'')));$('#sum').append(d)});
+function deps(id,seen=new Set()){(byId[id].deps||[]).forEach(d=>{if(!seen.has(d)){seen.add(d);deps(d,seen)}});return seen}
+function render(){const q=$('#q').value.trim().toLowerCase(),ft=$('#ftrack').value,fs=$('#fstatus').value;
+ const up=sel?deps(sel):new Set(),down=sel?new Set(D.tasks.filter(t=>deps(t.id).has(sel)).map(t=>t.id)):new Set();
+ $('#board').replaceChildren(...D.waves.map(w=>{const c=el('section','col');c.append(el('h2',null,w.title),el('div','d',w.dates+' · '+w.summary));
+  D.tasks.filter(t=>t.wave===w.id&&(!ft||t.track===ft)&&(!fs||t.status===fs)&&(!q||(t.id+' '+t.title).toLowerCase().includes(q))).forEach(t=>{
+   const k=el('div','task s-'+t.status);k.tabIndex=0;k.append(el('div','id',t.id+' · '+D.statuses[t.status]),el('div','t',t.title),el('div','tr',tr[t.track].title));
+   if(sel){if(t.id===sel)k.classList.add('sel');else if(up.has(t.id)||down.has(t.id))k.classList.add('dep');else k.classList.add('dim')}
+   const go=()=>{sel=sel===t.id?null:t.id;render();detail()};k.onclick=go;k.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};c.append(k)});
+  return c}))}
+function detail(){const b=$('#detail');if(!sel){b.style.display='none';return}const t=byId[sel];
+ const need=(t.deps||[]).map(d=>d+' — '+byId[d].title),opens=D.tasks.filter(x=>(x.deps||[]).includes(sel)).map(x=>x.id+' — '+x.title);
+ const x=el('button',null,'×');x.setAttribute('aria-label','Закрыть');x.onclick=()=>{sel=null;render();detail()};
+ b.replaceChildren(x,el('h3',null,t.id+' · '+t.title),el('p',null,tr[t.track].title+' — '+tr[t.track].role),el('p',null,'Статус: '+D.statuses[t.status]),
+  el('p',null,'Зависит от: '+(need.join('; ')||'—')),el('p',null,'Открывает: '+(opens.join('; ')||'—')),el('p',null,'Всего предшествующих задач в цепочке: '+deps(sel).size));
+ b.style.display='block'}
+['q','ftrack','fstatus'].forEach(i=>$('#'+i).addEventListener('input',render));
+$('#reset').onclick=()=>{$('#q').value='';$('#ftrack').value='';$('#fstatus').value='';sel=null;render();detail()};
+const h=el('tr');h.append(el('th',null,'Дата'),el('th',null,'Событие'));$('#ms').append(h);
+D.milestones.forEach(m=>{const r=el('tr');r.append(el('td',null,m.date),el('td',null,m.title));$('#ms').append(r)});
+render();
+</script>
+</body>
+</html>

@@ -1076,8 +1076,12 @@ def close_checks(company_id, period_type, start_date, end_date) -> list:
     issues = []
     cash_kinds = (K.OFFICE_CASH, K.HOME_CASH, K.CEO_ON_HAND)
     accounts = {a.pk: a for a in MoneyAccount.unscoped.filter(company_id=company_id, kind__in=[*cash_kinds, K.BANK])}
+    # Исторические проводки 2026 (и их сторно) физически сверить по дням нельзя: их контроль — сверка остатков
+    # на 31.12.2026 при замене источника остатков (канон §9.3). Сторно временных остатков — то же самое.
     moves = (EntryLine.unscoped.filter(company_id=company_id, money_account_id__in=list(accounts),
                                        entry_date__gte=start_date, entry_date__lte=end_date)
+             .exclude(entry__is_historical=True)
+             .exclude(entry__operation_type="REVERSAL", entry__reversal_of__operation_type="OPENING_PROVISIONAL")
              .values_list("money_account_id", "entry_date").distinct())
     recs = {(r.money_account_id, r.day): r for r in CashReconciliation.unscoped.filter(
         company_id=company_id, day__gte=start_date, day__lte=end_date)}

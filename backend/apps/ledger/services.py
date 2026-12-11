@@ -225,7 +225,10 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     money_ids = {ln.money_account_id for ln in norm if ln.money_account_id}
     # День кассы закрывает сверка фактического остатка; строка с amount = 0 (переоценка) его не меняет.
     day_scope = {ln.money_account_id for ln in norm if ln.money_account_id and ln.amount != 0}
-    if not _year_closing.get() and is_period_closed(company_id, entry_date, day_scope):
+    # Замена источника остатков (канон §9.3) проводит историю 2026 и сторно временных остатков датами 2026 года
+    # даже в закрытые сверкой дни: иначе на 01.01.2027 были бы активны оба источника. Остатки статей при этом
+    # обязаны совпасть до и после замены (контроль в switch_opening_source), операции 2027 не затрагиваются.
+    if not _year_closing.get() and not _switching.get() and is_period_closed(company_id, entry_date, day_scope):
         raise PeriodClosed("Период закрыт")
 
     # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем запись
@@ -623,13 +626,13 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
                     fact_date=e.get("fact_date"), doc_confirmation=e.get("doc_confirmation", "UNCONFIRMED"),
                     source_type=e.get("source_type", ""), source_id=e.get("source_id"),
                 )
+        reversed_ids = []
+        for entry in _active_provisional(company_id).order_by("entry_date", "number"):
+            reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
+                          idempotency_key=f"opening-switch:{entry.pk}", entry_date=entry.entry_date, reason=reason)
+            reversed_ids.append(str(entry.pk))
     finally:
         _switching.reset(token)
-    reversed_ids = []
-    for entry in _active_provisional(company_id).order_by("entry_date", "number"):
-        reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
-                      idempotency_key=f"opening-switch:{entry.pk}", entry_date=entry.entry_date, reason=reason)
-        reversed_ids.append(str(entry.pk))
     after = balance_sheet_snapshot(company_id)
     if after != before:
         diff = [{"account": k[0], "currency": k[1], "before": [str(x) for x in before.get(k, ("0.00", "0.00"))],

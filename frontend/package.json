@@ -1,0 +1,36 @@
+{
+  "name": "it-hona-finance-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev -p 3000",
+    "dev:mock": "USE_MOCK_API=1 node scripts/dev-with-mock.mjs",
+    "mock": "node mock/server.mjs",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "NEXT_TELEMETRY_DISABLED=1 next start -p 3000",
+    "lint": "NEXT_TELEMETRY_DISABLED=1 next lint --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "gen:routes": "node scripts/gen-routes.mjs"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "next-intl": "4.17.2",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.10.2",
+    "@types/react": "19.0.2",
+    "@types/react-dom": "19.0.2",
+    "autoprefixer": "10.4.20",
+    "eslint": "8.57.1",
+    "eslint-config-next": "15.5.29",
+    "postcss": "8.5.35",
+    "tailwindcss": "3.4.17",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

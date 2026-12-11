@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { MENU_IDS, RELEASED_WAVES, menuFor, resolvePage } from "@/lib/nav/access";
+import { PAGES } from "@/lib/nav/routes.generated";
+import { ROLES, type Role } from "@/lib/nav/types";
+
+const NON_CEO = ROLES.filter((r) => r !== "CEO");
+const CONFIDENTIAL = ["/money", "/money/home-cash", "/money/ceo-cash", "/money/in-transit", "/reservations", "/ledger", "/receipts", "/receivables", "/projects", "/budgets", "/periods", "/audit", "/settings", "/settings/users", "/approvals", "/money/opening-balances"];
+
+describe("таблица страниц", () => {
+  it("130 страниц без повторов идентификаторов; волны T1 79 / T2 43 / T3 8", () => {
+    expect(PAGES.length).toBe(130);
+    expect(new Set(PAGES.map((p) => p.id)).size).toBe(130);
+    const by = (w: string) => PAGES.filter((p) => p.wave === w).length;
+    expect([by("T1"), by("T2"), by("T3")]).toEqual([79, 43, 8]);
+  });
+  it("выпущена только волна T1", () => {
+    expect([...RELEASED_WAVES]).toEqual(["T1"]);
+  });
+});
+
+describe("resolvePage — серверная проверка доступа по роли", () => {
+  it.each(NON_CEO)("%s не открывает конфиденциальные разделы директора", (role) => {
+    for (const path of CONFIDENTIAL) expect(resolvePage(path, role), `${role} ${path}`).toBeNull();
+  });
+  it("директор открывает домашнюю кассу и счёт 1005", () => {
+    expect(resolvePage("/money/home-cash", "CEO")?.id).toBe("P-022");
+    expect(resolvePage("/money/ceo-cash", "CEO")?.id).toBe("P-021");
+  });
+  it("/dashboard ведёт каждую роль на собственную панель", () => {
+    const ids = Object.fromEntries(ROLES.map((r) => [r, resolvePage("/dashboard", r)?.id]));
+    expect(ids).toEqual({ CEO: "P-010", CASHIER: "P-011", ACCOUNTANT: "P-012", CHIEF_ENGINEER: "P-013", REQUESTER: "P-014" });
+  });
+  it("параметры маршрута сопоставляются, точный путь имеет приоритет", () => {
+    expect(resolvePage("/requests/42", "REQUESTER")?.id).toBe("P-043");
+    expect(resolvePage("/requests/new", "REQUESTER")?.id).toBe("P-041");
+    expect(resolvePage("/requests/new", "CASHIER")).toBeNull();
+    expect(resolvePage("/transfers/42", "CASHIER")).toBeNull();
+  });
+  it("страницы будущих волн не существуют даже для директора", () => {
+    const future = PAGES.filter((p) => p.wave !== "T1" && !p.route.includes(":"));
+    expect(future.length).toBeGreaterThan(0);
+    for (const p of future) {
+      const hit = resolvePage(p.route, "CEO");
+      expect(hit === null || hit.wave === "T1", p.route).toBe(true);
+    }
+  });
+  it("несуществующий адрес и анонимные страницы не разрешаются", () => {
+    expect(resolvePage("/nope", "CEO")).toBeNull();
+    expect(resolvePage("/login", "CEO")).toBeNull();
+  });
+});
+
+describe("меню ролей", () => {
+  it.each(ROLES)("%s: каждый пункт — выпущенная страница, доступная этой роли", (role: Role) => {
+    const menu = menuFor(role, "ru");
+    expect(menu.length).toBe(MENU_IDS[role].length);
+    for (const item of menu) {
+      const page = resolvePage(item.href, role);
+      expect(page?.id, item.href).toBe(item.id);
+      expect(page?.wave).toBe("T1");
+    }
+  });
+  it.each(NON_CEO)("%s: в меню нет домашней кассы и денег у директора", (role) => {
+    for (const locale of ["ru", "en", "tg"] as const) {
+      const text = JSON.stringify(menuFor(role, locale));
+      expect(text).not.toMatch(/home-cash|ceo-cash|Домашняя касса|Home cash|у генерального директора/i);
+    }
+  });
+  it("названия меню переведены", () => {
+    expect(menuFor("REQUESTER", "en").map((m) => m.label)).not.toEqual(menuFor("REQUESTER", "ru").map((m) => m.label));
+    expect(menuFor("REQUESTER", "tg").map((m) => m.label)).not.toEqual(menuFor("REQUESTER", "ru").map((m) => m.label));
+  });
+});

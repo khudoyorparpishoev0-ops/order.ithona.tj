@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { HIDDEN_AMOUNT, formatAmount, formatMoney, isDecimalString, moneySign, parseAmountInput } from "@/lib/money";
+
+const NBSP = " ";
+const MINUS = "−";
+
+describe("formatAmount", () => {
+  it("ru: пробел между разрядами и запятая", () => {
+    expect(formatAmount("1234567.5", "ru")).toBe(`1${NBSP}234${NBSP}567,50`);
+    expect(formatAmount("0", "ru")).toBe("0,00");
+    expect(formatAmount("999.99", "ru")).toBe("999,99");
+  });
+  it("tg: как ru", () => {
+    expect(formatAmount("30000.00", "tg")).toBe(`30${NBSP}000,00`);
+  });
+  it("en: запятая между разрядами и точка", () => {
+    expect(formatAmount("1234567.5", "en")).toBe("1,234,567.50");
+  });
+  it("отрицательные суммы — с типографским минусом", () => {
+    expect(formatAmount("-850.00", "ru")).toBe(`${MINUS}850,00`);
+    expect(formatAmount("-1000", "en")).toBe(`${MINUS}1,000.00`);
+  });
+  it("не теряет точность на суммах больше 2^53", () => {
+    expect(formatAmount("12345678901234567890.12", "en")).toBe("12,345,678,901,234,567,890.12");
+    expect(formatAmount("9007199254740993.01", "ru")).toBe(`9${NBSP}007${NBSP}199${NBSP}254${NBSP}740${NBSP}993,01`);
+  });
+  it("классический пример ошибки float: 0.1 + 0.2 не участвует — строка выводится как есть", () => {
+    expect(formatAmount("0.30", "en")).toBe("0.30");
+  });
+  it("отклоняет не-Decimal и лишние знаки", () => {
+    for (const bad of ["1e3", "abc", "", "1,5", "1.", ".5", "NaN", "1.005"]) expect(() => formatAmount(bad, "ru"), bad).toThrow();
+  });
+  it("допускает незначащие нули после двух знаков", () => {
+    expect(formatAmount("10.5000", "en")).toBe("10.50");
+  });
+});
+
+describe("formatMoney", () => {
+  it("добавляет код валюты", () => {
+    expect(formatMoney("100", "TJS", "ru")).toBe(`100,00${NBSP}TJS`);
+    expect(formatMoney("100", "USD", "en")).toBe(`100.00${NBSP}USD`);
+  });
+  it("режим «скрыть суммы» не выводит ни одной цифры", () => {
+    const out = formatMoney("123456.78", "TJS", "ru", { hidden: true });
+    expect(out).toContain(HIDDEN_AMOUNT);
+    expect(out).not.toMatch(/\d/);
+  });
+});
+
+describe("вспомогательные функции", () => {
+  it("isDecimalString", () => {
+    expect(isDecimalString("12.30")).toBe(true);
+    expect(isDecimalString("-0.01")).toBe(true);
+    expect(isDecimalString(12.3)).toBe(false);
+    expect(isDecimalString("12,30")).toBe(false);
+  });
+  it("moneySign", () => {
+    expect(moneySign("-0.01")).toBe("negative");
+    expect(moneySign("0.00")).toBe("zero");
+    expect(moneySign("-0.00")).toBe("zero");
+    expect(moneySign("5")).toBe("positive");
+  });
+  it("parseAmountInput принимает запятую и пробелы, возвращает строку Decimal", () => {
+    expect(parseAmountInput("1 234,5")).toBe("1234.50");
+    expect(parseAmountInput("1234.56")).toBe("1234.56");
+    expect(parseAmountInput("12.345")).toBeNull();
+    expect(parseAmountInput("abc")).toBeNull();
+    expect(parseAmountInput("")).toBeNull();
+  });
+});

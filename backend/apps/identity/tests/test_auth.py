@@ -111,9 +111,9 @@ def test_view_without_declared_permissions_is_denied_even_for_ceo(ceo):
 def test_role_permissions(users):
     assert _call(_CeoOnly, users[Role.CEO]) == 200
     for role in (Role.CASHIER, Role.ACCOUNTANT, Role.CHIEF_ENGINEER, Role.REQUESTER):
-        assert _call(_CeoOnly, users[role]) == 403
+        assert _call(_CeoOnly, users[role]) == 404  # закрытый для роли ресурс «не существует»
     assert _call(_CashierOrAccountant, users[Role.CASHIER]) == 200
-    assert _call(_CashierOrAccountant, users[Role.CEO]) == 403
+    assert _call(_CashierOrAccountant, users[Role.CEO]) == 404
 
 
 def test_role_permission_requires_second_factor(ceo):

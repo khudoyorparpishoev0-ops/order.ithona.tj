@@ -120,3 +120,20 @@ def test_every_command_leaves_audit_event_with_actor(env):
     assert not missing, missing
     # каждая проводка книги тоже оставила событие
     assert any(a == "ledger.entry_posted" for a, _, _ in events) and payment.entry_id
+
+
+def test_refused_close_is_audited_even_though_request_is_rolled_back(env, api_client_for):
+    """Отказ в закрытии (бухгалтер при лимите 0, решение №7) фиксируется в журнале, хотя команда откатилась."""
+    import uuid
+
+    from apps.requests.models import PaymentRequest
+
+    req = approved_request(env, amount="900.00", category="STATIONERY", project=False)
+    pay(env, env.cashier, req, "900.00")
+    alloc = add_doc(env, env.accountant, req, "900.00", doc_type="CASH_RECEIPT")
+    verify(env, env.ceo, req, alloc)
+    refused = api_client_for("ACCOUNTANT").post(f"/api/v1/payment-requests/{req.pk}/close", {}, format="json",
+                                                HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert refused.status_code >= 400 and not PaymentRequest.unscoped.get(pk=req.pk).is_closed
+    event = AuditEvent.objects.filter(company=env.company, action="request.close_refused").get()
+    assert (event.actor_id, event.actor_role, event.object_id) == (env.accountant.pk, "ACCOUNTANT", str(req.pk))

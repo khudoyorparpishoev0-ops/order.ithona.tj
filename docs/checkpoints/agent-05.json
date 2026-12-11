@@ -1,0 +1,35 @@
+{
+ "agent": "AGENT-05",
+ "updated": "2026-12-11",
+ "branch": "agent/05-ai-audit-qa",
+ "current_task": null,
+ "last_completed": "A5-AUDIT: адресная перепроверка находок, TEST_PLAN (72 сценария), TEST_RESULTS, TEST_INFRA_NOTES, RISK_REGISTER",
+ "remaining": [
+  "A5-01 тестовая инфраструктура и property-тесты ledger (ждёт фундамент AGENT-01 и ledger AGENT-02)",
+  "A5-03 security-тесты",
+  "A5-02a независимые тесты сценариев T1",
+  "A5-10 учения по восстановлению",
+  "A5-09a e2e"
+ ],
+ "changed_files": [
+  "docs/AUDIT_FINDINGS.md",
+  "docs/TEST_PLAN.md",
+  "docs/TEST_RESULTS.md",
+  "docs/TEST_INFRA_NOTES.md",
+  "docs/RISK_REGISTER.md",
+  "docs/checkpoints/agent-05.json"
+ ],
+ "last_commit": "6e93041 и следующий коммит ветки agent/05-ai-audit-qa",
+ "test_results": "прогонов кода нет; 0 из 72 сценариев автоматизировано",
+ "errors_found": [
+  "S-01: документы AGENT-02/04/01 описывают признание расхода при регистрации, а не после проверки (№37)",
+  "S-04: LABOR отсутствует в четырёх артефактах",
+  "S-03: п. 7.3 помечен как предложение; закрытые заявки считаются иначе, чем в каноне §10",
+  "S-08: кто проверяет документ — вопрос 43 не утверждён"
+ ],
+ "dependencies": [
+  "фундамент backend (AGENT-01)",
+  "ledger (AGENT-02)"
+ ],
+ "next_action": "После слияния фундамента: tests/conftest.py, фабрики, RLS-тест (TEST_INFRA_NOTES §9 п. 1)"
+}

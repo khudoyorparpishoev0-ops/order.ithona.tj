@@ -4,6 +4,8 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
+from apps.core.hidden import HiddenFromRole
+
 from .models import Role
 
 MFA_SESSION_KEY = "mfa_ok"
@@ -49,7 +51,12 @@ def HasRole(*roles: str):  # noqa: N802 — фабрика классов
         allowed_roles = frozenset(roles)
 
         def has_permission(self, request, view):
-            return super().has_permission(request, view) and request.user.role in self.allowed_roles
+            if not super().has_permission(request, view):
+                return False  # нет полноценной сессии — 403, как на любом защищённом маршруте
+            if request.user.role not in self.allowed_roles:
+                # Канон: ресурс, закрытый для роли, для неё не существует — 404, неотличимо от отсутствующего.
+                raise HiddenFromRole()
+            return True
 
     _HasRole.__name__ = "HasRole_" + "_".join(sorted(roles))
     return _HasRole

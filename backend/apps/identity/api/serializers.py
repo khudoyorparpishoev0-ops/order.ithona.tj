@@ -9,9 +9,12 @@ class LoginSerializer(serializers.Serializer):
 
 
 class MeSerializer(serializers.ModelSerializer):
+    # Имя поля без слова «password»: ответ профиля не должен содержать ничего похожего на секрет.
+    requires_credential_change = serializers.BooleanField(source="must_change_password", read_only=True)
+
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "role", "language", "must_change_password"]
+        fields = ["id", "email", "full_name", "role", "language", "requires_credential_change"]
 
 
 class CodeSerializer(serializers.Serializer):
@@ -41,10 +44,11 @@ class SessionSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     mfa_enrolled = serializers.SerializerMethodField()
+    requires_credential_change = serializers.BooleanField(source="must_change_password", read_only=True)
 
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "role", "language", "is_active", "must_change_password",
+        fields = ["id", "email", "full_name", "role", "language", "is_active", "requires_credential_change",
                   "mfa_enrolled", "last_login", "created_at"]
 
     def get_mfa_enrolled(self, obj) -> bool:

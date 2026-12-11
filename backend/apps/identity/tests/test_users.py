@@ -22,12 +22,15 @@ def test_ceo_creates_user_with_temporary_password(api_client_for, company, ceo):
 @pytest.mark.parametrize("role", [Role.CASHIER, Role.ACCOUNTANT, Role.CHIEF_ENGINEER, Role.REQUESTER])
 def test_non_ceo_cannot_manage_users(api_client_for, users, role):
     client, target = api_client_for(role), users[Role.REQUESTER]
-    assert client.get("/api/v1/users").status_code == 403
-    assert client.post("/api/v1/users", NEW).status_code == 403
-    assert client.get(f"/api/v1/users/{target.pk}").status_code == 403
+    assert client.get("/api/v1/users").status_code == 404
+    assert client.post("/api/v1/users", NEW).status_code == 404
+    assert client.get(f"/api/v1/users/{target.pk}").status_code == 404
     for action in ("block", "unblock", "change-role", "reset-2fa", "set-password", "terminate-sessions"):
-        assert client.post(f"/api/v1/users/{target.pk}/{action}", {"role": "CASHIER"}).status_code == 403
-    assert client.get("/api/v1/security/login-attempts").status_code == 403
+        assert client.post(f"/api/v1/users/{target.pk}/{action}", {"role": "CASHIER"}).status_code == 404
+    assert client.get("/api/v1/security/login-attempts").status_code == 404
+    # Ответ неотличим от несуществующего маршрута/объекта.
+    missing = client.get("/api/v1/users/00000000-0000-7000-8000-000000000000")
+    assert missing.status_code == 404 and missing.data == client.get(f"/api/v1/users/{target.pk}").data
     assert not User.objects.filter(email="new.user@example.test").exists()
     # Отказ записан в аудит, хотя транзакция запроса откатилась.
     assert AuditEvent.objects.filter(action="security.access_denied", actor_id=users[role].pk).count() >= 9
@@ -106,7 +109,7 @@ def test_reset_2fa_removes_device_and_codes(api_client_for, users):
 def test_set_password_forces_change(api_client_for, users):
     target = users[Role.CASHIER]
     resp = api_client_for(Role.CEO).post(f"/api/v1/users/{target.pk}/set-password", {"password": "Temp-password-98765"})
-    assert resp.status_code == 200 and resp.data["must_change_password"] is True
+    assert resp.status_code == 200 and resp.data["requires_credential_change"] is True
     target.refresh_from_db()
     assert target.check_password("Temp-password-98765")
     assert AuditEvent.objects.filter(action="user.password_reset", object_id=str(target.pk)).exists()

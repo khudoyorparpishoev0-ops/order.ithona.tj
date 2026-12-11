@@ -4,6 +4,8 @@ from rest_framework import exceptions
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
+from .hidden import HiddenFromRole
+
 
 class DomainError(exceptions.APIException):
     """Бизнес-ошибка с машинным кодом: raise DomainError("insufficient_funds", "…", status=409)."""
@@ -27,7 +29,7 @@ def exception_handler(exc, context):
     # Откатываем только транзакцию, открытую RequestContextMiddleware для этого запроса.
     if getattr(django_request, "fin_atomic", False) and connection.in_atomic_block:
         transaction.set_rollback(True)
-    if response.status_code == 403 and django_request is not None:
+    if (response.status_code == 403 or isinstance(exc, HiddenFromRole)) and django_request is not None:
         _report_denied(django_request, context)
     if isinstance(exc, DomainError):
         code, message, details = exc.code, str(exc.detail), exc.details

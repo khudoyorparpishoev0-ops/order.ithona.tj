@@ -52,6 +52,7 @@ from .models import (
     ReservationEvent,
     ReservationStatus,
     Transfer,
+    TransferHiddenSide,
     TransferKind,
     TransferStatus,
 )
@@ -211,8 +212,10 @@ def set_account_active(*, company_id, actor_id, money_account_id, active: bool) 
     if not active:
         if _balance_row(acc).balance != 0:
             raise InvalidState("Нельзя деактивировать счёт с ненулевым остатком")
+        hidden_ids = TransferHiddenSide.unscoped.filter(company_id=company_id).filter(
+            Q(from_account=acc) | Q(to_account=acc)).values("transfer_id")
         busy = Transfer.unscoped.filter(company_id=company_id).filter(
-            Q(from_account=acc) | Q(to_account=acc)).filter(
+            Q(from_account=acc) | Q(to_account=acc) | Q(pk__in=hidden_ids)).filter(
             Q(status__in=[TransferStatus.CREATED, TransferStatus.SENT, TransferStatus.AWAITING_CONFIRMATION])
             | Q(status=TransferStatus.DISCREPANCY, discrepancy_resolution=""))
         if busy.exists():
@@ -309,9 +312,9 @@ def create_transfer(*, company_id, actor_id, from_account_id, to_account_id=None
     amount = _positive(amount)
     existing = Transfer.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).first()
     if existing is not None:
-        same = (existing.from_account_id == from_account_id and existing.amount == amount
+        same = (existing.source_account_id == from_account_id and existing.amount == amount
                 and existing.kind == kind and existing.created_by_id == actor_id
-                and (to_account_id is None or existing.to_account_id == to_account_id))
+                and (to_account_id is None or existing.target_account_id == to_account_id))
         if not same:
             raise IdempotencyConflict("Ключ идемпотентности уже использован с другим содержимым")
         return existing
@@ -359,14 +362,16 @@ def create_transfer(*, company_id, actor_id, from_account_id, to_account_id=None
     hidden = bool(src.is_confidential and dst is not None and dst.is_confidential)
     number = (CONFIDENTIAL_NUMBER_BASE + next_number("transfer_confidential", 0, company_id) if hidden
               else next_number("transfer", 0, company_id))  # отдельный ряд номеров скрытых передач (D-10)
-    t = Transfer.unscoped.create(
-        company_id=company_id, number=number, kind=kind, from_account=src,
-        to_account=dst, to_ceo=to_ceo, from_confidential=src.is_confidential,
+    t = Transfer(
+        company_id=company_id, number=number, kind=kind, to_ceo=to_ceo,
         to_confidential=bool(to_ceo if dst is None else dst.is_confidential), currency=src.currency, amount=amount,
         purpose=purpose.strip(), comment=comment, sender_id=src.responsible_user_id, receiver_id=receiver_id,
         created_by_id=actor_id, payment_request_id=payment_request_id, idempotency_key=idempotency_key,
         is_confidential=hidden,
     )
+    t.set_sides(src, dst)
+    t.save(force_insert=True)
+    t.save_hidden_side()
     audit.record("treasury.transfer_created", company_id=company_id, actor_id=actor_id, object_type="transfer",
                  object_id=str(t.pk), data={"number": t.number, "kind": kind})
     return t
@@ -379,13 +384,14 @@ def send_transfer(*, company_id, actor_id, transfer_id, idempotency_key) -> Tran
     if actor_id != t.sender_id:
         raise Forbidden("Отправку подтверждает только отправитель")
     transit = get_transit_account(company_id, t.currency)
-    accounts = lock_accounts(company_id, [t.from_account_id, transit.pk])
+    src_id = t.source_account_id
+    accounts = lock_accounts(company_id, [src_id, transit.pk])
     t = _transfer(company_id, transfer_id, for_update=True)
     if t.status != TransferStatus.CREATED:
         if t.send_key and t.send_key == idempotency_key:
             return t
         raise InvalidState("Передача уже отправлена или отменена")
-    src = accounts[t.from_account_id]
+    src = accounts[src_id]
     base = carrying_base(src, _balance_row(src), t.amount)
     if t.kind == TransferKind.ADVANCE_ISSUE:
         # Деньги покидают фонд компании — резерв заявки уменьшается в момент выдачи (ACCOUNTING_RULES §3).
@@ -422,7 +428,7 @@ def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idem
     received = money(received_amount)
     if received != Decimal(str(received_amount)) or received < 0:
         raise InvalidLine("Недопустимая полученная сумма")
-    dst_id = t.to_account_id
+    dst_id = t.target_account_id
     if dst_id is None:
         if to_account_id is None:
             raise TreasuryError("Укажите счёт зачисления")
@@ -457,12 +463,14 @@ def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idem
             lines=[_money_line(dst, "DEBIT", received, base, t.payment_request_id),
                    _money_line(transit, "CREDIT", received, base, t.payment_request_id)],
         )
-    t.to_account, t.to_confidential = dst, dst.is_confidential
+    t.to_account, t.to_confidential = (None if dst.is_confidential else dst), dst.is_confidential
+    t._pending_hidden = (None, dst.pk if dst.is_confidential else None)
     t.received_amount, t.receive_entry, t.confirm_key = received, entry, idempotency_key
     t.confirmed_at = timezone.now()
     t.status = TransferStatus.RECEIVED if full else TransferStatus.DISCREPANCY
     t.save(update_fields=["to_account", "to_confidential", "received_amount", "receive_entry", "confirm_key",
                           "confirmed_at", "status"])
+    t.save_hidden_side()
     audit.record("treasury.transfer_received" if full else "treasury.transfer_discrepancy", company_id=company_id,
                  actor_id=actor_id, object_type="transfer", object_id=str(t.pk), data={"status": t.status})
     treasury_hooks.notify_transfer(treasury_hooks.RECEIVED if full else treasury_hooks.DISCREPANCY, t)
@@ -501,7 +509,8 @@ def resolve_discrepancy(*, company_id, actor_id, transfer_id, resolution, adjust
     t = _transfer(company_id, transfer_id)
     ledger_hooks.validate_adjustment(company_id, adjustment_id, target_type="transfer", target_id=t.pk)
     transit = get_transit_account(company_id, t.currency)
-    accounts = lock_accounts(company_id, [t.from_account_id, transit.pk])
+    src_id = t.source_account_id
+    accounts = lock_accounts(company_id, [src_id, transit.pk])
     t = _transfer(company_id, transfer_id, for_update=True)
     if t.status != TransferStatus.DISCREPANCY:
         raise InvalidState("По передаче нет расхождения")
@@ -513,7 +522,7 @@ def resolve_discrepancy(*, company_id, actor_id, transfer_id, resolution, adjust
     recv_base = t.receive_entry_id and EntryLine.unscoped.filter(
         entry_id=t.receive_entry_id, side="DEBIT").aggregate(s=Sum("amount_base"))["s"] or ZERO
     base = t.amount_base - recv_base
-    src = accounts[t.from_account_id]
+    src = accounts[src_id]
     credit = _money_line(transit, "CREDIT", diff, base, t.payment_request_id)
     if resolution == "RETURN":
         op, debit = "TRANSFER_DISC_RETURN", _money_line(src, "DEBIT", diff, base, t.payment_request_id)
@@ -545,7 +554,7 @@ def instant_transfer(*, company_id, actor_id, from_account_id, to_account_id, am
     amount = _positive(amount)
     existing = Transfer.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).first()
     if existing is not None:
-        if (existing.kind, existing.from_account_id, existing.to_account_id, existing.amount) != (
+        if (existing.kind, existing.source_account_id, existing.target_account_id, existing.amount) != (
                 TransferKind.INSTANT, from_account_id, to_account_id, amount):
             raise IdempotencyConflict("Ключ идемпотентности уже использован с другим содержимым")
         return existing
@@ -555,16 +564,18 @@ def instant_transfer(*, company_id, actor_id, from_account_id, to_account_id, am
             or not (src.is_confidential or dst.is_confidential) or src.currency != dst.currency):
         raise InstantNotAllowed("Мгновенная передача возможна только между счетами директора и банком в одной валюте")
     base = carrying_base(src, _balance_row(src), amount)
-    t = Transfer.unscoped.create(
+    t = Transfer(
         company_id=company_id, number=CONFIDENTIAL_NUMBER_BASE + next_number("transfer_confidential", 0, company_id),
         kind=TransferKind.INSTANT,
-        from_account=src, to_account=dst, from_confidential=src.is_confidential, to_confidential=dst.is_confidential,
         currency=src.currency, amount=amount, amount_base=base, received_amount=amount,
         purpose=(purpose or "").strip() or "Мгновенная передача", status=TransferStatus.RECEIVED, sender_id=actor_id,
         receiver_id=actor_id, created_by_id=actor_id, sent_at=timezone.now(), confirmed_at=timezone.now(),
         is_confidential=True, idempotency_key=idempotency_key, send_key=idempotency_key,
         confirm_key=idempotency_key,
     )
+    t.set_sides(src, dst)
+    t.save(force_insert=True)
+    t.save_hidden_side()
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type="TRANSFER_INSTANT", entry_date=business_today(),
         idempotency_key=f"transfer:{t.pk}:instant", source_type="transfer", source_id=t.pk,
@@ -1032,7 +1043,7 @@ def accounts_for_adjustment(*, company_id, target_type, target_id) -> set:
         return {rec.money_account_id} if rec else set()
     if target_type == "transfer":
         t = Transfer.unscoped.filter(company_id=company_id, pk=target_id).first()
-        return {t.from_account_id, get_transit_account(company_id, t.currency).pk} if t else set()
+        return {t.source_account_id, get_transit_account(company_id, t.currency).pk} if t else set()
     return set()
 
 

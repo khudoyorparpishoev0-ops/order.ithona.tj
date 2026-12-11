@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-11T23:29:21+00:00",
- "integration_head": "d1f6399",
+ "generated": "2026-12-11T23:56:07+00:00",
+ "integration_head": "8e14583",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
@@ -108,15 +108,15 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "06a537f",
-   "head_subject": "Заметки волны 5: D-17, аудит, копия, закрытие 2026, расхождения код↔документы; контрольная точка",
-   "ahead_of_integration": "5",
+   "head": "1982512",
+   "head_subject": "Волна 6: source_type в receive_to_account, step-up на ввод курса, сверка матрицы проводок T1 с кодом",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
     "updated": "2026-12-12",
-    "current_task": "Волна 5: итоговый прогон",
-    "last_completed_task": "D-17 (скрытая сторона передачи), события аудита казначейства и резервов, интеграционный тест копии backup.sh, запрет исторических проводок в обход после замены источника, сверка документов с кодом",
+    "current_task": "нет (ждёт следующей директивы)",
+    "last_completed_task": "Волна 6: source_type в receive_to_account, step-up на POST /fx-rates, сверка матрицы проводок T1",
     "remaining_tasks": [
      "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
      "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
@@ -129,8 +129,8 @@
      "docs/LEDGER_IMPLEMENTATION_NOTES.md",
      "docs/checkpoints/agent-02.json"
     ],
-    "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
-    "test_results": "полный прогон backend на итоговом коде: 518 passed in 548.08s (0:09:08); ruff: All checks passed!; makemigrations --check: No changes detected",
+    "last_commit": "06a537f (код и заметки); см. git log agent/02-financial-core",
+    "test_results": "полный прогон backend на 06a537f: 542 passed, 1 skipped in 595.95s (0:09:55); ruff: All checks passed!; makemigrations --check: No changes detected. Тесты каталога tests/ (AGENT-05) с этими изменениями не запускались",
     "known_issues": [
      "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
      "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
@@ -151,7 +151,7 @@
      "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
     ],
     "dependencies": [],
-    "next_action": "Приёмка координатора; AGENT-05 снимает xfail D-17"
+    "next_action": "AGENT-03: передать source_type=\"payment_request\" в requests.services.refund"
    }
   },
   "AGENT-03": {
@@ -212,9 +212,9 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "832f9cf",
-   "head_subject": "A4: правка черновика заявки, доп. согласование, повторное открытие, просрочка дебиторки и этапы, экраны истории 2026 и переоценки, справочники и журнал входов, блоки панели директора",
-   "ahead_of_integration": "1",
+   "head": "5b1e757",
+   "head_subject": "Merge branch 'claude/magical-pasteur-brkj49' of https://github.com/khudoyorparpishoev0-ops/order.ithona.tj into agent/04-frontend",
+   "ahead_of_integration": "3",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
@@ -286,9 +286,9 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "ed75c5f",
-   "head_subject": "Merge remote-tracking branch 'origin/claude/magical-pasteur-brkj49' into agent/05-ai-audit-qa",
-   "ahead_of_integration": "3",
+   "head": "5e2bdaf",
+   "head_subject": "QA: acceptance of adjustments, periods, opening source switch, request concurrency, ledger-vs-request totals; RBAC matrix rows for new routes (in progress)",
+   "ahead_of_integration": "4",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-12",

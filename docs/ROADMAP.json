@@ -961,15 +961,17 @@
     "R-01",
     "A1-06"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "21.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "backend: 499 passed; нет сторно признанного расхода",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 548 passed, 1 skipped (прогон координатора); сторно возврата поставщика через корректировки ещё закрыто",
+   "commits": [
+    "e6d2c57"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

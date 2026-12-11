@@ -1,0 +1,158 @@
+# LEDGER_IMPLEMENTATION_NOTES — контракт реализации `ledger` и `treasury` (T1)
+
+Владелец: AGENT-02. Потребители: AGENT-03 (`requests`, `accountable`, `projects`, `receivables`), AGENT-05 (тесты).
+Основание: `CLAUDE.md` §1, §5, §9–11; `FINANCIAL_MODEL.md`; `ACCOUNTING_RULES.md` (раздел 15 — коды операций).
+Сигнатуры ниже — контракт. Изменение — только через ORCHESTRATOR.
+
+## 1. Модели
+
+### `ledger`
+| Модель | Ключевые поля |
+|---|---|
+| `Account` | `code` (уник. в компании), `name`, `type` (`ASSET`/`LIABILITY`/`EQUITY`/`INCOME`/`EXPENSE`), `is_confidential`, `is_money` |
+| `JournalEntry` | `number` (уник. в компании и году), `entry_date`, `fact_date`, `posted_at`, `operation_type`, `status` (`POSTED`/`REVERSED`), `reversal_of`, `reversed_by`, `source_type`, `source_id`, `idempotency_key` (уник. в компании), `description`, `created_by`, `approved_by`, `adjustment_id`, `is_confidential`, `is_historical`, `doc_confirmation`, `import_batch_id` |
+| `EntryLine` | `entry`, `account`, `side` (`DEBIT`/`CREDIT`), `currency`, `amount`, `fx_rate`, `fx_rate_source`, `fx_rate_date`, `amount_base`, аналитики: `money_account_id`, `employee_id`, `counterparty_id`, `project_id`, `budget_item`, `expense_category_id`, `payment_request_id`, `loan_id` |
+| `FiscalPeriod` | `period_type` (`DAY`/`MONTH`/`YEAR`), `start_date`, `end_date`, `status` (`OPEN`/`CLOSED`/`REOPENED`), `money_account` (только для `DAY`) |
+| `OpeningSource` | одна строка на компанию: `mode` (`PROVISIONAL`/`HISTORICAL`/`FINAL_NO_HISTORY`), `provisional_entry` |
+
+Все модели — `CompanyScopedModel` (UUID v7, `company`, RLS). Аналитики строк — UUID без FK на чужие модули (FK добавляются после слияния модулей-целей).
+
+### `treasury`
+| Модель | Ключевые поля |
+|---|---|
+| `MoneyAccount` | `kind` (`CEO_ON_HAND`/`HOME_CASH`/`OFFICE_CASH`/`BANK`/`TRANSIT`/`ACCOUNTABLE`), `name`, `currency`, `ledger_account` (1005/1010/1020/1030/1040/1100), `responsible_user`, `employee_id` (для `ACCOUNTABLE`), `is_confidential`, `is_active`, `last_reconciled_at` |
+| `MoneyAccountBalance` | `money_account` (1:1), `balance` (`CHECK >= 0`), `balance_base`, `updated_entry` |
+| `Transfer` | `number`, `from_account`, `to_account`, `currency`, `amount`, `received_amount`, `purpose`, `status` (канон §6), `sender`, `receiver`, `sent_at`, `confirmed_at`, `payment_request_id`, `kind` (`REGULAR`/`ADVANCE_ISSUE`/`ADVANCE_RETURN`/`INSTANT`), `is_confidential`, `comment` |
+| `Reservation` | `payment_request_id` (уник. для активного), `currency`, `amount`, `funding_mode` (`FUNDED`/`FUTURE_FUNDING`), `status` (`ACTIVE`/`RELEASED`), `money_account_id` (справочно) |
+| `ReservationEvent` | `reservation`, `delta`, `reason`, `entry_id`, `created_by` |
+| `CashReconciliation` | `money_account`, `day`, `opening`, `received`, `issued`, `paid`, `returned`, `fx_in`, `fx_out`, `calculated`, `actual`, `difference`, `explanation`, `status` (`OPEN`/`MATCHED`/`DISCREPANCY`), `confirmed_by` |
+| `FxExchange` | `from_account`, `to_account`, `amount_from`, `amount_to`, `actual_rate`, `fee`, `fee_currency`, `exchanged_at`, `responsible` |
+
+Курсы (`fx_rate`) — модель `core` (AGENT-01); `treasury` читает через `core.selectors.get_rate(currency, on_date)`.
+
+## 2. Сервисы `ledger.services`
+
+```python
+@dataclass(frozen=True)
+class Line:
+    account: str                # код счёта плана, например "1020"
+    side: Literal["DEBIT", "CREDIT"]
+    amount: Decimal             # в валюте строки, >= 0
+    currency: str = "TJS"
+    amount_base: Decimal | None = None   # None => amount * fx_rate, округление ROUND_HALF_UP до 0.01
+    fx_rate: Decimal | None = None       # None для TJS => 1
+    fx_rate_source: str | None = None    # NBT / MANUAL / ACTUAL_DEAL / CARRYING
+    fx_rate_date: date | None = None
+    money_account_id: UUID | None = None
+    employee_id: UUID | None = None
+    counterparty_id: UUID | None = None
+    project_id: UUID | None = None
+    budget_item: str | None = None
+    expense_category_id: UUID | None = None
+    payment_request_id: UUID | None = None
+    loan_id: UUID | None = None
+
+def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str,
+               entry_date: date, lines: Sequence[Line], idempotency_key: str,
+               description: str = "", fact_date: date | None = None,
+               source_type: str = "", source_id: UUID | None = None,
+               approved_by_id: UUID | None = None, adjustment_id: UUID | None = None,
+               is_historical: bool = False, doc_confirmation: str = "NOT_APPLICABLE",
+               import_batch_id: UUID | None = None,
+               allow_negative_balance: bool = False) -> JournalEntry
+
+def reverse_entry(*, company_id: UUID, actor_id: UUID, entry_id: UUID,
+                  adjustment_id: UUID, idempotency_key: str,
+                  entry_date: date | None = None, reason: str) -> JournalEntry
+```
+
+Поведение `post_entry`:
+1. Вызывается только внутри `transaction.atomic()` вызывающего сервиса; сам открывает savepoint.
+2. Идемпотентность: существующая проводка с тем же `(company_id, idempotency_key)` возвращается без изменений, если совпадает отпечаток (тип, дата, строки); иначе `IdempotencyConflict`.
+3. Проверки: счета существуют; обязательные аналитики по счёту (`FINANCIAL_MODEL.md` п. 2.3); Σ Дт `amount_base` = Σ Кт `amount_base`; одновалютная валютная проводка сбалансирована и в валюте; `operation_type` из перечня; период `entry_date` открыт (`PeriodClosed`), для `is_historical` — исторический год.
+4. Блокирует затронутые `MoneyAccount` (по возрастанию id) — если вызывающий их ещё не заблокировал, — обновляет `MoneyAccountBalance`; отрицательный остаток → `InsufficientFunds` (кроме `allow_negative_balance` при утверждённой корректировке).
+5. `is_confidential` вычисляется: любая строка по 1005, 1010, 2050, 2060, 3010 или по конфиденциальному `money_account`.
+6. Номер — из нумератора `core` в той же транзакции. Запись в `audit` — в той же транзакции.
+
+`reverse_entry`: зеркальная проводка `operation_type = REVERSAL`, `reversal_of = исходная`; исходной ставится `status = REVERSED`, `reversed_by`. Повторное сторно → `AlreadyReversed`. Без `adjustment_id` — отказ (исключение: `TRANSFER_REVERSE` и замена `OPENING_PROVISIONAL`, у которых своё основание).
+
+Исключения (`ledger.exceptions`): `UnbalancedEntry`, `MissingAnalytics`, `UnknownAccount`, `UnknownOperationType`, `PeriodClosed`, `InsufficientFunds`, `IdempotencyConflict`, `AlreadyReversed`.
+
+Селекторы (`ledger.selectors`): `account_balance(company_id, code, *, on_date=None, **analytics) -> Balance(amount_by_currency, amount_base)`, `turnover(company_id, code, date_from, date_to, **analytics)`, `trial_balance(company_id, on_date)`. Вызов с конфиденциальным счётом без роли CEO → пусто (RLS) — вызывающий не получает даже факта существования.
+
+## 3. Сервисы `treasury.services` (вызывает AGENT-03)
+
+```python
+def create_transfer(*, company_id, actor_id, from_account_id, to_account_id, amount, purpose,
+                    idempotency_key, payment_request_id=None, kind="REGULAR", comment="") -> Transfer
+def send_transfer(*, company_id, actor_id, transfer_id, idempotency_key) -> Transfer            # Дт 1040 / Кт источник
+def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idempotency_key) -> Transfer  # Дт получатель / Кт 1040; меньше суммы => DISCREPANCY
+def cancel_transfer(*, company_id, actor_id, transfer_id) -> Transfer                           # только из CREATED
+def instant_transfer(*, company_id, actor_id, from_account_id, to_account_id, amount, purpose, idempotency_key) -> Transfer  # только CEO, между CEO_ON_HAND / HOME_CASH / BANK
+
+def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterparty_id,
+                     payment_request_id, operation_type, entry_date, idempotency_key,
+                     project_id=None, over_limit=False, description="") -> JournalEntry      # Дт 1210 / Кт счёт (включая ACCOUNTABLE)
+def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit_line: Line,
+                       operation_type, entry_date, idempotency_key, description="") -> JournalEntry  # Дт счёт / Кт переданная строка
+
+def create_reservation(*, company_id, actor_id, payment_request_id, currency, amount, funding_mode) -> Reservation
+def consume_reservation(*, company_id, actor_id, payment_request_id, amount, reason, entry_id=None) -> Reservation  # оплата напрямую, выдача под отчёт
+def restore_reservation(*, company_id, actor_id, payment_request_id, amount, reason, entry_id=None) -> Reservation  # возврат в кассу по открытой заявке
+def release_reservation(*, company_id, actor_id, payment_request_id, reason) -> Reservation                        # отмена, закрытие
+
+def free_funds(*, company_id, currency) -> FundSnapshot(total, reserved_funded, free, unfunded)   # только CEO-контекст
+def has_sufficient_funds(*, company_id, currency, amount) -> bool                                 # без раскрытия сумм
+```
+
+Как `requests` / `accountable` используют ядро:
+- **Утверждение заявки:** блокирует `payment_request` → `budget` → вызывает `has_sufficient_funds`, затем `create_reservation` (`FUNDED` или `FUTURE_FUNDING` по выбору CEO).
+- **Выдача под отчёт:** `create_transfer(kind="ADVANCE_ISSUE", to_account=ACCOUNTABLE сотрудника, payment_request_id=…)` → `send_transfer` (кассир) → `confirm_transfer` (сотрудник); при подтверждении `treasury` сам вызывает `consume_reservation`.
+- **Оплата:** `pay_from_account(...)` с кодом `PAY_CASHIER` / `PAY_ACCOUNTABLE` / `PAY_BANK` / `PAY_HOME` / `PAY_CEO`; для прямых оплат (не из подотчёта) `requests` вызывает `consume_reservation`.
+- **Признание расхода после проверки документа:** `ledger.services.post_entry(operation_type="EXPENSE_RECOGNIZE", entry_date=…, fact_date=received_on, lines=[Дт расход, Кт 2010])`, затем зачёт `SUP_OFFSET` (Дт 2010 / Кт 1210) — оба вызова делает `requests` в одной транзакции. Выбор `entry_date` при закрытом периоде — `ledger.selectors.posting_date_for(company_id, fact_date, today)`.
+- **Возврат в кассу:** `create_transfer(kind="ADVANCE_RETURN", …)`; при подтверждении — `restore_reservation`, если заявка открыта.
+- **Отмена / закрытие:** `release_reservation`.
+
+## 4. Порядок блокировок (канон §1.5)
+
+`payment_request` (по возрастанию id) → `budget` → `money_account` (по возрастанию id, включая `ACCOUNTABLE` и `TRANSIT`) → `reservation` → прочие. Вызывающий блокирует свои строки (`payment_request`, `budget`) до вызова сервисов ядра; ядро блокирует `money_account` и `reservation`. Проверки остатков и лимитов — только после блокировок. `lock_timeout` 5 с.
+
+## 5. Инварианты и тесты (T1)
+
+| Тест | Инвариант (`FINANCIAL_MODEL.md` §9) |
+|---|---|
+| L-01 | 1: баланс каждой проводки; небалансная отклоняется приложением |
+| L-02 | 1: отложенный триггер БД отклоняет небалансную вставку в обход сервиса |
+| L-03 | 4: UPDATE и DELETE проведённой проводки и строк отклоняются триггером (в том числе владельцем таблицы) |
+| L-04 | 5: повтор с тем же ключом — одна проводка; тот же ключ с другим телом — конфликт |
+| L-05 | 16: сторно зеркально, исходная `REVERSED`, повторное сторно запрещено |
+| L-06 | 15: проводка в закрытый период отклоняется; после `REOPENED` проходит |
+| L-07 | 2, 20: property-тест (hypothesis) — после любой последовательности операций Σ Дт = Σ Кт, баланс сходится |
+| L-08 | обязательные аналитики по счетам |
+| L-09 | 23: признак конфиденциальности вычисляется по счетам |
+| L-10 | 19: строки и заголовок одной компании; чужая компания не видна (RLS) |
+| T-01 | 6, 14: остаток счёта ≥ 0; кэш остатков равен пересчёту из журнала |
+| T-02 | 8, 9: передача через 1040 — сумма не в двух кассах; сальдо 1040 = незавершённые передачи |
+| T-03 | передача: расхождение, отмена только из `CREATED`, подтверждает только получатель |
+| T-04 | 24: мгновенная передача только CEO и только между разрешёнными видами счетов |
+| T-05 | конкурентность: две одновременные оплаты с одного счёта не уводят остаток в минус (потоки, реальный PostgreSQL) |
+| T-06 | 10, 17f: резерв — создание, расход, восстановление, освобождение; свободные средства по фонду валюты |
+| T-07 | 7: обмен валют — балансовая стоимость, курсовая разница, комиссия |
+| T-08 | сверка кассы: расчётный остаток из журнала, расхождение не исправляется автоматически |
+| T-09 | 22: единственный источник остатков — `OPENING_PROVISIONAL` и режимы `OpeningSource` |
+| T-10 | 1005 и 1010 не видны и не выдаются ролям, отличным от CEO (селекторы, RLS) |
+
+## 6. `operation_type` для T1
+
+`OPENING_PROVISIONAL`, `CUST_ADVANCE`, `REVENUE_ACCEPT`, `ADVANCE_OFFSET`, `CUST_PAYMENT`, `CUST_REFUND_ADV`,
+`TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE`, `TRANSFER_REVERSE`, `TRANSFER_INSTANT`,
+`ADV_ISSUE_SEND`, `ADV_ISSUE_RECEIVE`, `ADV_ISSUE_BANK`, `ADV_ISSUE_CEO`, `ADV_RETURN_SEND`, `ADV_RETURN_RECEIVE`,
+`PAY_CASHIER`, `PAY_ACCOUNTABLE`, `PAY_BANK`, `PAY_HOME`, `PAY_CEO`, `SUP_OFFSET`,
+`EXPENSE_RECOGNIZE`, `EXPENSE_RECOGNIZE_CEO`, `PURCHASE_ON_CREDIT`, `ASSET_RECOGNIZE`, `PURCHASE_RETURN`, `SUP_REFUND_ACC`, `SUP_REFUND_CASH`,
+`FX_BUY`, `FX_SELL`, `FX_FEE`, `BANK_FEE`, `CASH_SHORTAGE`, `CASH_SHORTAGE_EMPLOYEE`, `CASH_SURPLUS`, `REVERSAL`, `CORRECTION`.
+
+Полный перечень (включая T2: зарплата, займы, директор, история, переоценка, закрытие года) хранится в `ledger/operation_types.py` сразу, чтобы T2 не требовал миграции перечня.
+
+## 7. Что нужно от AGENT-01 до начала кода
+
+`core.models.UUIDModel`, `CompanyScopedModel`, `MoneyField`; `core.Company`, `core.Currency`, `core.FxRate` и `core.selectors.get_rate`; нумератор `core.services.next_number(company_id, sequence, year)`; контекст запроса (`company_id`, `user_id`, `role`) и установка `SET LOCAL app.*` для RLS; `audit.services.record(...)`; тестовые фикстуры компании и пользователей пяти ролей.

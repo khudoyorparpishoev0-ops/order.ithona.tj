@@ -79,3 +79,19 @@ def run_close_checks(company_id, period_type, start_date, end_date) -> list:
     for fn in _close_checks:
         issues.extend(fn(company_id, period_type, start_date, end_date) or [])
     return issues
+
+
+# ---- действия при закрытии периода (переоценка валютных статей и т. п.): выполняются в транзакции закрытия
+# после прохождения чек-листа и до блокировки периода
+_close_actions = []
+
+
+def register_close_action(fn):
+    """fn(company_id, actor_id, period_type, start_date, end_date) -> None"""
+    if fn not in _close_actions:
+        _close_actions.append(fn)
+
+
+def run_close_actions(company_id, actor_id, period_type, start_date, end_date) -> None:
+    for fn in _close_actions:
+        fn(company_id, actor_id, period_type, start_date, end_date)

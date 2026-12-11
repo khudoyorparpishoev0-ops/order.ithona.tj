@@ -283,3 +283,38 @@ class FxExchange(CompanyScopedModel):
 
     def __str__(self):
         return f"fx {self.amount_from}->{self.amount_to}"
+
+
+class RevaluationTrigger(models.TextChoices):
+    MANUAL = "MANUAL", "По команде директора"
+    PERIOD_CLOSE = "PERIOD_CLOSE", "Закрытие месяца"
+
+
+class FxRevaluation(CompanyScopedModel):
+    """Переоценка валютных статей на дату (4031/6051). Запись неизменяема; виден только директору."""
+
+    as_of = models.DateField()
+    currency = models.CharField(max_length=3)
+    rate = RateField()
+    rate_source = models.CharField(max_length=16)
+    rate_date = models.DateField()
+    trigger = models.CharField(max_length=16, choices=RevaluationTrigger.choices)
+    gain_total = MoneyField(default=Decimal("0.00"))
+    loss_total = MoneyField(default=Decimal("0.00"))
+    items = models.JSONField(default=list)  # [{account, money_account_id, …, amount, base_before, base_after, delta}]
+    created_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    idempotency_key = models.CharField(max_length=200)
+    is_confidential = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "treasury_fx_revaluation"
+        constraints = [
+            models.UniqueConstraint(fields=["company", "idempotency_key", "currency"], name="fx_reval_idem_unique"),
+            models.CheckConstraint(condition=Q(gain_total__gte=0) & Q(loss_total__gte=0) & Q(rate__gt=0),
+                                   name="fx_reval_totals_non_negative"),
+        ]
+        indexes = [models.Index(fields=["company", "as_of"])]
+
+    def __str__(self):
+        return f"reval {self.currency} {self.as_of}"

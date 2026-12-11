@@ -26,6 +26,7 @@ from . import hooks
 from .chart import BUDGET_ITEMS, CONFIDENTIAL_CODES, REQUIRED_ANALYTICS
 from .exceptions import (
     AlreadyReversed,
+    BackupNotVerified,
     IdempotencyConflict,
     InvalidLine,
     LedgerError,
@@ -59,6 +60,7 @@ RATE_Q = Decimal("0.00000001")
 BASE_CURRENCY = "TJS"
 HISTORICAL_YEAR = 2026
 OPENING_SOURCE_TYPE = "opening_balance"
+YEAR_SOURCE_TYPE = "fiscal_year"
 ANALYTIC_FIELDS = (
     "money_account_id", "employee_id", "counterparty_id", "project_id", "budget_item", "expense_category_id",
     "payment_request_id", "loan_id",
@@ -221,13 +223,17 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     if adjustment_id is not None:
         hooks.validate_adjustment(company_id, adjustment_id)
     money_ids = {ln.money_account_id for ln in norm if ln.money_account_id}
-    if is_period_closed(company_id, entry_date, money_ids):
+    # День кассы закрывает сверка фактического остатка; строка с amount = 0 (переоценка) его не меняет.
+    day_scope = {ln.money_account_id for ln in norm if ln.money_account_id and ln.amount != 0}
+    if not _year_closing.get() and is_period_closed(company_id, entry_date, day_scope):
         raise PeriodClosed("Период закрыт")
 
     # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем запись
     if money_ids:
         hooks.run_lock_hooks(company_id, money_ids)
-    confidential = any(ln.account in CONFIDENTIAL_CODES for ln in norm)
+    # Закрывающая проводка года содержит полный финансовый результат — видна только директору.
+    confidential = (any(ln.account in CONFIDENTIAL_CODES for ln in norm) or operation_type == "YEAR_CLOSE"
+                    or bool(_reversal_of and _reversal_of.is_confidential))  # сторно скрытой проводки тоже скрыто
     try:
         with transaction.atomic():
             entry = JournalEntry.unscoped.create(
@@ -390,6 +396,9 @@ def close_period(*, company_id, actor_id, period_type, start_date, end_date=None
         if blocking:
             raise PeriodCloseBlocked("Закрытие периода заблокировано", details={"issues": blocking})
         carried = [i.as_dict() for i in issues]
+        hooks.run_close_actions(company_id, actor_id, period_type, start_date, end_date)
+        if period_type == PeriodType.YEAR:
+            _post_year_close(company_id, actor_id, start_date.year, end_date)
     if period is None:
         period = FiscalPeriod(company_id=company_id, period_type=period_type, start_date=start_date,
                               end_date=end_date, money_account_id=money_account_id)
@@ -428,6 +437,75 @@ def reopen_period(*, company_id, actor_id, period_id, reason) -> FiscalPeriod:
     audit.record("ledger.period_reopened", company_id=company_id, actor_id=actor_id, object_type="fiscal_period",
                  object_id=str(period.pk), data={"reason": reason})
     return period
+
+
+# ---------------------------------------------------------------- закрытие года (ACCOUNTING_RULES §12)
+
+# Закрывающая проводка года датируется 31 декабря, когда декабрь уже закрыт: это системная операция закрытия.
+_year_closing: contextvars.ContextVar[bool] = contextvars.ContextVar("ledger_year_closing", default=False)
+
+RESULT_ACCOUNT = "3020"
+OPENING_EQUITY = "3090"
+
+
+def year_result_lines(company_id, year: int, end_date: dt.date) -> list[Line]:
+    """Строки YEAR_CLOSE: сальдо счетов доходов и расходов и сальдо 3090 сворачиваются на 3020.
+
+    Берётся накопленное сальдо на конец года (предыдущие закрытия его уже обнулили), по каждому счёту и набору
+    аналитик — чтобы после закрытия счета результата были нулевыми в любом разрезе.
+    """
+    rows = (EntryLine.unscoped.filter(company_id=company_id, entry_date__lte=end_date)
+            .filter(Q(account__type__in=["INCOME", "EXPENSE"]) | Q(account_code=OPENING_EQUITY))
+            .values("account_code", *ANALYTIC_FIELDS)
+            .annotate(d=Sum("amount_base", filter=Q(side=Side.DEBIT)), c=Sum("amount_base", filter=Q(side=Side.CREDIT)))
+            .order_by("account_code", *ANALYTIC_FIELDS))
+    zero = Decimal("0.00")
+    lines, net = [], zero
+    for r in rows:
+        balance = (r["d"] or zero) - (r["c"] or zero)  # дебетовое сальдо со знаком
+        if not balance:
+            continue
+        analytics = {f: r[f] for f in ANALYTIC_FIELDS if r[f]}
+        side = Side.CREDIT if balance > 0 else Side.DEBIT
+        lines.append(Line(r["account_code"], side, abs(balance), **analytics))
+        net += balance
+    if net:
+        lines.append(Line(RESULT_ACCOUNT, Side.DEBIT if net > 0 else Side.CREDIT, abs(net)))
+    return lines
+
+
+def _post_year_close(company_id, actor_id, year: int, end_date: dt.date):
+    """Проводка YEAR_CLOSE датой 31 декабря; после переоткрытия года прежняя сторнируется и строится заново."""
+    originals = JournalEntry.unscoped.filter(company_id=company_id, operation_type="YEAR_CLOSE", fiscal_year=year,
+                                             reversal_of__isnull=True)
+    n = originals.count()
+    token = _year_closing.set(True)
+    try:
+        for entry in originals.filter(status=EntryStatus.POSTED):
+            reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
+                          idempotency_key=f"year-close:{year}:reverse:{entry.pk}", entry_date=end_date,
+                          reason="Повторное закрытие года: закрывающая проводка пересчитана")
+        lines = year_result_lines(company_id, year, end_date)
+        if len(lines) < 2:
+            return None
+        return post_entry(
+            company_id=company_id, actor_id=actor_id, approved_by_id=actor_id, operation_type="YEAR_CLOSE",
+            entry_date=end_date, lines=lines, idempotency_key=f"year-close:{year}:{n + 1}",
+            source_type=YEAR_SOURCE_TYPE, description=f"Закрытие {year} года: финансовый результат на 3020",
+            is_historical=year == HISTORICAL_YEAR and _historical_mode(company_id))
+    finally:
+        _year_closing.reset(token)
+
+
+def year_close_reversal_guard(entry):
+    if entry.source_type == YEAR_SOURCE_TYPE:
+        return "Закрывающая проводка года пересчитывается переоткрытием и повторным закрытием года"
+    return None
+
+
+def _historical_mode(company_id) -> bool:
+    source = OpeningSource.unscoped.filter(company_id=company_id).first()
+    return bool(source and source.mode == OpeningMode.HISTORICAL)
 
 
 # ---------------------------------------------------------------- начальные остатки (канон §9.3)
@@ -502,7 +580,8 @@ def balance_sheet_snapshot(company_id) -> dict:
 @transaction.atomic
 def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[dict], import_batch_id: UUID,
                           idempotency_key: str, reason: str, backup_reference: str,
-                          reconciliation_entries: Sequence[dict] = ()) -> OpeningSource:
+                          reconciliation_entries: Sequence[dict] = (),
+                          expected_balances: Sequence[dict] | None = None) -> OpeningSource:
     """Атомарная замена временных остатков исторической цепочкой (канон §9.3, решение №4).
 
     Одна транзакция: исторические проводки 2026 + проводки сверки HISTORY_RECONCILIATION + сторно всех действующих
@@ -516,12 +595,16 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
     if not reason or not reason.strip():
         raise LedgerError("Не указана причина замены источника остатков")
     if not backup_reference or not backup_reference.strip():
-        raise LedgerError("Замена источника остатков требует свежей резервной копии")
+        raise BackupNotVerified("Замена источника остатков требует свежей резервной копии")
     if not idempotency_key:
         raise LedgerError("Не задан ключ идемпотентности")
     source = _opening_source(company_id, OpeningMode.PROVISIONAL)
     if source.mode == OpeningMode.HISTORICAL and source.switch_key == idempotency_key:
         return source
+    # Копия проверяется по манифесту (существование, база, свежесть, контрольные суммы), а не принимается на слово.
+    from .backup_check import verify_backup
+
+    backup = verify_backup(backup_reference.strip())
     if source.mode != OpeningMode.PROVISIONAL:
         raise OpeningSourceConflict("Источник остатков уже заменён или зафиксирован без истории")
     if not historical_entries:
@@ -554,6 +637,8 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
                 for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)]
         raise OpeningSourceConflict("Остатки после замены не совпадают с остатками до замены",
                                     details={"differences": diff})
+    if expected_balances is not None:
+        _check_expected_balances(after, expected_balances)
     source.mode = OpeningMode.HISTORICAL
     source.provisional_entry = None
     source.switch_key = idempotency_key
@@ -564,10 +649,59 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
     source.save()
     audit.record("ledger.opening_source_switched", company_id=company_id, actor_id=actor_id,
                  object_type="opening_source", object_id=str(source.pk),
-                 data={"mode": source.mode, "reason": reason, "backup": backup_reference,
+                 data={"mode": source.mode, "reason": reason, "backup": backup,
                        "import_batch_id": str(import_batch_id), "reversed": reversed_ids,
                        "historical": len(historical_entries), "reconciliation": len(reconciliation_entries)})
     return source
+
+
+def _check_expected_balances(snapshot: dict, expected: Sequence[dict]) -> None:
+    """Контроль вызывающего: ожидаемые остатки статей (счёт, валюта, сумма в валюте) после замены."""
+    zero = Decimal("0.00")
+    diff = []
+    for item in expected:
+        key = (str(item["account"]), str(item.get("currency") or BASE_CURRENCY).upper())
+        actual = snapshot.get(key, (zero, zero))[0]
+        if money(item["amount"]) != actual:
+            diff.append({"account": key[0], "currency": key[1], "expected": str(money(item["amount"])),
+                         "actual": str(actual)})
+    if diff:
+        raise OpeningSourceConflict("Остатки после замены не совпадают с ожидаемыми", details={"differences": diff})
+
+
+@transaction.atomic
+def approve_history_reconciliation(*, company_id, actor_id, items: Sequence[Line], reason: str,
+                                   idempotency_key: str, entry_date: dt.date | None = None) -> list[JournalEntry]:
+    """Утверждение сверки на 31.12.2026: по каждой статье — проводка HISTORY_RECONCILIATION с корреспонденцией 3090.
+
+    Доступно только при историческом источнике остатков (до замены расхождения входят в пакет замены).
+    items — строки доведения расчётного остатка до фактического (сторона и сумма расхождения).
+    """
+    _require_ceo()
+    if not reason or not reason.strip():
+        raise LedgerError("Не указана причина проводки сверки")
+    if not items:
+        raise LedgerError("Нет расхождений для утверждения")
+    entry_date = entry_date or dt.date(HISTORICAL_YEAR, 12, 31)
+    source = _opening_source(company_id, OpeningMode.PROVISIONAL)
+    if source.mode != OpeningMode.HISTORICAL:
+        raise OpeningSourceConflict("Сверка истории утверждается после замены временных остатков исторической "
+                                    "цепочкой; до замены расхождения входят в пакет замены")
+    entries = []
+    for i, line in enumerate(items, start=1):
+        norm = _normalize(line)
+        if norm.account == OPENING_EQUITY:
+            raise InvalidLine("Счёт 3090 — корреспондирующий, в расхождениях не указывается")
+        counter = Line(OPENING_EQUITY, Side.CREDIT if norm.side == Side.DEBIT else Side.DEBIT, norm.amount_base)
+        entries.append(post_entry(
+            company_id=company_id, actor_id=actor_id, approved_by_id=actor_id, operation_type="HISTORY_RECONCILIATION",
+            entry_date=entry_date, lines=[line, counter], idempotency_key=f"hist-recon:{idempotency_key}:{i}",
+            description=reason, is_historical=True, doc_confirmation="UNCONFIRMED",
+            source_type="history_reconciliation"))
+    audit.record("ledger.history_reconciliation_approved", company_id=company_id, actor_id=actor_id,
+                 object_type="opening_source", object_id=str(source.pk),
+                 data={"reason": reason, "entries": [str(e.pk) for e in entries]})
+    return entries
 
 
 @transaction.atomic

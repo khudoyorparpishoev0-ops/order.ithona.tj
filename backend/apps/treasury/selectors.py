@@ -104,6 +104,24 @@ def visible_exchanges(company_id, user_id):
     return qs.order_by("-created_at")
 
 
+def transfer_state(company_id, transfer_id):
+    """Состояние передачи без счетов и участников (apps.treasury.hooks.TransferInfo) или None.
+
+    Не зависит от роли: предназначено модулям-владельцам заявок и подотчёта, которые сами отвечают за то,
+    кому показать связанную с передачей запись. Конфиденциальных счетов не раскрывает.
+    """
+    from .hooks import transfer_info
+
+    t = Transfer.unscoped.filter(company_id=company_id, pk=transfer_id).first()
+    return transfer_info(t) if t else None
+
+
+def transfer_states(company_id, transfer_ids) -> dict:
+    from .hooks import transfer_info
+
+    return {t.pk: transfer_info(t) for t in Transfer.unscoped.filter(company_id=company_id, pk__in=list(transfer_ids))}
+
+
 def treasury_summary(company_id) -> list[dict]:
     """Сводка по валютам — только CEO (проверяет вызывающий view и сервис free_funds)."""
     if not _is_ceo():
@@ -121,7 +139,11 @@ def treasury_summary(company_id) -> list[dict]:
         kinds = data["by_kind"]
         total = sum((kinds.get(k, ZERO) for k in FUND_KINDS), ZERO)
         funded = reserved.get((cur, "FUNDED"), ZERO)
-        data.update(balance_total=total, in_transit=kinds.get("TRANSIT", ZERO),
+        transit = kinds.get("TRANSIT", ZERO)
+        # Решение «считать ли деньги в пути частью общего остатка» — за директором (вопрос в OPEN_QUESTIONS):
+        # отдаём все три величины; balance_total сохранён для совместимости и равен balance_on_accounts.
+        data.update(balance_total=total, balance_on_accounts=total, balance_with_transit=total + transit,
+                    in_transit=transit,
                     accountable=kinds.get("ACCOUNTABLE", ZERO), reserved_funded=funded,
                     reserved_future_funding=reserved.get((cur, "FUTURE_FUNDING"), ZERO), free=total - funded)
     return sorted(out.values(), key=lambda d: d["currency"])

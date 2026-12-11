@@ -71,3 +71,7 @@ class NotFound(LedgerError):
 
     code_name = "not_found"
     http_status = 404
+
+
+class BackupNotVerified(LedgerError):
+    code_name = "backup_not_verified"

@@ -42,6 +42,8 @@ class DocConfirmation(models.TextChoices):
 
 class JournalEntry(CompanyScopedModel):
     number = models.BigIntegerField()
+    # Строки проводки записаны и «запечатаны»: после этого БД не принимает новых строк (триггер, D-15).
+    lines_sealed = models.BooleanField(default=False)
     fiscal_year = models.PositiveIntegerField()
     entry_date = models.DateField()
     fact_date = models.DateField(null=True, blank=True)

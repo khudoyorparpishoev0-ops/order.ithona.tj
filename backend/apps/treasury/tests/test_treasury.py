@@ -342,8 +342,8 @@ def test_transfer_directions_and_validation(company, ceo, users, acc):
         mk_transfer(cashier, acc.office, acc.adv)  # в подотчёт — только как выдача по заявке
     with pytest.raises(TreasuryError):
         mk_transfer(cashier, acc.office, acc.adv, kind="ADVANCE_ISSUE")  # без заявки
-    with pytest.raises(Forbidden):
-        mk_transfer(accountant, acc.office, acc.bank)  # чужая касса
+    with pytest.raises(NotFound):
+        mk_transfer(accountant, acc.office, acc.bank)  # чужая касса для роли не существует (D-11)
     with pytest.raises(InvalidLine):
         mk_transfer(cashier, acc.office, acc.bank, "0.00")
     with pytest.raises(InsufficientFunds):
@@ -730,3 +730,28 @@ def test_full_cycle_under_app_role(company, ceo, users, acc):
     assert (bal(acc.home), bal(acc.office), bal(acc.onhand), transit(company)) == (
         D("1500.00"), D("250.00"), D("150.00"), D("0.00"))
     assert_cache_matches_journal(company)
+
+
+def test_d10_hidden_transfers_do_not_consume_public_numbers(company, ceo, users, acc):
+    """D-10: по номерам своих передач кассир не вычислит число скрытых передач директора между ними."""
+    fund(ceo, acc.office, "1000.00")
+    fund(ceo, acc.home, "1000.00")
+    first = mk_transfer(users["CASHIER"], acc.office, acc.bank, "10.00")
+    with as_user(ceo):
+        for _ in range(4):
+            hidden = services.instant_transfer(company_id=company.pk, actor_id=ceo.pk, from_account_id=acc.home.pk,
+                                               to_account_id=acc.onhand.pk, amount=D("1.00"), purpose="",
+                                               idempotency_key=key())
+    second = mk_transfer(users["CASHIER"], acc.office, acc.bank, "10.00")
+    assert second.number - first.number == 1
+    assert hidden.is_confidential and hidden.number > 1_000_000_000
+
+
+@pytest.mark.parametrize("table", ["treasury_money_account", "treasury_money_account_balance", "treasury_transfer",
+                                   "treasury_reservation"])
+def test_d16_app_role_cannot_delete_treasury_rows(company, table):
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute("SELECT has_table_privilege('fin_app', %s, 'DELETE')", [table])
+        assert cur.fetchone()[0] is False

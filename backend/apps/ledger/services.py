@@ -163,6 +163,17 @@ def is_period_closed(company_id, on_date, money_account_ids=()) -> bool:
     ).exists()
 
 
+# Номера конфиденциальных проводок идут отдельным рядом (от CONFIDENTIAL_NUMBER_BASE): по номерам своих операций
+# сотрудник не может вычислить, сколько скрытых операций директора было между ними (D-10, команда директора п. 5).
+CONFIDENTIAL_NUMBER_BASE = 1_000_000_000
+
+
+def _next_entry_number(company_id, year: int, confidential: bool) -> int:
+    if confidential:
+        return CONFIDENTIAL_NUMBER_BASE + next_number("journal_entry_confidential", year, company_id)
+    return next_number("journal_entry", year, company_id)
+
+
 def _existing(company_id, idempotency_key):
     return JournalEntry.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).first()
 
@@ -240,7 +251,7 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     try:
         with transaction.atomic():
             entry = JournalEntry.unscoped.create(
-                company_id=company_id, number=next_number("journal_entry", entry_date.year, company_id),
+                company_id=company_id, number=_next_entry_number(company_id, entry_date.year, confidential),
                 fiscal_year=entry_date.year, entry_date=entry_date, fact_date=fact_date,
                 operation_type=operation_type, status=EntryStatus.POSTED, reversal_of=_reversal_of,
                 source_type=source_type, source_id=source_id, idempotency_key=idempotency_key,
@@ -263,6 +274,9 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
         )
         for i, ln in enumerate(norm, start=1)
     ])
+    # Проводка «запечатывается»: после этого БД отклоняет любые новые строки к ней (D-15).
+    JournalEntry.unscoped.filter(company_id=company_id, pk=entry.pk).update(lines_sealed=True)
+    entry.lines_sealed = True
     # Отложенный триггер баланса проверяется немедленно, а не в конце внешней транзакции.
     with connection.cursor() as cur:
         cur.execute("SET CONSTRAINTS ledger_entry_line_balance, ledger_journal_entry_balance IMMEDIATE")

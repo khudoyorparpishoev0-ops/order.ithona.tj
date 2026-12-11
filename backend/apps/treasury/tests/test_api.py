@@ -83,7 +83,10 @@ def test_t32_cashier_cannot_reach_home_cash_or_ceo_on_hand(company, ceo, users, 
         assert get(clients[role], f"money-accounts/{acc.home.pk}").status_code == 404
         assert get(clients[role], "treasury/summary").status_code == 404
         assert not any(w in body(get(clients[role], "money-accounts")) for w in SECRET_WORDS)
-        assert get(clients[role], "transfers").json()["results"] == []
+    assert get(clients["ACCOUNTANT"], "transfers").json()["results"] == []
+    for role in ("CHIEF_ENGINEER", "REQUESTER"):  # D-13: закрытый раздел — 404, а не пустой список
+        for path in ("money-accounts", "transfers", "cash-reconciliations", "fx-exchanges"):
+            assert get(clients[role], path).status_code == 404
 
 
 def test_ceo_sees_everything_and_summary(company, ceo, users, acc, clients):
@@ -209,7 +212,7 @@ def test_instant_opening_reconciliation_fx_via_api(company, ceo, users, acc, cli
     assert rec.status_code == 201 and rec.json()["status"] == "DISCREPANCY" and rec.json()["difference"] == "-10.00"
     assert bal(acc.office) == D("3900.00")
     assert len(get(cashier, "cash-reconciliations").json()["results"]) == 1
-    assert get(clients["ACCOUNTANT"], "cash-reconciliations").json()["results"] == []
+    assert get(clients["ACCOUNTANT"], "cash-reconciliations").status_code == 404  # D-13: раздел бухгалтеру закрыт
 
 
 def test_other_company_gets_404(company, ceo, users, acc, other_company, other_ceo, clients):

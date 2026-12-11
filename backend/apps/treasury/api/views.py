@@ -3,6 +3,7 @@ import datetime as dt
 import uuid
 
 from apps.core.api_errors import DomainError
+from apps.core.context import current_role
 from apps.ledger.api.common import Base, ceo_idempotent, ceo_or_404, ctx, idem, idempotent, ok, page, step_up, valid
 from apps.treasury import fx, selectors, services
 from apps.treasury.models import Reservation
@@ -18,9 +19,26 @@ class CEOOnly(Base):
         ceo_or_404()
 
 
+class Section(Base):
+    """Раздел казначейства: ролям вне `roles` он не существует — 404, а не пустой список (D-13, RBAC_MATRIX)."""
+
+    roles = ("CEO", "CASHIER", "ACCOUNTANT")
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if current_role() not in self.roles:
+            raise DomainError("not_found", "Не найдено", status=404)
+
+
+class CashSection(Section):
+    """Сверка кассы: директор и кассир."""
+
+    roles = ("CEO", "CASHIER")
+
+
 # ---- счета
 
-class MoneyAccountsView(Base):
+class MoneyAccountsView(Section):
     def get(self, request):
         u = request.user
         return page(request, selectors.visible_accounts(u.company_id, u.pk), s.account_out)
@@ -34,7 +52,7 @@ class MoneyAccountsView(Base):
                         status=201)
 
 
-class MoneyAccountView(Base):
+class MoneyAccountView(Section):
     def get(self, request, pk):
         return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, pk)))
 
@@ -56,7 +74,7 @@ class MoneyAccountActiveView(CEOOnly):
         return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, pk)))
 
 
-class MoneyAccountOperationsView(Base):
+class MoneyAccountOperationsView(Section):
     def get(self, request, pk):
         u = request.user
         return page(request, selectors.account_operations(u.company_id, u.pk, pk), s.operation_out)
@@ -88,7 +106,7 @@ class ReservationsView(CEOOnly):
 
 # ---- передачи
 
-class TransfersView(Base):
+class TransfersView(Section):
     def get(self, request):
         u = request.user
         qs = selectors.visible_transfers(u.company_id, u.pk)
@@ -106,12 +124,12 @@ class TransfersView(Base):
         return ok(s.transfer_out(t), status=201)
 
 
-class TransferView(Base):
+class TransferView(Section):
     def get(self, request, pk):
         return ok(s.transfer_out(selectors.get_transfer(request.user.company_id, request.user.pk, pk)))
 
 
-class TransferInstantView(Base):
+class TransferInstantView(Section):
     @idempotent
     def post(self, request):
         key = idem(request)
@@ -122,14 +140,14 @@ class TransferInstantView(Base):
         return ok(s.transfer_out(t), status=201)
 
 
-class TransferSendView(Base):
+class TransferSendView(Section):
     @idempotent
     def post(self, request, pk):
         return ok(s.transfer_out(services.send_transfer(**ctx(request), transfer_id=pk,
                                                               idempotency_key=idem(request))))
 
 
-class TransferConfirmView(Base):
+class TransferConfirmView(Section):
     """Подтверждение полной суммы. Иная сумма — только через report-discrepancy."""
 
     @idempotent
@@ -145,7 +163,7 @@ class TransferConfirmView(Base):
             to_account_id=d.get("to_money_account_id"))))
 
 
-class TransferDiscrepancyView(Base):
+class TransferDiscrepancyView(Section):
     @idempotent
     def post(self, request, pk):
         key = idem(request)
@@ -158,7 +176,7 @@ class TransferDiscrepancyView(Base):
             to_account_id=d.get("to_money_account_id"))))
 
 
-class TransferResolveView(Base):
+class TransferResolveView(Section):
     """Решение директора по расхождению = утверждение корректировки по этой передаче (одна транзакция)."""
 
     @ceo_idempotent
@@ -179,14 +197,14 @@ class TransferResolveView(Base):
         return ok(s.transfer_out(selectors.get_transfer(u.company_id, u.pk, pk)))
 
 
-class TransferCancelView(Base):
+class TransferCancelView(Section):
     def post(self, request, pk):
         return ok(s.transfer_out(services.cancel_transfer(**ctx(request), transfer_id=pk)))
 
 
 # ---- сверка
 
-class ReconciliationsView(Base):
+class ReconciliationsView(CashSection):
     def get(self, request):
         u = request.user
         qs = selectors.visible_reconciliations(u.company_id, u.pk, request.query_params.get("money_account_id"))
@@ -202,14 +220,14 @@ class ReconciliationsView(Base):
         return ok(s.reconciliation_out(rec), status=201)
 
 
-class ReconciliationExplainView(Base):
+class ReconciliationExplainView(CashSection):
     def post(self, request, pk):
         d = valid(s.ExplainIn, request)
         note = services.explain_reconciliation(**ctx(request), reconciliation_id=pk, text=d["explanation"])
         return ok(s.reconciliation_out(note.reconciliation), status=201)
 
 
-class ReconciliationAdjustmentView(Base):
+class ReconciliationAdjustmentView(CashSection):
     """Запрос на корректировку из расхождения сверки (недостача/излишек определяется знаком расхождения)."""
 
     @idempotent
@@ -224,7 +242,7 @@ class ReconciliationAdjustmentView(Base):
         return ok(adjustment_out(adj, detail=True), status=201)
 
 
-class ReconciliationPreviewView(Base):
+class ReconciliationPreviewView(CashSection):
     def get(self, request):
         try:
             acc = uuid.UUID(request.query_params.get("money_account_id", ""))
@@ -242,7 +260,7 @@ def _fx_args(d):
             "amount_from": d["from_amount"], "amount_to": d["to_amount"]}
 
 
-class FxExchangesView(Base):
+class FxExchangesView(Section):
     def get(self, request):
         u = request.user
         return page(request, selectors.visible_exchanges(u.company_id, u.pk), s.exchange_out)
@@ -257,7 +275,7 @@ class FxExchangesView(Base):
         return ok(s.exchange_out(x), status=201)
 
 
-class FxQuoteView(Base):
+class FxQuoteView(Section):
     def post(self, request):
         d = valid(s.FxIn, request)
         return ok(services.quote_exchange(**ctx(request), **_fx_args(d)))

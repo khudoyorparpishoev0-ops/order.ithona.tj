@@ -3,12 +3,13 @@
  "updated": "2026-12-12",
  "branch": "agent/05-ai-audit-qa",
  "current_task": null,
- "last_completed": "Независимая приёмка модулей AGENT-03 (counterparties, expenses, projects): матрица RBAC для 38 новых пар маршрут×метод, тесты конфиденциальности, бюджетного контроля, параллельности; регистрация маркеров для совместного запуска",
+ "last_completed": "Независимая приёмка ledger и treasury (AGENT-02): инварианты книги и касс, конкурентность, конфиденциальность 1005/1010, матрица RBAC для identity и treasury; находки D-09…D-18",
  "remaining": [
-  "A5-01: первый реальный прогон tests/financial после сдачи apps.ledger (подгонка имён под факт. код)",
-  "A5-03: пополнять rbac_matrix.py с каждым новым маршрутом; объектный уровень; прогон под соединением fin_app",
-  "A5-02a независимые тесты сценариев T1",
-  "A5-10: production-контур копий после AGENT-01",
+  "A5-03: матрица RBAC для requests/accountable/documents/receivables по мере сдачи",
+  "Занятость бюджета №28 и резерв на настоящих заявках",
+  "Снять xfail после исправления D-06, D-09…D-17",
+  "Прогон под отдельным соединением fin_app",
+  "A5-10: production-контур копий",
   "A5-09a e2e"
  ],
  "changed_files": [
@@ -18,10 +19,9 @@
   "docs/AUDIT_FINDINGS.md",
   "docs/checkpoints/agent-05.json"
  ],
- "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки модулей AGENT-03)",
- "test_results": "12.12.2026 02:11: 371 passed, 3 skipped, 2 xfailed in 211.42s (pytest -q ../tests); совместно с backend: 512 passed, 3 skipped, 2 xfailed; 0 из 72 сценариев закрыто полностью, T-10/T-33/T-36/T-39 частично",
+ "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
+ "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
  "errors_found": [
-  "D-01 rls_context маскирует исходную ошибку БД (xfail)",
   "D-02 identity_user и core_company без RLS",
   "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
   "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
@@ -29,11 +29,23 @@
   "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
   "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
   "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
-  "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)"
+  "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)",
+  "D-01 исправлен",
+  "D-09 403 вместо 404 на маршрутах только CEO (AGENT-01, AGENT-02)",
+  "D-10 сквозные номера выдают число скрытых операций (AGENT-02)",
+  "D-11 POST /transfers: 403 на чужой счёт против 404 в GET",
+  "D-12 CEO фиксирует сверку офисной кассы (нужно решение)",
+  "D-13 пустой список вместо 404 для закрытых разделов",
+  "D-14 TRUNCATE журнальных таблиц владельцем (AGENT-01)",
+  "D-15 дописывание строк и ложная пометка REVERSED прямым SQL (AGENT-02)",
+  "D-16 лишняя привилегия DELETE у fin_app на финансовых таблицах",
+  "D-17 id конфиденциального счёта в строке передачи на уровне БД",
+  "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
  ],
  "dependencies": [
-  "apps.ledger и apps.treasury (AGENT-02)",
+  "requests, accountable, documents, receivables (AGENT-03)",
+  "adjustments (AGENT-02)",
   "шаг 2FA и резервный контур (AGENT-01)"
  ],
- "next_action": "После слияния apps.ledger/treasury/requests: пополнить rbac_matrix.py (страж укажет недостающие маршруты), снять пропуск с tests/financial/test_ledger_invariants.py, проверить занятость бюджета по решению №28 на настоящих заявках; после исправления D-06 снять xfail"
+ "next_action": "После сдачи requests/accountable: страж матрицы укажет новые маршруты — заполнить, проверить №28 и резерв на заявках; после исправлений владельцев снять соответствующие xfail"
 }

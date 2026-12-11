@@ -5,8 +5,8 @@
 ## 1. Общие соглашения
 
 - Имена таблиц: `<module>_<entity>` в единственном числе (например, `ledger_journal_entry`). Ниже в диаграммах префикс модуля опущен для читаемости.
-- Первичный ключ: `id BIGINT GENERATED ALWAYS AS IDENTITY`. Внешние идентификаторы в API — `public_id UUID` (не раскрывают количество записей).
-- Каждая бизнес-таблица: `company_id BIGINT NOT NULL REFERENCES core_company`, `created_at TIMESTAMPTZ`, `created_by_id`, `updated_at`. Исключения: `core_company`, `core_currency`.
+- **v0.2 (канон §9.7).** Первичный ключ всех бизнес-таблиц: `id UUID` (UUID v7, генерируется приложением, упорядочен по времени); в API передаётся строкой. `bigint` для идентификаторов не используется. Отдельного `public_id` нет. Счётчики (`audit_log.seq`, `journal_entry.number`, `money_account_balance.version`) остаются `BIGINT`.
+- Каждая бизнес-таблица: `company_id UUID NOT NULL REFERENCES core_company`, `created_at TIMESTAMPTZ`, `created_by_id`, `updated_at`. Исключения: `core_company`, `core_currency`.
 - Деньги `NUMERIC(20,2)`, курсы `NUMERIC(20,8)`, количество `NUMERIC(20,4)`. Валюта — `CHAR(3)` FK на `core_currency`.
 - Время — `TIMESTAMPTZ` (UTC). Учётная дата операции — `DATE` в `Asia/Dushanbe` (`entry_date`).
 - Статусы — `VARCHAR` + `CHECK` со значениями из `CLAUDE.md`, раздел 6.
@@ -33,11 +33,11 @@ erDiagram
   company ||--o{ employee : employs
   user |o--o| employee : "linked to"
 
-  company { bigint id PK  text name  char3 base_currency  text timezone }
-  user { bigint id PK  text email UK  text password_hash  bool is_active  timestamptz password_changed_at }
-  membership { bigint id PK  bigint company_id FK  bigint user_id FK  text role  bool is_active }
-  fx_rate { bigint id PK  bigint company_id FK  char3 currency  date rate_date  numeric rate  text source }
-  audit_log { bigint id PK  bigint company_id FK  bigint seq  bigint actor_id  text action  text object_type  bigint object_id  jsonb payload  bytea prev_hash  bytea hash }
+  company { uuid id PK  text name  char3 base_currency  text timezone }
+  user { uuid id PK  text email UK  text password_hash  bool is_active  timestamptz password_changed_at }
+  membership { uuid id PK  uuid company_id FK  uuid user_id FK  text role  bool is_active }
+  fx_rate { uuid id PK  uuid company_id FK  char3 currency  date rate_date  numeric rate  text source }
+  audit_log { uuid id PK  uuid company_id FK  bigint seq  uuid actor_id  text action  text object_type  uuid object_id  jsonb payload  bytea prev_hash  bytea hash }
 ```
 
 ### 2.2. Финансовое ядро и казначейство
@@ -59,17 +59,17 @@ erDiagram
   idempotency_record }o--|| user : by
   company ||--|| opening_source : has
 
-  ledger_account { bigint id PK  bigint company_id FK  text code  text name  text type  bool is_confidential }
-  journal_entry { bigint id PK  bigint company_id FK  bigint number  date entry_date  text operation_type  text status  text idempotency_key  text source_type  bigint source_id  bigint reversal_of_id FK  bigint reversed_by_id FK  bool is_confidential  bool is_historical  text doc_confirmation  int fiscal_year  text description  bigint adjustment_id  bigint import_batch_id  bigint posted_by_id  bigint approved_by_id  timestamptz posted_at }
-  entry_line { bigint id PK  bigint company_id FK  bigint entry_id FK  bigint account_id FK  text side  char3 currency  numeric amount  numeric fx_rate  text fx_rate_source  date fx_rate_date  numeric amount_base  bool is_confidential  bigint money_account_id  bigint employee_id  bigint counterparty_id  bigint project_id  text budget_item  bigint expense_category_id  bigint payment_request_id  bigint loan_id }
-  money_account { bigint id PK  bigint company_id FK  text name  text kind  char3 currency  bigint ledger_account_id FK  bigint responsible_user_id  bigint employee_id  numeric opening_balance  date last_reconciled_on  bool is_confidential  bool is_active }
-  money_account_balance { bigint money_account_id PK  numeric balance  bigint version }
-  transfer { bigint id PK  bigint company_id FK  bigint from_account_id FK  bigint to_account_id FK  numeric amount  char3 currency  text status  bigint sender_id  bigint receiver_id  numeric received_amount  timestamptz sent_at  timestamptz received_at  text purpose }
-  reservation { bigint id PK  bigint company_id FK  bigint payment_request_id FK  bigint money_account_id FK  char3 currency  numeric amount  numeric released_amount  text status  text funding_mode }
-  cash_reconciliation { bigint id PK  bigint company_id FK  bigint money_account_id FK  date day  numeric opening  numeric calculated  numeric actual  numeric difference  text status  text explanation }
-  fx_exchange { bigint id PK  bigint company_id FK  bigint from_account_id FK  bigint to_account_id FK  numeric from_amount  numeric to_amount  numeric actual_rate  numeric fee  bigint performed_by_id }
-  opening_source { bigint company_id PK  text mode  timestamptz switched_at  bigint switched_by_id  bigint history_batch_id }
-  fiscal_period { bigint id PK  bigint company_id FK  text type  date start_date  date end_date  text status  bigint closed_by_id  text reopen_reason }
+  ledger_account { uuid id PK  uuid company_id FK  text code  text name  text type  bool is_confidential }
+  journal_entry { uuid id PK  uuid company_id FK  bigint number  date entry_date  text operation_type  text status  text idempotency_key  text source_type  uuid source_id  uuid reversal_of_id FK  uuid reversed_by_id FK  bool is_confidential  bool is_historical  text doc_confirmation  int fiscal_year  text description  uuid adjustment_id  uuid import_batch_id  uuid posted_by_id  uuid approved_by_id  timestamptz posted_at }
+  entry_line { uuid id PK  uuid company_id FK  uuid entry_id FK  uuid account_id FK  text side  char3 currency  numeric amount  numeric fx_rate  text fx_rate_source  date fx_rate_date  numeric amount_base  bool is_confidential  uuid money_account_id  uuid employee_id  uuid counterparty_id  uuid project_id  text budget_item  uuid expense_category_id  uuid payment_request_id  uuid loan_id }
+  money_account { uuid id PK  uuid company_id FK  text name  text kind  char3 currency  uuid ledger_account_id FK  uuid responsible_user_id  uuid employee_id  numeric opening_balance  date last_reconciled_on  bool is_confidential  bool is_active }
+  money_account_balance { uuid money_account_id PK  numeric balance  bigint version }
+  transfer { uuid id PK  uuid company_id FK  uuid from_account_id FK  uuid to_account_id FK  numeric amount  char3 currency  text status  uuid sender_id  uuid receiver_id  numeric received_amount  timestamptz sent_at  timestamptz received_at  text purpose }
+  reservation { uuid id PK  uuid company_id FK  uuid payment_request_id FK  uuid money_account_id FK  char3 currency  numeric amount  numeric released_amount  text status  text funding_mode }
+  cash_reconciliation { uuid id PK  uuid company_id FK  uuid money_account_id FK  date day  numeric opening  numeric calculated  numeric actual  numeric difference  text status  text explanation }
+  fx_exchange { uuid id PK  uuid company_id FK  uuid from_account_id FK  uuid to_account_id FK  numeric from_amount  numeric to_amount  numeric actual_rate  numeric fee  uuid performed_by_id }
+  opening_source { uuid company_id PK  text mode  timestamptz switched_at  uuid switched_by_id  uuid history_batch_id }
+  fiscal_period { uuid id PK  uuid company_id FK  text type  date start_date  date end_date  text status  uuid closed_by_id  text reopen_reason }
 ```
 
 ### 2.3. Заявки, документы, подотчёт, корректировки
@@ -94,19 +94,21 @@ erDiagram
   expense_recognition ||--o{ supplier_offset : "offset by"
   request_payment ||--o{ supplier_offset : offsets
 
-  payment_request { bigint id PK  bigint company_id FK  text number UK  date request_date  bigint initiator_id  bigint responsible_id  bigint project_id  bigint expense_category_id  text budget_item  bigint supplier_id  char3 currency  numeric requested_amount  numeric approved_amount  date due_date  text priority  text approval_status  text payment_status  text document_status  bool is_closed  bigint recurring_schedule_id }
-  request_item { bigint id PK  bigint request_id FK  bigint product_id  text name  text manufacturer  text model  numeric quantity  text unit  numeric price  numeric total }
-  request_payment { bigint id PK  bigint company_id FK  bigint request_id FK  bigint journal_entry_id FK  text source_kind  bigint money_account_id  bigint accountable_issue_id  bigint supplier_id  numeric amount  char3 currency  date paid_on  text payment_method  bool over_limit  bool performed_outside_platform  text violation_reason  bigint paid_by_id }
-  expense_recognition { bigint id PK  bigint company_id FK  bigint request_id FK  bigint document_allocation_id FK  bigint supplier_id  date recognized_on  numeric amount  char3 currency  numeric amount_base  text account_code  bigint project_id  text budget_item  bigint expense_category_id  bigint journal_entry_id FK }
-  supplier_offset { bigint id PK  bigint company_id FK  bigint request_payment_id FK  bigint expense_recognition_id FK  numeric amount  bigint journal_entry_id FK }
-  document { bigint id PK  bigint company_id FK  text doc_type  text number  date doc_date  date received_on  bool confirms_receipt  bigint supplier_id  char3 currency  numeric total_amount  text content_hash  text verification_status  bigint uploaded_by_id  bool is_confidential }
-  stored_file { bigint id PK  bigint company_id FK  bigint document_id FK  text bucket  text object_key  text sha256  bigint size  text mime  text av_status }
-  document_allocation { bigint id PK  bigint company_id FK  bigint document_id FK  bigint request_id FK  numeric amount }
-  accountable_issue { bigint id PK  bigint company_id FK  bigint employee_id FK  bigint money_account_id FK  bigint journal_entry_id FK  numeric amount  char3 currency  date issued_on  date docs_due_on  text purpose }
-  adjustment_request { bigint id PK  bigint company_id FK  bigint target_entry_id FK  text reason  jsonb original_data  jsonb corrected_data  text status  bigint requested_by_id  bigint approved_by_id  bigint posted_entry_id FK }
+  payment_request { uuid id PK  uuid company_id FK  text number UK  date request_date  uuid initiator_id  uuid responsible_id  uuid project_id  uuid expense_category_id  text budget_item  uuid supplier_id  char3 currency  numeric requested_amount  numeric approved_amount  date due_date  text priority  text approval_status  text payment_status  text document_status  bool is_closed  uuid recurring_schedule_id }
+  request_item { uuid id PK  uuid request_id FK  uuid product_id  text name  text manufacturer  text model  numeric quantity  text unit  numeric price  numeric total }
+  request_payment { uuid id PK  uuid company_id FK  uuid request_id FK  uuid journal_entry_id FK  text source_kind  uuid money_account_id  uuid accountable_issue_id  uuid supplier_id  numeric amount  char3 currency  date paid_on  text payment_method  bool over_limit  bool performed_outside_platform  text violation_reason  uuid paid_by_id }
+  expense_recognition { uuid id PK  uuid company_id FK  uuid request_id FK  uuid document_allocation_id FK  uuid supplier_id  date recognized_on  numeric amount  char3 currency  numeric amount_base  text account_code  uuid project_id  text budget_item  uuid expense_category_id  uuid journal_entry_id FK }
+  supplier_offset { uuid id PK  uuid company_id FK  uuid request_payment_id FK  uuid expense_recognition_id FK  numeric amount  uuid journal_entry_id FK }
+  document { uuid id PK  uuid company_id FK  text doc_type  text number  date doc_date  date received_on  bool confirms_receipt  uuid supplier_id  char3 currency  numeric total_amount  text content_hash  text verification_status  uuid uploaded_by_id  bool is_confidential }
+  stored_file { uuid id PK  uuid company_id FK  uuid document_id FK  text bucket  text object_key  text sha256  bigint size  text mime  text av_status }
+  document_allocation { uuid id PK  uuid company_id FK  uuid document_id FK  uuid request_id FK  numeric amount }
+  accountable_issue { uuid id PK  uuid company_id FK  uuid employee_id FK  uuid money_account_id FK  uuid journal_entry_id FK  numeric amount  char3 currency  date issued_on  date docs_due_on  text purpose }
+  adjustment_request { uuid id PK  uuid company_id FK  uuid target_entry_id FK  text reason  jsonb original_data  jsonb corrected_data  text status  uuid requested_by_id  uuid approved_by_id  uuid posted_entry_id FK }
 ```
 
-### 2.4. Бизнес-финансы
+### 2.4. Бизнес-финансы (v0.2: разбито на три диаграммы для читаемости)
+
+#### 2.4a. Проекты, договоры, бюджеты, поступления
 
 ```mermaid
 erDiagram
@@ -117,41 +119,57 @@ erDiagram
   budget ||--|{ budget_line : lines
   project ||--o{ funding_allocation : "source / target"
   counterparty ||--o{ customer_receipt : pays
-  contract_stage ||--o{ work_acceptance : accepted
+  contract ||--o{ work_acceptance : accepted
+  contract_stage |o--o{ work_acceptance : "optional stage"
   customer_receipt ||--o{ advance_offset : offsets
+  counterparty { uuid id PK  uuid company_id FK  text kind  text name  text contacts  char3 default_currency  int payment_term_days  bool is_active }
+  project { uuid id PK  uuid company_id FK  text code UK  text name  uuid customer_id FK  text status  uuid created_by_id }
+  contract { uuid id PK  uuid company_id FK  uuid project_id FK  text number  date signed_on  numeric amount  char3 currency  jsonb payment_terms }
+  contract_stage { uuid id PK  uuid contract_id FK  text name  text stage_type  numeric amount  date planned_date  text due_condition  int due_days  date due_date  text status }
+  budget { uuid id PK  uuid company_id FK  uuid project_id FK  int version  text status  numeric warn_threshold_pct  uuid approved_by_id }
+  budget_line { uuid id PK  uuid budget_id FK  text budget_item  numeric amount  char3 currency }
+  customer_receipt { uuid id PK  uuid company_id FK  uuid customer_id FK  uuid project_id  uuid contract_stage_id  uuid money_account_id  text kind  numeric amount  char3 currency  date received_on  uuid journal_entry_id FK }
+  work_acceptance { uuid id PK  uuid company_id FK  uuid contract_id FK  uuid contract_stage_id  date accepted_on  numeric amount  char3 currency  uuid document_id  uuid journal_entry_id FK }
+```
+
+`customer_receipt.kind`: `ADVANCE`, `PARTIAL`, `STAGE`, `FINAL`, `REFUND` (канон §9.7). `work_acceptance` принадлежит модулю `receivables` и является единственным источником оборотов 4010; договор обязателен, этап — нет. Аванс зачитывается автоматически при приёмке (`advance_offset`).
+
+#### 2.4b. Поставщики, каталог, займы, регулярные платежи, расходы
+
+```mermaid
+erDiagram
   counterparty ||--o{ supplier_invoice : bills
   supplier_invoice ||--|{ supplier_invoice_item : items
-  supplier_invoice ||--o{ supplier_payment_allocation : settled
   product ||--o{ supplier_invoice_item : purchased
   product ||--o{ product_alias : aliases
   loan ||--o{ loan_schedule_line : schedule
   loan ||--o{ loan_operation : operations
+  recurring_schedule ||--o{ payment_request : generates
+  expense_category ||--o{ admin_budget_line : budgeted
+  supplier_invoice { uuid id PK  uuid company_id FK  uuid supplier_id FK  uuid project_id  text number  date invoice_date  date due_date  numeric total  char3 currency  numeric paid_amount  uuid journal_entry_id FK }
+  product { uuid id PK  uuid company_id FK  text manufacturer  text full_name  text model  text sku  text unit  text category  jsonb specs }
+  loan { uuid id PK  uuid company_id FK  text lender  text lender_kind  numeric principal  char3 currency  numeric interest_rate  date start_date  date end_date }
+  recurring_schedule { uuid id PK  uuid company_id FK  uuid payee_id  uuid expense_category_id  numeric amount  char3 currency  text periodicity  int pay_day  numeric approved_limit  date valid_from  date valid_to  uuid approved_by_id }
+```
+
+Модуль `payables` хранит накладные и строки; собственного механизма авансов и зачёта у него нет — расчёты с поставщиком идут единым механизмом `requests` (1210 / 2010 / `requests_supplier_offset`, канон §9.7).
+
+#### 2.4c. Зарплата и личные операции директора
+
+```mermaid
+erDiagram
   employee ||--o{ rate_history : rates
   timesheet ||--|{ timesheet_line : lines
   employee ||--o{ timesheet_line : works
   payroll_sheet ||--|{ payroll_line : lines
   payroll_line ||--o{ payroll_payout : paid
-  recurring_schedule ||--o{ payment_request : generates
-  expense_category ||--o{ admin_budget_line : budgeted
-
-  counterparty { bigint id PK  bigint company_id FK  text kind  text name  text contacts  char3 default_currency  int payment_term_days  bool is_active }
-  project { bigint id PK  bigint company_id FK  text code UK  text name  bigint customer_id FK  text status  bigint created_by_id }
-  contract { bigint id PK  bigint company_id FK  bigint project_id FK  text number  date signed_on  numeric amount  char3 currency  jsonb payment_terms }
-  contract_stage { bigint id PK  bigint contract_id FK  text name  text stage_type  numeric amount  date planned_date  text due_condition  int due_days  date due_date  text status }
-  budget { bigint id PK  bigint company_id FK  bigint project_id FK  int version  text status  numeric warn_threshold_pct  bigint approved_by_id }
-  budget_line { bigint id PK  bigint budget_id FK  text budget_item  numeric amount  char3 currency }
-  customer_receipt { bigint id PK  bigint company_id FK  bigint customer_id FK  bigint project_id  bigint contract_stage_id  bigint money_account_id  text kind  numeric amount  char3 currency  date received_on  bigint journal_entry_id FK }
-  supplier_invoice { bigint id PK  bigint company_id FK  bigint supplier_id FK  bigint project_id  text number  date invoice_date  date due_date  numeric total  char3 currency  numeric paid_amount  bigint journal_entry_id FK }
-  product { bigint id PK  bigint company_id FK  text manufacturer  text full_name  text model  text sku  text unit  text category  jsonb specs }
-  loan { bigint id PK  bigint company_id FK  text lender  text lender_kind  numeric principal  char3 currency  numeric interest_rate  date start_date  date end_date }
-  employee { bigint id PK  bigint company_id FK  text full_name  text pay_scheme  bigint user_id  bool is_active }
-  rate_history { bigint id PK  bigint employee_id FK  text rate_kind  numeric rate  char3 currency  date valid_from  bigint approved_by_id }
-  timesheet { bigint id PK  bigint company_id FK  date period_month  text status  bigint submitted_by_id }
-  timesheet_line { bigint id PK  bigint timesheet_id FK  bigint employee_id FK  bigint project_id  date work_date  numeric days }
-  payroll_sheet { bigint id PK  bigint company_id FK  date period_month  text status  bigint prepared_by_id  bigint approved_by_id }
-  payroll_line { bigint id PK  bigint sheet_id FK  bigint employee_id FK  bigint project_id  numeric accrued  numeric bonus  numeric deduction  numeric advance_offset  numeric payable }
-  recurring_schedule { bigint id PK  bigint company_id FK  bigint payee_id  bigint expense_category_id  numeric amount  char3 currency  text periodicity  int pay_day  numeric approved_limit  date valid_from  date valid_to  bigint approved_by_id }
-  director_operation { bigint id PK  bigint company_id FK  text kind  numeric amount  char3 currency  date op_date  bigint journal_entry_id FK }
+  employee { uuid id PK  uuid company_id FK  text full_name  text pay_scheme  uuid user_id  bool is_active }
+  rate_history { uuid id PK  uuid employee_id FK  text rate_kind  numeric rate  char3 currency  date valid_from  uuid approved_by_id }
+  timesheet { uuid id PK  uuid company_id FK  date period_month  text status  uuid submitted_by_id }
+  timesheet_line { uuid id PK  uuid timesheet_id FK  uuid employee_id FK  uuid project_id  date work_date  numeric days }
+  payroll_sheet { uuid id PK  uuid company_id FK  date period_month  text status  uuid prepared_by_id  uuid approved_by_id }
+  payroll_line { uuid id PK  uuid sheet_id FK  uuid employee_id FK  uuid project_id  numeric accrued  numeric bonus  numeric deduction  numeric advance_offset  numeric payable }
+  director_operation { uuid id PK  uuid company_id FK  text kind  numeric amount  char3 currency  date op_date  uuid journal_entry_id FK }
 ```
 
 ### 2.5. AI, импорт, уведомления
@@ -166,11 +184,11 @@ erDiagram
   import_batch ||--|{ import_row : rows
   notification }o--|| user : recipient
 
-  ai_request_log { bigint id PK  bigint company_id FK  text agent_code  bigint actor_id  text provider  text model  int tokens_in  int tokens_out  numeric cost_usd  text prompt_hash  text status }
-  ai_finding { bigint id PK  bigint company_id FK  text agent_code  text severity  text object_type  bigint object_id  jsonb evidence  numeric confidence  text resolution }
-  import_batch { bigint id PK  bigint company_id FK  text kind  text file_sha256 UK  text status  bigint uploaded_by_id  bigint confirmed_by_id }
-  import_row { bigint id PK  bigint batch_id FK  int row_no  text row_hash  jsonb mapped  text dedup_status  bigint created_object_id }
-  notification { bigint id PK  bigint company_id FK  bigint user_id FK  text kind  text object_type  bigint object_id  bool is_confidential  timestamptz read_at }
+  ai_request_log { uuid id PK  uuid company_id FK  text agent_code  uuid actor_id  text provider  text model  int tokens_in  int tokens_out  numeric cost_usd  text prompt_hash  text status }
+  ai_finding { uuid id PK  uuid company_id FK  text agent_code  text severity  text object_type  uuid object_id  jsonb evidence  numeric confidence  text resolution }
+  import_batch { uuid id PK  uuid company_id FK  text kind  text file_sha256 UK  text status  uuid uploaded_by_id  uuid confirmed_by_id }
+  import_row { uuid id PK  uuid batch_id FK  int row_no  text row_hash  jsonb mapped  text dedup_status  uuid created_object_id }
+  notification { uuid id PK  uuid company_id FK  uuid user_id FK  text kind  text object_type  uuid object_id  bool is_confidential  timestamptz read_at }
 ```
 
 ## 3. Ключевые ограничения и индексы
@@ -185,7 +203,7 @@ erDiagram
 | `treasury_money_account` | `UNIQUE(company_id, name)`; `CHECK(kind IN ('CEO_ON_HAND','HOME_CASH','OFFICE_CASH','BANK','TRANSIT','ACCOUNTABLE'))` (v0.2); `CHECK(kind NOT IN ('CEO_ON_HAND','HOME_CASH') OR is_confidential)`; частичный `UNIQUE(company_id, kind, currency) WHERE kind IN ('CEO_ON_HAND','TRANSIT')`; частичный `UNIQUE(company_id, employee_id, currency) WHERE kind='ACCOUNTABLE'` | |
 | `treasury_money_account_balance` | `CHECK(balance >= 0)` для `CEO_ON_HAND` (v0.2), `HOME_CASH`, `OFFICE_CASH`, `TRANSIT`, `ACCOUNTABLE` (для `BANK` — настраиваемый овердрафт, по умолчанию 0) | нет необоснованного минуса |
 | `treasury_transfer` | `CHECK(from_account_id <> to_account_id)`, `CHECK(amount > 0)` | |
-| `treasury_reservation` | `CHECK(released_amount <= amount)`; `CHECK(status IN ('ACTIVE','RELEASED'))`, `CHECK(funding_mode IN ('FUNDED','FUTURE_FUNDING'))`; частичный `UNIQUE(payment_request_id) WHERE status='ACTIVE'` (v0.2: `money_account_id` необязателен, резерв ведётся по фонду валюты) | один активный резерв на заявку |
+| `treasury_reservation` | `CHECK(released_amount <= amount)`; `CHECK(status IN ('ACTIVE','RELEASED'))`, `CHECK(funding_mode IN ('FUNDED','FUTURE_FUNDING'))`; частичный `UNIQUE(payment_request_id) WHERE status='ACTIVE'` (v0.2: `money_account_id` необязателен, резерв ведётся по фонду валюты; поле справочное — «предполагаемый источник оплаты», в расчёте свободных средств не участвует и не-CEO не возвращается) | один активный резерв на заявку |
 | `treasury_cash_reconciliation` | `UNIQUE(company_id, money_account_id, day)` | одна сверка в день |
 | `requests_payment_request` | `UNIQUE(company_id, number)`; индексы по `initiator_id`, `responsible_id`, трём статусам | |
 | `requests_request_payment` | `UNIQUE(journal_entry_id)` | одна оплата — одна проводка |
@@ -253,7 +271,7 @@ SET LOCAL app.role       = '<CEO|CASHIER|ACCOUNTANT|CHIEF_ENGINEER|REQUESTER>';
 ### 5.3. Политики
 
 1. **Изоляция компаний** (все бизнес-таблицы, `USING` и `WITH CHECK`):
-   `company_id = current_setting('app.company_id')::bigint`.
+   `company_id = current_setting('app.company_id')::uuid`.
 2. **Конфиденциальные строки** (`RESTRICTIVE`-политика на `ledger_journal_entry`, `ledger_entry_line`, `treasury_money_account`, `treasury_money_account_balance`, `treasury_transfer`, `treasury_cash_reconciliation`, `documents_document`, `documents_stored_file`, `notifications_notification`):
    `NOT is_confidential OR current_setting('app.role') = 'CEO'`.
    Для `entry_line` флаг берётся из родительской проводки (денормализованная колонка `is_confidential`, заполняется триггером).
@@ -293,15 +311,16 @@ Object-level правила «свои / назначенные» (бухгал�
 | `core_company_setting` | `accounting_start_date DATE` (01.01.2027), `history_start_date DATE` (01.01.2026) | граница текущего учёта |
 | `ledger_journal_entry` | `is_historical BOOL NOT NULL DEFAULT FALSE`; `CHECK(NOT is_historical OR entry_date < accounting_start_date)` (триггером, дата из настроек) | признак исторической проводки |
 | `ledger_journal_entry` | `doc_confirmation VARCHAR CHECK IN ('CONFIRMED','UNCONFIRMED','NOT_APPLICABLE')` | историческая операция без документов — `UNCONFIRMED`, аудит не пройден |
+| `ledger_journal_entry` | `fact_date DATE NULL` | дата факта, если документ проведён после закрытия его периода: `entry_date` — в открытом периоде, `fact_date` — фактическая дата; отчёты могут показывать обе |
 | `ledger_journal_entry` | `import_batch_id` FK на `importer_import_batch` | происхождение исторических проводок |
 | `ledger_journal_entry` | триггер: `operation_type='OPENING_BALANCE'` допустим только с `entry_date = history_start_date` и `is_historical`; `OPENING_PROVISIONAL` — только с `entry_date = accounting_start_date − 1` | две разные точки входа остатков |
-| `ledger_opening_source` | одна строка на компанию: `mode CHECK IN ('PROVISIONAL','HISTORICAL')`, `switched_at`, `switched_by_id`, `history_batch_id` | единственный активный источник остатков на 01.01.2027 |
+| `ledger_opening_source` | одна строка на компанию: `mode CHECK IN ('PROVISIONAL','HISTORICAL','FINAL_NO_HISTORY')`, `switched_at`, `switched_by_id`, `history_batch_id` | единственный активный источник остатков на 01.01.2027 |
 
 Защита инварианта «ровно один источник остатков» на уровне БД:
 
 1. Триггер `BEFORE INSERT` на `ledger_journal_entry`: `OPENING_PROVISIONAL` разрешён, только если `opening_source.mode = 'PROVISIONAL'`.
 2. Отложенный constraint-триггер на `ledger_opening_source`: при `mode = 'HISTORICAL'` в компании не должно остаться ни одной проводки `OPENING_PROVISIONAL` в статусе `POSTED` (все сторнированы), и должен существовать утверждённый исторический пакет. Проверка выполняется при COMMIT — то есть сторно временных остатков и утверждение истории возможны только одной транзакцией.
-3. Обратный переход `HISTORICAL → PROVISIONAL` запрещён триггером.
+3. Обратный переход `HISTORICAL → PROVISIONAL` запрещён триггером. Допустимые переходы: `PROVISIONAL → HISTORICAL`, `PROVISIONAL → FINAL_NO_HISTORY` (только решением CEO с причиной и step-up 2FA; временные остатки становятся окончательными, исторические проводки после этого запрещены). Запись может быть создана сразу в `HISTORICAL`, если история проведена и утверждена до запуска — тогда `OPENING_PROVISIONAL` не создаётся вовсе.
 4. Исторические проводки проводятся только в периоды 2026 года; после итоговой сверки (`HISTORY_RECONCILIATION`, утверждает CEO) год 2026 закрывается (`fiscal_period` `YEAR` → `CLOSED`).
 5. Исторические проводки не изменяют `reservation` и не порождают уведомлений/заявок; `money_account_balance` пересчитывается в той же транзакции.
 
@@ -312,14 +331,15 @@ Object-level правила «свои / назначенные» (бухгал�
 Проект структуры (детали проводок — `ACCOUNTING_RULES.md`, владелец AGENT-02):
 
 - `documents_document.confirms_receipt BOOL` — вычисляется из `doc_type` по матрице (накладная, акт, чек с товаром — да; договор, счёт, платёжное поручение — нет); `received_on DATE` — дата получения товара/услуги = дата признания.
-- `requests_expense_recognition` — факт признания расхода по распределению документа: `UNIQUE(document_allocation_id)` (одно распределение признаётся один раз — нет двойного расхода), `UNIQUE(journal_entry_id)`; проводка Дт расход / Кт 2010.
-- `requests_supplier_offset` — зачёт Дт 2010 / Кт 1210 между оплатой и признанием в пределах одной заявки/поставщика; `CHECK(amount > 0)`; триггер: Σ зачётов по оплате ≤ сумма оплаты, Σ зачётов по признанию ≤ сумма признания.
+- `requests_expense_recognition` — факт признания расхода: `document_allocation_id` **необязателен** (`NULL` допустим), частичный уникальный индекс `UNIQUE(document_allocation_id) WHERE document_allocation_id IS NOT NULL` (одно распределение признаётся один раз — нет двойного расхода), `UNIQUE(journal_entry_id)`; `payment_request_id` необязателен (закупка в долг без заявки — по `supplier_invoice_id`); `undocumented BOOL NOT NULL DEFAULT FALSE`, `undocumented_reason TEXT`, `approved_by_id`; `CHECK(undocumented = (document_allocation_id IS NULL AND supplier_invoice_id IS NULL))`, `CHECK(NOT undocumented OR (undocumented_reason IS NOT NULL AND approved_by_id IS NOT NULL))` — признание без документа возможно только решением CEO с причиной (ждёт решения директора). Проводка Дт расход / Кт 2010.
+- `requests_supplier_offset` — зачёт Дт 2010 / Кт 1210 между оплатой и признанием в пределах одной заявки/поставщика; `CHECK(amount > 0)`; `fx_difference_base NUMERIC(20,2) NOT NULL DEFAULT 0` — курсовая разница при зачёте валютного долга (4030/6050); триггер: Σ зачётов по оплате ≤ сумма оплаты, Σ зачётов по признанию ≤ сумма признания. Это единственный механизм зачёта с поставщиком.
+- `requests_request_refund` (возврат поставщика): `unexplained_refund BOOL` (возврат без понятного основания — на проверку CEO), `must_return_to_cash BOOL NOT NULL DEFAULT TRUE`, `returned_transfer_id` FK на `treasury_transfer` (факт сдачи кассиру); пока `must_return_to_cash` и нет `returned_transfer_id`, сумма не может быть источником другой оплаты (проверка в сервисе оплаты).
 - `requests_request_payment` без документа проводится на 1210 (расход не признаётся); поле `over_limit` — канон §6a.
 - Отчётные показатели заявки («оплачено без документов» = сальдо 1210 по заявке; «признано, но не оплачено» = сальдо 2010 по заявке) считаются из проводок по аналитике `payment_request_id`.
 
 ### 7a.4. Настройка `accountant_self_close_limit` (§9.4)
 
-`core_company_setting`: `accountant_self_close_limit NUMERIC(20,2) NOT NULL DEFAULT 0 CHECK (>= 0)` (TJS-эквивалент; `0` — самостоятельное закрытие выключено до решения директора). RLS: `UPDATE` таблицы настроек — только `CEO`. Каждое изменение пишется в `audit` (было/стало). `requests_payment_request.closed_by_id` + `close_mode CHECK IN ('ACCOUNTANT_SELF','CEO')` фиксируют, как закрыта заявка.
+`core_company_setting`: `accountant_self_close_limit NUMERIC(20,2) NOT NULL DEFAULT 0 CHECK (>= 0)` (TJS-эквивалент; `0` — самостоятельное закрытие выключено до решения директора). RLS: `UPDATE` таблицы настроек — только `CEO`. Каждое изменение пишется в `audit` (было/стало). `requests_payment_request.closed_by_id` + `close_mode CHECK IN ('ACCOUNTANT_SELF','CEO')` фиксируют, как закрыта заявка. `can_self_close` в таблице **не хранится**: это вычисляемый признак (правило OL-10 `RBAC_MATRIX.md`: лимит > 0, наибольшее из утверждённой, оплаченной и признанной суммы ≤ лимита, нет расхождений и превышений), возвращается сервисом/API без раскрытия значения лимита бухгалтеру.
 
 ### 7a.5. Этапы договора и зарплата по проектам
 
@@ -340,7 +360,7 @@ Object-level правила «свои / назначенные» (бухгал�
 | `treasury_incoming_transfer` | treasury / AGENT-02 | неконфиденциальная проекция входящей передачи для кассира |
 | `treasury_fx_revaluation` | treasury / AGENT-02 | переоценки валютных остатков |
 | `receivables_work_acceptance`, `receivables_advance_offset`, `receivables_customer_refund`, `receivables_expected_receipt` | receivables / AGENT-03 | приёмка работ, зачёты, возвраты, плановые поступления |
-| `payables_supplier_advance`, `payables_supplier_payment_allocation` | payables / AGENT-03 | авансы поставщикам и погашения |
+| ~~`payables_supplier_advance`, `payables_supplier_payment_allocation`~~ | — | **исключены (канон §9.7):** дублировали механизм 1210 / 2010 / зачёт модуля `requests` |
 | `payroll_salary_advance`, `payroll_payroll_payout` | payroll / AGENT-03 | авансы и выплаты |
 | `expenses_fixed_asset`, `expenses_admin_budget`, `expenses_admin_allocation_method` | expenses / AGENT-03 | активы 1500, административный бюджет, методика распределения |
 | `catalog_merge_proposal`, `catalog_purchase_record` | catalog / AGENT-03 | ручное объединение дублей, история закупок |

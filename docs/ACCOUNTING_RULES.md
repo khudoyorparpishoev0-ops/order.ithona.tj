@@ -25,7 +25,7 @@
 |---|---|---|---|---|---|
 | `CUST_ADVANCE` | Аванс от заказчика | Деньги | 2020 | счёт, заказчик, проект | Не доход. **Наличные всегда приходят на 1005**; безналичные — на 1030 |
 | `REVENUE_ACCEPT` | Приёмка работ / этапа (`work_acceptance`) | 1200 | 4010 | заказчик, проект | Единственный источник оборотов 4010; денег не касается |
-| `ADVANCE_OFFSET` | Зачёт аванса в счёт принятых работ | 2020 | 1200 | заказчик, проект | Сумма ≤ сальдо 2020 и ≤ сальдо 1200 по проекту |
+| `ADVANCE_OFFSET` | Зачёт аванса в счёт принятых работ | 2020 | 1200 | заказчик, проект | Сумма ≤ сальдо 2020 и ≤ сальдо 1200 по проекту. **Выполняется автоматически в той же транзакции, что и `REVENUE_ACCEPT`**, на сумму min(сальдо 2020; сумма приёмки), если договор не задаёт иной процент зачёта; отдельная ручная команда — только для исключений (канон §9.7) |
 | `CUST_PAYMENT` | Оплата принятых работ (частичная, по этапу, окончательная) | Деньги | 1200 | счёт, заказчик, проект | Наличные — на 1005. Превышение над сальдо 1200 идёт на 2020 второй строкой |
 | `CUST_REFUND_ADV` | Возврат аванса заказчику | 2020 | Деньги | заказчик, проект, счёт | Сумма ≤ сальдо 2020 |
 | `CUST_REFUND_REV` | Возврат заказчику по принятым работам (уменьшение выручки) | 4010 | Деньги | заказчик, проект | Только по утверждённой корректировке |
@@ -415,7 +415,30 @@
 
 ---
 
-## 15. Открытые вопросы и противоречия
+## 15. Полный перечень `operation_type` (единственный источник, канон §9.7)
+
+Значение `journal_entry.operation_type` — только из этого списка. Новый код добавляется сначала сюда и в матрицу, затем в код. Записи с `*` в матрице — сокращения групп; в базе хранится конкретный код.
+
+| Группа | Коды |
+|---|---|
+| Заказчики (раздел 1) | `CUST_ADVANCE`, `REVENUE_ACCEPT`, `ADVANCE_OFFSET`, `CUST_PAYMENT`, `CUST_REFUND_ADV`, `CUST_REFUND_REV`, `OTHER_INCOME` |
+| Передачи (раздел 2) | `TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE`, `TRANSFER_REVERSE`, `TRANSFER_INSTANT` |
+| Подотчёт (раздел 3) | `ADV_ISSUE_SEND`, `ADV_ISSUE_RECEIVE`, `ADV_ISSUE_BANK`, `ADV_ISSUE_CEO`, `ADV_RETURN_SEND`, `ADV_RETURN_RECEIVE` |
+| Оплаты (раздел 4) | `PAY_CASHIER`, `PAY_ACCOUNTABLE`, `PAY_BANK`, `PAY_HOME`, `PAY_CEO`, `SUP_OFFSET` |
+| Признание расхода (раздел 5) | `EXPENSE_RECOGNIZE`, `EXPENSE_RECOGNIZE_CEO`, `PURCHASE_ON_CREDIT`, `ASSET_RECOGNIZE` |
+| Возвраты (раздел 6) | `PURCHASE_RETURN`, `SUP_REFUND_ACC`, `SUP_REFUND_CASH` |
+| Займы (раздел 8) | `LOAN_RECEIVE`, `LOAN_INTEREST_ACCRUE`, `LOAN_INTEREST_PAY`, `LOAN_PRINCIPAL_PAY`, `OWNER_LOAN_RECEIVE`, `OWNER_LOAN_REPAY` |
+| Зарплата (раздел 9) | `PAYROLL_ACCRUE_PROD`, `PAYROLL_ACCRUE_OFFICE`, `PAYROLL_BONUS`, `PAYROLL_ADVANCE`, `PAYROLL_ADVANCE_OFFSET`, `PAYROLL_DEDUCT`, `PAYROLL_PAY` |
+| Валюта (раздел 10) | `FX_BUY`, `FX_SELL`, `FX_FEE`, `FX_REVAL_GAIN`, `FX_REVAL_LOSS` |
+| Директор (раздел 11) | `DIR_INVEST`, `DIR_INVEST_RETURN`, `DIR_PERSONAL_EXPENSE`, `DIR_PAID_FOR_COMPANY`, `DIR_SETTLE_IN`, `DIR_SETTLE_OUT`, `DIR_SALARY_ACCRUE`, `DIR_SALARY_PAY`, `DIR_SALARY_OFFSET` |
+| Прочее (раздел 12) | `BANK_FEE`, `TAX_ACCRUE`, `TAX_PAY`, `CASH_SHORTAGE`, `CASH_SHORTAGE_EMPLOYEE`, `CASH_SURPLUS`, `REVERSAL`, `CORRECTION`, `YEAR_CLOSE` |
+| История и остатки (раздел 13) | `OPENING_BALANCE`, `OPENING_PROVISIONAL`, `HISTORY_RECONCILIATION` |
+
+Сокращения в матрице: `PAY_*` — пять кодов оплат; `SUP_REFUND_*` — `SUP_REFUND_ACC`, `SUP_REFUND_CASH`; `ADV_ISSUE_*`, `ADV_RETURN_*` — пары SEND / RECEIVE; `OWNER_LOAN_*` — два кода займов собственника; `FX_REVAL_*` — `FX_REVAL_GAIN`, `FX_REVAL_LOSS`. `RECURRING_*` отдельным кодом **не является**: регулярный платёж проводится кодами `PAY_*`, `EXPENSE_RECOGNIZE`, `SUP_OFFSET`, а признак регулярности хранится в заявке. `over_limit` — флаг оплаты, не код.
+
+Зарплата директора (канон §9.7): начисление `DIR_SALARY_ACCRUE` Дт 6020 / Кт 2030, выплата `DIR_SALARY_PAY` Дт 2030 / Кт Деньги, зачёт в счёт личных расходов `DIR_SALARY_OFFSET` Дт 2030 / Кт 2060. Напрямую через 2060 зарплата не начисляется.
+
+## 16. Открытые вопросы и противоречия
 
 | № | Вопрос директору | Рекомендация |
 |---|---|---|

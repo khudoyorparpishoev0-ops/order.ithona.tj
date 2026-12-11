@@ -569,15 +569,16 @@ AI **не имеет** доступа к командам этого разде�
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/projects` | список | CEO — полные карточки; ACC, ENG, REQ — **сокращённый справочник** (`id`, `name`, `code`, `is_active`) для выбора в формах |
+| GET | `/projects` | список | CEO — полные карточки; ACC, ENG, REQ — **сокращённый справочник** (`id`, `name`, `code`, `status`) для выбора в формах |
 | POST | `/projects` ; PATCH `/{id}` | создание / изменение | **CEO** |
 | GET | `/projects/{id}` | финансовая карточка | CEO |
 | GET | `/projects/{id}/finance` | договор, план/факт поступлений, бюджет, расходы, резервы, задолженность, себестоимость, результат, рентабельность | CEO |
-| POST | `/projects/{id}/archive` | закрытие проекта | CEO |
-| GET, POST, PATCH | `/projects/{id}/contracts[/{cid}]` | договоры: стоимость, валюта, условия оплаты | CEO |
+| POST | `/projects/{id}/activate` , `/suspend` , `/resume` , `/complete` , `/cancel` | смена статуса проекта (v0.2, канон §6a): `PLANNED → ACTIVE`, `ACTIVE → SUSPENDED`, `SUSPENDED → ACTIVE`, `ACTIVE → COMPLETED`, `PLANNED/ACTIVE/SUSPENDED → CANCELLED`; `complete` и `cancel` отклоняются (`409`) при незакрытых заявках, активных резервах или непогашенной задолженности по проекту — ответ перечисляет препятствия. Поле карточки — `status` | CEO |
+| GET, POST | `/projects/{id}/contracts[/{cid}]` | договоры: стоимость, валюта, условия оплаты | CEO |
+| PATCH | `/projects/{id}/contracts/{cid}` | изменение договора **только до первой операции** по нему (поступление, приёмка работ, утверждённая заявка); после — `409 contract_has_operations` (v0.2) | CEO |
+| GET, POST | `/contracts/{cid}/amendments` **⚑** | дополнительное соглашение (v0.2): новая запись с `effective_date`, новой стоимостью/условиями/этапами и основанием; исходный договор не правится, история версий сохраняется | CEO |
 | GET, POST, PATCH | `/contracts/{cid}/stages[/{sid}]` | этапы: `amount`, `stage_type`, `due_condition`, `due_days`, `due_date` (v0.2; `stage_type`: `ADVANCE`, `MILESTONE`, `FINAL`; `due_condition`: `FIXED_DATE`, `AFTER_SIGNING`, `AFTER_ACCEPTANCE` — нужны для расчёта просрочки) | CEO |
-| POST | `/contracts/{cid}/stages/{sid}/accept` **$** | приёмка работ этапа (Дт 1200 Кт 4010; зачёт аванса 2020) | CEO |
-| GET | `/projects/{id}/budget` | версии бюджета (`DRAFT`, `APPROVED`, `SUPERSEDED`), строки по `budget_item`: `planned`, `expense_recognized`, `paid_without_documents`, `reserved`, `committed_total`, `remaining`, `used_percent` (v0.2) | CEO |
+| GET | `/projects/{id}/budget` | версии бюджета со `status` (`DRAFT`, `APPROVED`, `SUPERSEDED`) и `warn_threshold_pct` (порог предупреждения, настраивается CEO; по умолчанию — из настроек компании); строки по `budget_item`: `planned`, `expense_recognized`, `paid_without_documents`, `reserved`, `committed_total`, `remaining`, `used_percent`, `limit_state` (`NORMAL`, `WARNING`, `EXCEEDED`) (v0.2) | CEO |
 | POST | `/projects/{id}/budget/versions` | новая версия (черновик) | CEO |
 | POST | `/projects/{id}/budget/versions/{vid}/approve` **⚑** | утверждение бюджета | CEO |
 | GET, POST | `/project-funding-allocations` **$** | межпроектное финансирование: `source_project_id?`, `target_project_id?` / `target: ADMINISTRATIVE`, `amount`, `basis`, `decision_note` — управленческая аналитика источника денег, **доходы/расходы проектов не меняет** | CEO |
@@ -587,8 +588,8 @@ AI **не имеет** доступа к командам этого разде�
 
 **v0.2.** Статус проекта: `PLANNED`, `ACTIVE`, `SUSPENDED`, `COMPLETED`, `CANCELLED`. Проекты, договоры, этапы, бюджет и бюджетный контроль
 входят в волну T1 (канон §9.5); `/projects/{id}/finance` в T1 возвращает расходы, резервы и бюджет, а себестоимость, результат и рентабельность — с T2.
-Что считается «занято по бюджету» (`committed_total`): признанный расход + резерв + оплачено без документов — предложение AGENT-02, утверждается вместе с `FINANCIAL_MODEL.md`.
-Выручка (4010) возникает только из команды приёмки работ `…/stages/{sid}/accept`.
+«Занято по бюджету» (`committed_total`) считается **только** по формуле `FINANCIAL_MODEL.md` п. 7.3 (канон §9.7: по каждой заявке — наибольшее из «утверждено», «оплачено», «признано»; предложение, ждёт директора). Контракт собственной формулы не задаёт; `expense_recognized`, `paid_without_documents`, `reserved` — справочные составляющие.
+Выручка (4010) возникает только из операции приёмки работ `POST /work-acceptances` модуля `receivables` (§13, канон §6a и §9.7); в `projects` команды приёмки нет.
 
 ---
 
@@ -613,9 +614,11 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/customer-receipts` ; `/customer-receipts/{id}` | список / карточка |
-| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `STAGE_PAYMENT`, `PARTIAL`, `FINAL`), `amount`, `currency`, `fx_rate?`, `money_account_id` — счёт зачисления вида `CEO_ON_HAND` (наличные получил директор — v0.2, канон §9.1), `HOME_CASH`, `OFFICE_CASH` или `BANK`; `method` (`CASH`, `BANK`), `received_at`. Аванс: Дт деньги Кт 2020 — обязательство, не доход |
+| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `PARTIAL`, `STAGE`, `FINAL` — канон §9.7; `REFUND` присваивается только командой `/customer-refunds`), `amount`, `currency`, `fx_rate?`, `money_account_id` — счёт зачисления вида `CEO_ON_HAND` (наличные получил директор — v0.2, канон §9.1), `HOME_CASH`, `OFFICE_CASH` или `BANK`; `method` (`CASH`, `BANK`), `received_at`. Аванс: Дт деньги Кт 2020 — обязательство, не доход |
 | POST | `/customer-refunds` **$ ⚑** | возврат заказчику |
-| POST | `/customer-advances/{id}/offset` **$** | зачёт аванса в счёт принятых работ (Дт 2020 Кт 1200) |
+| GET | `/work-acceptances` ; `/work-acceptances/{id}` | приёмки работ (v0.2) |
+| POST | `/work-acceptances` **$ ⚑** | приёмка работ (v0.2, канон §9.7): `contract_id` (обязателен), `stage_id?`, `amount`, `accepted_on`, `document_id?` (акт выполненных работ), `comment`. Проводка Дт 1200 Кт 4010 — единственный источник выручки. **Автозачёт аванса:** в той же транзакции доступный аванс по договору зачитывается в счёт принятых работ (Дт 2020 Кт 1200) в пределах суммы приёмки и доли зачёта из договора; ответ содержит `advance_offset_amount`, `receivable_after` |
+| POST | `/customer-advances/{id}/offset` **$ ⚑** | **ручной** зачёт аванса (Дт 2020 Кт 1200) — только для исключений, когда автозачёт не применён или применён частично (другой договор заказчика, изменение доли зачёта); обязательна `reason` |
 | GET | `/receivables` | по заказчикам/договорам: стоимость договора, авансы получены, принято работ, зачтено, к оплате, **просрочено**, остаток договора |
 | GET | `/receivables/aging` | просрочка по срокам (0–30, 31–60, 61–90, 90+) |
 | GET, POST, PATCH | `/expected-receipts[/{id}]` | плановые поступления для платёжного календаря: `probability` (`CONFIRMED`, `FORECAST`) |
@@ -662,7 +665,7 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/employees` | сотрудники | CEO, ACC — со ставками; ENG — производственные **без ставок и сумм** |
-| POST, PATCH | `/employees[/{id}]` | карточка: `pay_type` (`FIXED_MONTHLY`, `DAILY_RATE`, `PIECEWORK`, `COMBINED`), подразделение | CEO; ACC — предложение изменений |
+| POST, PATCH | `/employees[/{id}]` | карточка: `pay_scheme` (`FIXED_MONTHLY`, `DAILY_RATE`, `PIECEWORK`, `COMBINED`), подразделение | CEO; ACC — предложение изменений |
 | GET | `/employees/{id}/rates` | история ставок | CEO, ACC |
 | POST | `/employees/{id}/rates` **⚑** | новая ставка с даты (история не изменяется) | CEO |
 | GET | `/timesheets` | табели | ENG — свои; ACC — переданные; CEO * |
@@ -695,7 +698,7 @@ AI **не имеет** доступа к командам этого разде�
 | GET | `/recurring-schedules` | графики | CEO *; ACC — где он ответственный |
 | POST, PATCH | `/recurring-schedules[/{id}]` | черновик графика: `payee`, `expense_category_id`, `amount`, `currency`, `periodicity`, `pay_day`, `responsible_id`, `required_doc_types[]`, `approved_limit`, `valid_from`, `valid_to` | CEO |
 | POST | `/recurring-schedules/{id}/approve` **⚑** | утверждение графика (единовременное) | CEO |
-| POST | `/recurring-schedules/{id}/suspend` , `/resume` , `/terminate` | управление | CEO |
+| POST | `/recurring-schedules/{id}/suspend` , `/resume` , `/terminate` | управление; `terminate` — досрочное прекращение, график получает статус `EXPIRED` (канон §9.7; отдельного `TERMINATED` нет), новые заявки не формируются, уже созданные остаются | CEO |
 | GET | `/recurring-schedules/{id}/occurrences` | сформированные заявки | CEO; ответственный |
 
 Заявки создаются фоновой задачей (идемпотентно: одна заявка на график и период). Заявка в пределах графика создаётся сразу
@@ -728,7 +731,10 @@ AI **не имеет** доступа к командам этого разде�
 | POST | `/director/contribution-returns` **$** | возврат вложений |
 | POST | `/director/personal-expenses` **$** | личный расход за счёт компании (Дт 2060) — в себестоимость проектов не попадает |
 | POST | `/director/owner-loans` **$** ; `/director/owner-loans/{id}/repayments` **$** | займы собственника (2050) |
+| POST | `/director/salary-accruals` **$** | начисление зарплаты директора (v0.2): Дт 6020 Кт 2030 с зачётом на 2060 — по `ACCOUNTING_RULES.md`; в общую ведомость не входит |
 | POST | `/director/salary-payouts` **$** | выплата зарплаты директора |
+| POST | `/director/company-expense-payments` **$** | директор оплатил расход компании личными деньгами (v0.2): Дт 1210 Кт 2060; расход признаётся отдельно по документу (канон §9.2); `payment_request_id?`, `supplier_id?`, `amount`, `currency`, `paid_at` |
+| POST | `/director/repayments-to-company` **$** | директор возвращает деньги компании (v0.2): Дт деньги Кт 2060; `money_account_id`, `amount`, `currency`, `basis` |
 
 ---
 
@@ -894,9 +900,9 @@ AI **не имеет** доступа к командам этого разде�
 
 Вопросы к владельцам модулей (не к директору):
 - Маршруты `/history/*`, `/expense-recognition/summary`, `/payment-calendar/assigned`, `/transfers/instant`, `/settings/history` — предложение AGENT-04; утверждают AGENT-02, AGENT-05, AGENT-01.
-- Значения `close_mode` — по `DATABASE_SCHEMA.md` §7a; поле способа оплаты труда в схеме называется `pay_scheme`, в контракте — `pay_type`: привести к одному имени.
+- Значения `close_mode` — по `DATABASE_SCHEMA.md` §7a; поле способа оплаты труда — `pay_scheme` в схеме и в контракте (канон §9.7, исправлено).
 - Список команд со step-up 2FA (**⚑**) сверить с `SECURITY_POLICY.md` §2a.
-- Состав `committed_total` бюджета — по `FINANCIAL_MODEL.md` v0.2.
+- Состав `committed_total` бюджета — только по `FINANCIAL_MODEL.md` п. 7.3 (канон §9.7).
 
 ## 27. Сводка изменений v0.2
 
@@ -915,3 +921,4 @@ AI **не имеет** доступа к командам этого разде�
 | §13, §14 | поступление на 1005; накладная как признание расхода; авансы без документов |
 | §23 | статус запуска и результат проверки AI раздельно |
 | §24 | исторический учёт 2026, источник остатков, сверка на 31.12.2026 |
+- Круг исправлений по находкам перекрёстной проверки (канон §9.7): `POST /work-acceptances` в `receivables` с автозачётом аванса и ручным зачётом для исключений; `receipt.kind` = `ADVANCE`, `PARTIAL`, `STAGE`, `FINAL`, `REFUND`; договор — `PATCH` до первой операции, далее `amendments`; команды смены статуса проекта; `warn_threshold_pct`, `status` версии и `limit_state` бюджета; три команды `director`; `pay_scheme`; `terminate` → `EXPIRED`.

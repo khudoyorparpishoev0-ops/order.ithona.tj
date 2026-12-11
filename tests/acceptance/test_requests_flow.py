@@ -68,7 +68,7 @@ def test_full_cycle_partial_payments_documents_recognition_close(flow):
 
 
 def test_partial_document_confirmation_shows_separate_figures(flow):
-    """T-07: документы подтверждают часть оплаты — показатели раздельны, тождество «признано = оплачено − 1210 + 2010»."""
+    """T-07: документы подтверждают часть оплаты — показатели раздельны; признано = оплачено − 1210 + 2010."""
     rid = flow.approved(amount="300.00")["id"]
     flow.pay(rid, "250.00")
     doc = flow.register_doc(rid, "120.00")["document"]

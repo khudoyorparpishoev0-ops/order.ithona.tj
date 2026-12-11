@@ -2,13 +2,29 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-11",
-  "current_task": "A2-01 ledger — ждёт фундамент AGENT-01 (core, identity, RLS-контекст, audit)",
-  "last_completed_task": "A2-SYNC: FINANCIAL_MODEL, ACCOUNTING_RULES, WORKFLOWS приведены к решениям директора №2, 3, 6, 7, 8, 27, 28, 37; создан контракт LEDGER_IMPLEMENTATION_NOTES",
-  "remaining_tasks": ["A2-01 ledger", "A2-02 treasury (счета, 1005, передачи, 1040)", "A2-02r резервы по фонду валюты", "A2-06 сверка кассы", "A2-07 обмен валют", "A2-08 adjustments", "A2-10 временные начальные остатки", "A2-09 периоды (T2)"],
-  "changed_files": ["docs/FINANCIAL_MODEL.md", "docs/ACCOUNTING_RULES.md", "docs/WORKFLOWS.md", "docs/LEDGER_IMPLEMENTATION_NOTES.md", "docs/checkpoints/agent-02.json"],
+  "current_task": "— (A2-01 и A2-02 сданы, ждут приёмки координатора)",
+  "last_completed_task": "A2-02 treasury: счета (вкл. 1005), кэш остатков под блокировкой, передачи через 1040, мгновенная передача CEO, оплаты/поступления, резерв по фонду валюты, обмен валют, сверка кассы, REST API /api/v1",
+  "remaining_tasks": [
+    "A2-08 adjustments (сторно по корректировке, CASH_SHORTAGE/SURPLUS, TRANSFER_DISC_EMPLOYEE)",
+    "A2-09 закрытие месяца/года: проверки перед закрытием (T2)",
+    "API: PATCH/deactivate счёта, explain/request-adjustment сверки, step-up 2FA, заголовок Idempotent-Replay, лимиты обмена, fx-revaluations (T2)"
+  ],
+  "changed_files": [
+    "backend/apps/ledger/**",
+    "backend/apps/treasury/**",
+    "docs/checkpoints/agent-02.json"
+  ],
   "last_commit": "см. git log agent/02-financial-core",
-  "test_results": "кода нет; документы: правки внесены скриптом с проверкой единственности каждой замены, диаграммы не менялись",
-  "known_issues": ["Числовые примеры после правок пересчитаны вручную, скриптом не проверялись", "WF-12 (с чем сравнивать лимит бухгалтера) и WF-13 не утверждены — действует строгий вариант", "DATABASE_SCHEMA, API_SPECIFICATION, TEST_PLAN, BUSINESS_PROCESSES, REPORTS_SPEC ещё содержат «расход датой документа / при регистрации» — их владельцам нужно привести к №37"],
-  "dependencies": ["AGENT-01: core.UUIDModel, CompanyScopedModel, MoneyField, Company, Currency, FxRate, нумератор, RLS-контекст, audit.services.record, фикстуры ролей"],
-  "next_action": "После слияния фундамента в develop: git merge develop в agent/02-financial-core, реализовать ledger по LEDGER_IMPLEMENTATION_NOTES §1–2, тесты L-01…L-10"
+  "test_results": "TEST_DB_SUFFIX=a02 pytest -q apps/ledger apps/treasury → 81 passed; весь backend: 114 passed; ruff check . → All checks passed!",
+  "known_issues": [
+    "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку",
+    "Нет core.selectors.get_rate — treasury.services.get_rate читает FxRate напрямую",
+    "fin_app имеет DELETE на все таблицы — неизменяемость держат только триггеры",
+    "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
+    "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
+    "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
+    "Лимиты обмена валют не реализованы: в CompanySettings нет поля лимита"
+  ],
+  "dependencies": [],
+  "next_action": "После приёмки: A2-08 adjustments; AGENT-03 может вызывать treasury.services по контракту"
 }

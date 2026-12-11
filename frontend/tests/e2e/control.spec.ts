@@ -45,3 +45,14 @@ test("кассир и бухгалтер: корректировки откры�
     expect(html).not.toMatch(/Финансовые правила|Лимит самостоятельного закрытия/);
   }
 });
+
+test("курсы валют: кассир видит список без формы ввода, директор — с формой", async ({ page }) => {
+  await login(page, "CASHIER");
+  await page.goto("/fx/rates");
+  await expect(page.getByTestId("rate-USD-2027-01-09")).toHaveText("10.90000000");
+  await expect(page.getByTestId("fx-rate-form")).toHaveCount(0);
+  await page.context().clearCookies();
+  await login(page, "CEO");
+  await page.goto("/fx/rates");
+  await expect(page.getByTestId("fx-rate-form")).toBeVisible();
+});

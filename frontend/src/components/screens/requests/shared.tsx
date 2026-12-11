@@ -27,6 +27,7 @@ export interface DocRow {
   id: string; source_document_id: string; document_id: string | null; doc_type: string; number: string; document_date: string;
   document_amount: string; amount: string; currency: string; received_on: string | null; fact_date: string | null;
   confirms_receipt: boolean; verification_status: string; registered_by: string; comment: string;
+  files?: { id: string; name: string; size: number; mime: string }[];
 }
 export interface Lookup { id: string; name: string }
 export interface Category { id: string; name: string; kind: string; budget_item: string }

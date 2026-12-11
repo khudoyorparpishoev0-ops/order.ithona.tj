@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AdjustmentCard, AdjustmentsScreen, FinanceSettingsScreen, PeriodsScreen } from "./control/ControlScreens";
+import { AdjustmentCard, AdjustmentsScreen, FinanceSettingsScreen, PeriodsScreen, FxRatesScreen } from "./control/ControlScreens";
 import { CounterpartyCard, ReceiptCard, UserCard } from "./cards/DetailCards";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
@@ -39,6 +39,7 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-029": () => <ReconciliationScreen />,
   "P-030": () => <ReconciliationHistoryScreen />,
   "P-031": () => <FxScreen />,
+  "P-032": () => <FxRatesScreen />,
   "P-034": () => <ReservationsScreen />,
   "P-035": () => <AccountDirectoryScreen kinds={CREATABLE_KINDS} />,
   "P-036": () => <OpeningBalancesScreen />,

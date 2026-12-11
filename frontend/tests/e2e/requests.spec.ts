@@ -105,6 +105,7 @@ test("частичная оплата, документ, проверка и з�
   await doc.getByLabel("Сумма по этой заявке").fill("400");
   await doc.getByRole("button", { name: "Зарегистрировать документ" }).click();
   await expect(ceo.getByTestId("doc-status-Н-77")).toHaveAttribute("data-status", "PENDING_VERIFICATION");
+  await expect(ceo.getByTestId("doc-file-Н-77")).toHaveAttribute("href", /\/api\/v1\/documents\/files\/f-[0-9a-f]+\/content$/);
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "0.00");
   await ceo.getByTestId("check-Н-77").click();
   await ceo.getByTestId("verify-form").getByRole("button", { name: "Подтвердить и признать расход" }).click();

@@ -587,7 +587,10 @@ await step("бухгалтер: своих счетов нет — переда�
   expect((await page.getByTestId("transfer-create-form").count()) === 0, "бухгалтеру без счёта показана форма передачи");
   for (const name of [...MONEY_CLOSED, ACC.office, "Пополнение офисной кассы"]) expect(!(await page.content()).includes(name), `страница передач бухгалтера содержит «${name}»`);
   for (const path of ["/money", "/money/office-cash", "/money/home-cash", "/money/ceo-cash", "/reservations", "/reconciliation"]) expect((await page.request.get(`${BASE}${path}`)).status() === 404, `${path} открыт бухгалтеру`);
-  for (const path of ["/money-accounts", "/transfers", "/cash-reconciliations", "/fx-exchanges"]) {
+  // Сверка кассы бухгалтеру закрыта целиком (404); до этого изменения backend отдавал пустой список.
+  const reconStatus = await apiStatus(page, "/cash-reconciliations");
+  expect(reconStatus === 404 || reconStatus === 200, `API /cash-reconciliations отвечает бухгалтеру ${reconStatus}`);
+  for (const path of ["/money-accounts", "/transfers", "/fx-exchanges", ...(reconStatus === 200 ? ["/cash-reconciliations"] : [])]) {
     const body = await (await page.request.get(`${BASE}/api/v1${path}`)).json();
     expect(Array.isArray(body.results) && body.results.length === 0, `API ${path}: ${JSON.stringify(body).slice(0, 200)}`);
   }
@@ -712,8 +715,10 @@ await step("кассир регистрирует кассовый чек с ф�
   expect((await metric(page, "documents_pending_verification")) === "300.00" && (await metric(page, "expense_recognized")) === "0.00", `на проверке ${await metric(page, "documents_pending_verification")}, признано ${await metric(page, "expense_recognized")}`);
   expect((await page.getByTestId("check-ЧЕК-E2E-1").count()) === 0, "кассиру показана кнопка проверки");
   const docs = await (await page.request.get(`${BASE}/api/v1${reqPath.replace("/requests/", "/payment-requests/")}/documents`)).json();
-  expect(typeof docs.results[0].document_id === "string", "документ не связан с файлом в хранилище");
-  const file = await page.request.get(`${BASE}/api/v1/documents/files/${docs.results[0].document_id}`);
+  expect(docs.results[0].files?.length === 1, "документ не связан с файлом в хранилище");
+  const file = await page.request.get(`${BASE}/api/v1/documents/files/${docs.results[0].files[0].id}`);
+  const content = await page.request.get(`${BASE}${await page.getByTestId("doc-file-ЧЕК-E2E-1").getAttribute("href")}`);
+  expect(content.status() === 200, `скачивание файла документа: ${content.status()}`);
   expect(file.status() === 200 && /^[0-9a-f]{64}$/.test((await file.json()).sha256), `файл в хранилище: ${file.status()}`);
 });
 await step("директор проверяет документ: расход признан 300,00 фактической датой, «оплачено без документов» 0,00; закрывает заявку", async () => {
@@ -998,6 +1003,34 @@ await step("карточки: поставщик (директор меняет 
   const c = cashier.page;
   for (const path of [supplierPath, userPath, receiptPath]) expect((await c.request.get(`${BASE}${path}`)).status() === 404, `кассиру открыта ${path}`);
   for (const path of [supplierPath, userPath.replace("/settings", ""), receiptPath.replace("/receipts", "/customer-receipts")]) expect([403, 404].includes(await apiStatus(c, path)), `API ${path} отвечает кассиру`);
+});
+await step("курсы валют: директор записывает курс 10,95 строкой, кассир видит его без формы ввода; печатная форма заявки отдаётся с номером; сводка показывает остаток с деньгами в пути", async () => {
+  await ceo.goto(`${BASE}/fx/rates`);
+  const rf = ceo.getByTestId("fx-rate-form");
+  const today = new Date().toISOString().slice(0, 10);
+  await rf.getByLabel("Валюта").fill("usd");
+  await rf.getByLabel("Курс, TJS").fill("10,95");
+  await rf.getByLabel("Дата курса").fill(today);
+  await rf.getByRole("button", { name: "Записать курс" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid^="rate-USD-"][data-rate="10.95000000"]').waitFor();
+  const c = cashier.page;
+  await c.goto(`${BASE}/fx/rates`);
+  await c.locator('[data-testid^="rate-USD-"][data-rate="10.95000000"]').waitFor();
+  expect((await c.getByTestId("fx-rate-form").count()) === 0, "кассиру показана форма ввода курса");
+  expect((await c.request.post(`${BASE}/api/v1/fx-rates`, { headers: { "X-CSRFToken": await csrfOf(c), "Idempotency-Key": crypto.randomUUID() }, data: { currency: "USD", rate: "1", date: today } })).status() === 404, "кассир смог записать курс");
+  await ceo.goto(`${BASE}${reqPath}`);
+  const href = await ceo.getByTestId("request-print").getAttribute("href");
+  const printed = await ceo.request.get(`${BASE}${href}`);
+  expect(printed.status() === 200 && /text\/html/.test(printed.headers()["content-type"] ?? ""), `печатная форма: ${printed.status()}`);
+  expect((printed.headers()["content-security-policy"] ?? "").includes("default-src 'none'"), "печатная форма отдана без ограничивающей политики содержимого");
+  const number = await ceo.getByTestId("request-card").getAttribute("data-number");
+  expect((await printed.text()).includes(number), "в печатной форме нет номера заявки");
+  const summary = await (await ceo.request.get(`${BASE}/api/v1/treasury/summary`)).json();
+  const tjs = summary.results.find((r) => r.currency === "TJS");
+  expect(typeof tjs.balance_on_accounts === "string" && typeof tjs.balance_with_transit === "string", "сводка без раздельных полей остатка");
+  await ceo.goto(`${BASE}/money`);
+  await ceo.getByTestId("fund-TJS-withTransit").waitFor();
 });
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);

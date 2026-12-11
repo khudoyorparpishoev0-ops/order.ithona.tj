@@ -465,6 +465,26 @@
       "date": "Date",
       "needTwo": "An exchange requires two available accounts: one in TJS and one in a foreign currency.",
       "history": "Posted exchanges"
+    },
+    "fxRates": {
+      "title": "Exchange rates",
+      "hint": "The rate is the number of somoni per unit of currency. Past rates are never changed; a new rate is added as a separate record.",
+      "empty": "No rates.",
+      "date": "Rate date",
+      "onDate": "On date",
+      "rate": "Rate, TJS",
+      "source": "Source",
+      "add": "New rate",
+      "submit": "Record rate",
+      "done": "Rate recorded.",
+      "currencyHint": "Three-letter currency code, for example USD",
+      "rateHint": "Up to eight decimal places",
+      "sources": {
+        "NBT": "National Bank of Tajikistan",
+        "MANUAL": "Entered manually",
+        "ACTUAL_DEAL": "Actual deal",
+        "CARRYING": "Carrying"
+      }
     }
   },
   "recon": {
@@ -672,7 +692,8 @@
         "ACKNOWLEDGEMENT": "Acknowledgement of receipt",
         "PAYROLL_SHEET": "Payroll sheet"
       }
-    }
+    },
+    "print": "Printable form"
   },
   "reqOps": {
     "check": "Check",

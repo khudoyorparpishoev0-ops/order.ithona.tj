@@ -209,7 +209,7 @@ const server = createServer(async (req, res) => {
       if (role !== "REQUESTER" && role !== "CHIEF_ENGINEER") Object.assign(totals, { expense_recognized: money(r.recognized), documents_pending_verification: money(pendingDocs(r)), paid_without_verified_documents: money(r.paid > r.recognized ? r.paid - r.recognized : 0n), recognized_unpaid: money(r.recognized > r.paid ? r.recognized - r.paid : 0n), refunded: "0.00", over_limit: "0.00" });
       return { id: r.id, number: r.number, created_at: r.created_at, purpose: r.purpose, initiator_id: r.initiator_id, responsible_id: r.initiator_id, project_id: null, budget_item: "", expense_category_id: "cat-1", supplier_id: null, currency: "TJS", requested_amount: money(r.requested), approved_amount: r.approved === null ? null : money(r.approved), due_date: null, priority: "NORMAL", comment: "", approval_status: r.approval_status, payment_status: r.paid === 0n ? "UNPAID" : r.paid < approved ? "PARTIALLY_PAID" : "PAID", document_status: r.docs.length === 0 ? "NONE" : pendingDocs(r) > 0n ? "COMPLETE" : "VERIFIED", is_closed: r.is_closed, totals, ...(role === "CEO" ? { funding_mode: r.funding_mode, budget_overrun: r.overrun } : {}), ...(detail ? { items: r.items, history: r.history } : {}) };
     };
-    const docOut = (d) => ({ id: d.id, source_document_id: d.id, document_id: d.document_id, doc_type: d.doc_type, number: d.number, document_date: d.document_date, document_amount: money(d.cents), amount: money(d.cents), currency: "TJS", received_on: d.received_on, fact_date: d.verification_status === "VERIFIED" ? d.received_on : null, confirms_receipt: true, verification_status: d.verification_status, registered_by: d.registered_by, comment: "" });
+    const docOut = (d) => ({ id: d.id, source_document_id: d.id, document_id: d.document_id, files: (d.file_ids ?? []).map((id) => ({ id, name: "doc.pdf", size: 1, mime: "application/pdf" })), doc_type: d.doc_type, number: d.number, document_date: d.document_date, document_amount: money(d.cents), amount: money(d.cents), currency: "TJS", received_on: d.received_on, fact_date: d.verification_status === "VERIFIED" ? d.received_on : null, confirms_receipt: true, verification_status: d.verification_status, registered_by: d.registered_by, comment: "" });
     if (req.method === "GET") {
       if (rpath === "/expense-categories") return send(res, 200, { results: [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMIN", budget_item: "", is_active: true }] }, setCookies);
       if (rpath === "/projects/lookup") return send(res, 200, { results: [] }, setCookies);
@@ -299,7 +299,8 @@ const server = createServer(async (req, res) => {
         case "documents": {
           const amount = c(body.amount);
           if (amount === null || !body.doc_type || !body.document_date) return bad("validation_error", "Проверьте документ");
-          const d = { id: `20000000-0000-4000-8000-${String(r.docs.length + 1).padStart(12, "0")}`, document_id: body.document_id ?? null, doc_type: body.doc_type, number: body.number ?? "", document_date: body.document_date, cents: amount, received_on: body.received_on ?? body.document_date, verification_status: "PENDING_VERIFICATION", registered_by: uid };
+          if (!Array.isArray(body.file_ids) || body.file_ids.length === 0) return bad("validation_error", "Прикрепите файл документа");
+          const d = { id: `20000000-0000-4000-8000-${String(r.docs.length + 1).padStart(12, "0")}`, document_id: `d-${r.docs.length + 1}`, file_ids: body.file_ids, doc_type: body.doc_type, number: body.number ?? "", document_date: body.document_date, cents: amount, received_on: body.received_on ?? body.document_date, verification_status: "PENDING_VERIFICATION", registered_by: uid };
           r.docs.push(d);
           return send(res, 201, { document: docOut(d), request: out(r, false) }, setCookies);
         }
@@ -314,6 +315,7 @@ const server = createServer(async (req, res) => {
   const tpath = path.replace("/api/v1", "");
   // Контроль: корректировки, периоды, финансовые правила. Закрытое роли — 404, как несуществующее.
   if (req.method === "GET" && tpath === "/adjustments" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
+  if (req.method === "GET" && tpath === "/fx-rates" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [{ id: "fx-1", currency: "USD", rate: "10.90000000", date: "2027-01-09", source: "MANUAL", created_at: "2027-01-09T09:00:00+05:00" }], limit: 200, offset: 0 }, setCookies);
   if (role === "CEO") {
     if (req.method === "GET" && tpath === "/periods") return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
     if (req.method === "GET" && tpath === "/history/opening-source") return send(res, 200, { mode: "PROVISIONAL", provisional_entries: 0, historical_entries: 0, invariant_ok: true }, setCookies);

@@ -359,3 +359,43 @@ export function FinanceSettingsScreen() {
     </div>
   );
 }
+
+// GET/POST /fx-rates (backend/apps/treasury/api/views.py). Читают роли с денежными разделами; вводит только директор.
+interface FxRate { id: string; currency: string; rate: string; date: string; source: string; created_at: string }
+
+/** P-032: курсы валют. Курс — строка Decimal до 8 знаков; прошлые записи не изменяются, новая запись добавляется. */
+export function FxRatesScreen() {
+  const t = useTranslations();
+  const locale = useAppLocale();
+  const me = useMe();
+  const [token, setToken] = useState(0);
+  const columns = useMemo<Column<FxRate>[]>(
+    () => [
+      { key: "d", header: t("money.fxRates.date"), cell: (r) => <span className="num">{formatDate(r.date, locale)}</span> },
+      { key: "c", header: t("money.currency"), cell: (r) => r.currency },
+      { key: "r", header: t("money.fxRates.rate"), numeric: true, cell: (r) => <span className="num" data-testid={`rate-${r.currency}-${r.date}`} data-rate={r.rate}>{r.rate}</span> },
+      { key: "s", header: t("money.fxRates.source"), cell: (r) => (t.has(`money.fxRates.sources.${r.source}`) ? t(`money.fxRates.sources.${r.source}`) : r.source) },
+    ],
+    [t, locale],
+  );
+  const filters = useMemo(() => [{ name: "currency", label: t("money.currency"), type: "text" as const }, { name: "date", label: t("money.fxRates.onDate"), type: "date" as const }], [t]);
+  return (
+    <div className="flex flex-col gap-4" data-testid="fx-rates-screen">
+      <PageTitle>{t("money.fxRates.title")}</PageTitle>
+      <p className="text-sm text-text-secondary">{t("money.fxRates.hint")}</p>
+      <DataList<FxRate> path="/fx-rates" caption={t("money.fxRates.title")} columns={columns} rowKey={(r) => r.id} filters={filters} pageSize={LIST_LIMIT} reloadToken={token} emptyText={t("money.fxRates.empty")} />
+      {me?.isCeo ? (
+        <CommandForm
+          testId="fx-rate-form" title={t("money.fxRates.add")} submitLabel={t("money.fxRates.submit")} successText={t("money.fxRates.done")}
+          fields={[
+            { name: "currency", label: t("money.currency"), required: true, hint: t("money.fxRates.currencyHint") },
+            { name: "rate", label: t("money.fxRates.rate"), required: true, hint: t("money.fxRates.rateHint") },
+            { name: "date", label: t("money.fxRates.date"), type: "date", required: true },
+          ]}
+          submit={(v, key) => apiFetch("/fx-rates", { method: "POST", idempotencyKey: key, body: { currency: String(v.currency).toUpperCase(), rate: String(v.rate).replace(/\s/g, "").replace(",", "."), date: v.date } })}
+          onDone={() => setToken((n) => n + 1)}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -181,6 +181,10 @@ def test_status_follows_transfer_confirmed_directly_in_treasury(env):
     with as_user(env.accountant):
         treasury.confirm_transfer(company_id=env.company.pk, actor_id=env.accountant.pk, transfer_id=row.transfer_id,
                                   received_amount=D("5000.00"), idempotency_key=key())
+    # слушатель передач обновил строку в транзакции казначейства — без какого-либо чтения подотчёта
+    from apps.accountable.models import AccountableIssue
+    assert AccountableIssue.unscoped.get(pk=row.pk).status == "RECEIVED"
+    with as_user(env.accountant):
         assert selectors.visible_issues().get(pk=row.pk).status == "RECEIVED"
         assert selectors.available_for_payment(req, row.money_account_id) == D("5000.00")
     payment, _, _ = pay(env, env.accountant, req, "5000.00", account=type("A", (), {"pk": row.money_account_id}))

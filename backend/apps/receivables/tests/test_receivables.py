@@ -198,3 +198,31 @@ def test_db_level_receipts_hidden_from_non_ceo_and_immutable(deal):
         assert CustomerReceipt.unscoped.count() == 1
     with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
         cur.execute("UPDATE receivables_customer_receipt SET amount = 1 WHERE id = %s", [row.pk])
+
+
+def test_customer_refund_in_foreign_currency_keeps_advance_cost(deal):
+    """Возврат аванса в USD: 2020 списывается по стоимости получения, разница с балансовой стоимостью валюты —
+    реализованная курсовая; сальдо аванса в TJS после полного возврата равно нулю."""
+    from apps.treasury import services as treasury
+
+    with as_ceo(deal):
+        usd = treasury.create_money_account(company_id=deal.company.pk, actor_id=deal.ceo.pk, kind="CEO_ON_HAND",
+                                            name="Деньги у директора USD", currency="USD",
+                                            responsible_user_id=None)
+    contract = Contract.unscoped.create(company=deal.company, project=deal.project, number="Д-USD",
+                                        amount=D("5000.00"), currency_id="USD")
+    with as_ceo(deal):
+        services.register_receipt({"contract_id": contract.pk, "kind": "ADVANCE", "amount": D("1000.00"),
+                                   "money_account_id": usd.pk, "fx_rate": "10.00000000"}, key())
+        services.register_receipt({"contract_id": contract.pk, "kind": "ADVANCE", "amount": D("1000.00"),
+                                   "money_account_id": usd.pk, "fx_rate": "12.00000000"}, key())
+        pos = selectors.contract_position(contract.pk)
+        assert (pos.advance_balance, pos.advance_base) == (D("2000.00"), D("22000.00"))
+        part, _ = services.refund_customer({"contract_id": contract.pk, "amount": D("500.00"),
+                                            "money_account_id": usd.pk, "reason": "Частичный возврат"}, key())
+        assert part.amount_base == D("5500.00") and part.entry.operation_type == "CUST_REFUND_ADV"
+        services.refund_customer({"contract_id": contract.pk, "amount": D("1500.00"),
+                                  "money_account_id": usd.pk, "reason": "Расторжение"}, key())
+        pos = selectors.contract_position(contract.pk)
+    assert (pos.advance_balance, pos.advance_base) == (D("0.00"), D("0.00"))
+    assert bal(usd) == D("0.00") and balance(deal, "2020") == D("0.00")

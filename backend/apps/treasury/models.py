@@ -236,6 +236,24 @@ class CashReconciliation(CompanyScopedModel):
         return f"{self.money_account_id} {self.day} {self.status}"
 
 
+class ReconciliationNote(CompanyScopedModel):
+    """Объяснение расхождения сверки. Сама сверка неизменяема, объяснения только добавляются."""
+
+    reconciliation = models.ForeignKey(CashReconciliation, on_delete=models.PROTECT, related_name="notes")
+    text = models.TextField()
+    author = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_confidential = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "treasury_reconciliation_note"
+        ordering = ["created_at"]
+        constraints = [models.CheckConstraint(condition=~Q(text=""), name="reconciliation_note_text_required")]
+
+    def __str__(self):
+        return f"note {self.reconciliation_id}"
+
+
 class FxExchange(CompanyScopedModel):
     from_account = models.ForeignKey(MoneyAccount, on_delete=models.PROTECT, related_name="+")
     to_account = models.ForeignKey(MoneyAccount, on_delete=models.PROTECT, related_name="+")

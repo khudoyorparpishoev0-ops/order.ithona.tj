@@ -2,20 +2,24 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-11",
-  "current_task": "— (A2-01 и A2-02 сданы, ждут приёмки координатора)",
-  "last_completed_task": "A2-02 treasury: счета (вкл. 1005), кэш остатков под блокировкой, передачи через 1040, мгновенная передача CEO, оплаты/поступления, резерв по фонду валюты, обмен валют, сверка кассы, REST API /api/v1",
+  "current_task": "— (A2-06 корректировки, A2-07 закрытие периодов, A2-10 источник остатков сданы, ждут приёмки координатора)",
+  "last_completed_task": "adjustments (запрос → утверждение CEO → проведение), чек-лист и закрытие месяца/года, атомарная замена временных остатков историей, долги API treasury (PATCH/деактивация счёта, объяснение сверки, запрос корректировки, step-up 2FA)",
   "remaining_tasks": [
-    "A2-08 adjustments (сторно по корректировке, CASH_SHORTAGE/SURPLUS, TRANSFER_DISC_EMPLOYEE)",
-    "A2-09 закрытие месяца/года: проверки перед закрытием (T2)",
-    "API: PATCH/deactivate счёта, explain/request-adjustment сверки, step-up 2FA, заголовок Idempotent-Replay, лимиты обмена, fx-revaluations (T2)"
+    "YEAR_CLOSE и переоценка валютных статей при закрытии месяца",
+    "Лимиты обмена валют (нужно поле в CompanySettings от AGENT-01), /fx-revaluations",
+    "Заголовок Idempotent-Replay (ждёт core.idempotency AGENT-01)",
+    "API /history/switch-opening-source и /history/reconciliation/approve (вместе с импортом истории)",
+    "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110"
   ],
   "changed_files": [
+    "backend/apps/adjustments/**",
     "backend/apps/ledger/**",
     "backend/apps/treasury/**",
+    "docs/LEDGER_IMPLEMENTATION_NOTES.md",
     "docs/checkpoints/agent-02.json"
   ],
-  "last_commit": "см. git log agent/02-financial-core",
-  "test_results": "TEST_DB_SUFFIX=a02 pytest -q apps/ledger apps/treasury → 81 passed; весь backend: 114 passed; ruff check . → All checks passed!",
+  "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
+  "test_results": "TEST_DB_SUFFIX=a02 pytest -q -n 4 → 309 passed; ruff check . → All checks passed!; makemigrations --check → No changes detected",
   "known_issues": [
     "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку",
     "Нет core.selectors.get_rate — treasury.services.get_rate читает FxRate напрямую",
@@ -23,8 +27,12 @@
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
     "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
-    "Лимиты обмена валют не реализованы: в CompanySettings нет поля лимита"
+    "Лимиты обмена валют не реализованы: в CompanySettings нет поля лимита",
+    "post_entry с adjustment_id требует корректировку в APPROVED: tests/financial/test_ledger_invariants.py (AGENT-05) должен использовать apps.adjustments.testing.approved_adjustment",
+    "Новые маршруты /adjustments, /periods, /history/opening-source, /money-accounts/{id}/activate|deactivate, /cash-reconciliations/{id}/explain|request-adjustment нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
+    "Маршруты периодов отличаются от контракта: строка периода появляется при первом закрытии, поэтому GET /periods/close-check?type&start и POST /periods/close {type, start} вместо /periods/{id}/…",
+    "CEO-only маршруты treasury теперь отвечают не-CEO 404 (было 403)"
   ],
   "dependencies": [],
-  "next_action": "После приёмки: A2-08 adjustments; AGENT-03 может вызывать treasury.services по контракту"
+  "next_action": "После приёмки: YEAR_CLOSE и переоценка; AGENT-03 подключает свои проверки закрытия через ledger.hooks.register_close_check"
 }

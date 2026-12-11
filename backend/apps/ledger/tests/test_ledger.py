@@ -4,6 +4,7 @@ import datetime as dt
 import pytest
 from django.db import DatabaseError, connection, transaction
 
+from apps.adjustments.testing import approved_adjustment as aa
 from apps.core.context import company_context
 from apps.core.rls import rls_context
 from apps.ledger import selectors
@@ -161,7 +162,7 @@ def test_l03_orm_update_and_delete_rejected(company, ceo):
 
 def test_l03_reversed_entry_cannot_be_reposted_or_changed(company, ceo):
     entry = post(company, ceo)
-    reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+    reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=aa(company, ceo),
                   idempotency_key="rev-1", reason="ошибка ввода", entry_date=DAY)
     with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():
         sql("UPDATE ledger_journal_entry SET status='POSTED', reversed_by_id=NULL WHERE id=%s", [entry.pk])
@@ -199,7 +200,7 @@ def test_l04_key_is_scoped_to_company(company, other_company, ceo, other_ceo):
 def test_l05_reversal_mirrors_and_marks_original(company, ceo):
     cp, cat = uid(), uid()
     entry = post(company, ceo, simple_lines("300.00", cp, cat))
-    adj = uid()
+    adj = aa(company, ceo)
     rev = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=adj,
                         idempotency_key="rev-1", reason="неверная сумма", entry_date=DAY)
     entry.refresh_from_db()
@@ -229,7 +230,7 @@ def test_l05_reversal_requires_adjustment_and_reason(company, ceo):
         reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=None,
                       idempotency_key="rev-1", reason="без основания", entry_date=DAY)
     with pytest.raises(ReversalNotAllowed):
-        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=aa(company, ceo),
                       idempotency_key="rev-1", reason="  ", entry_date=DAY)
     entry.refresh_from_db()
     assert entry.status == "POSTED"
@@ -276,9 +277,9 @@ def test_l06_reversal_of_entry_in_closed_period_goes_to_open_date(company, ceo):
         close_period(company_id=company.pk, actor_id=ceo.pk, period_type="MONTH", start_date=dt.date(2026, 11, 1),
                      end_date=dt.date(2026, 11, 30))
     with pytest.raises(PeriodClosed):
-        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=aa(company, ceo),
                       idempotency_key="r1", reason="ошибка", entry_date=dt.date(2026, 11, 20))
-    rev = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+    rev = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=aa(company, ceo),
                         idempotency_key="r2", reason="ошибка", entry_date=DAY)
     assert rev.entry_date == DAY
 
@@ -370,7 +371,7 @@ def test_l10_post_and_reverse_work_under_app_role(company, ceo, users):
     with rls_context(company.pk, ceo.pk, "CEO"):
         entry = post(company, ceo, [Line("3090", "DEBIT", D("500")), Line("3010", "CREDIT", D("500"))],
                      op="CORRECTION")
-        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=aa(company, ceo),
                       idempotency_key="r", reason="ошибка", entry_date=DAY)
     acc = users["ACCOUNTANT"]
     with rls_context(company.pk, acc.pk, "ACCOUNTANT"):

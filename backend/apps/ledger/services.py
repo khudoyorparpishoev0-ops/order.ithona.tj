@@ -2,6 +2,7 @@
 
 Все функции вызываются внутри транзакции вызывающей команды. Денежные суммы — только Decimal.
 """
+import contextvars
 import datetime as dt
 import hashlib
 import json
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -30,6 +31,7 @@ from .exceptions import (
     LedgerError,
     MissingAnalytics,
     OpeningSourceConflict,
+    PeriodCloseBlocked,
     PeriodClosed,
     ReversalNotAllowed,
     UnbalancedEntry,
@@ -50,6 +52,7 @@ from .models import (
     Side,
 )
 from .operation_types import OPERATION_TYPES, REVERSIBLE_WITHOUT_ADJUSTMENT
+from .periods import CloseIssue, builtin_checks, period_bounds
 
 CENT = Decimal("0.01")
 RATE_Q = Decimal("0.00000001")
@@ -213,6 +216,10 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
             raise UnbalancedEntry("Одновалютная проводка не сбалансирована в валюте")
     if is_historical and entry_date.year != HISTORICAL_YEAR:
         raise LedgerError("Историческая проводка должна относиться к 2026 году")
+    if is_historical:
+        _ensure_historical_allowed(company_id)
+    if adjustment_id is not None:
+        hooks.validate_adjustment(company_id, adjustment_id)
     money_ids = {ln.money_account_id for ln in norm if ln.money_account_id}
     if is_period_closed(company_id, entry_date, money_ids):
         raise PeriodClosed("Период закрыт")
@@ -309,6 +316,28 @@ def reverse_entry(*, company_id: UUID, actor_id: UUID, entry_id: UUID, adjustmen
     return reversal
 
 
+def check_lines(company_id, lines: Sequence[Line]) -> list[Line]:
+    """Проверка строк будущей проводки без записи (предпросмотр корректировки): нормализация, счета, аналитики,
+    баланс. Возвращает нормализованные строки."""
+    norm = [_normalize(ln) for ln in lines]
+    if len(norm) < 2:
+        raise UnbalancedEntry("Проводка должна содержать минимум две строки")
+    codes = set(Account.unscoped.filter(company_id=company_id, code__in={ln.account for ln in norm})
+                .values_list("code", flat=True))
+    for ln in norm:
+        if ln.account not in codes:
+            raise UnknownAccount(f"Счёт {ln.account} не найден")
+        missing = [f for f in REQUIRED_ANALYTICS.get(ln.account, ()) if not getattr(ln, f)]
+        if missing:
+            raise MissingAnalytics(f"Счёт {ln.account}: не заданы аналитики {', '.join(missing)}",
+                                   details={"account": ln.account, "missing": missing})
+    debit = sum((ln.amount_base for ln in norm if ln.side == Side.DEBIT), Decimal("0"))
+    credit = sum((ln.amount_base for ln in norm if ln.side == Side.CREDIT), Decimal("0"))
+    if debit != credit:
+        raise UnbalancedEntry("Дебет не равен кредиту в базовой валюте")
+    return norm
+
+
 # ---------------------------------------------------------------- периоды
 
 def _require_ceo():
@@ -326,24 +355,52 @@ def _period(company_id, period_type, start_date, end_date, money_account_id):
     ).first()
 
 
+def close_check(*, company_id, period_type, start_date) -> list[CloseIssue]:
+    """Чек-лист перед закрытием месяца/года (docs/WORKFLOWS.md §9.1). Незакрытое не скрывается: неблокирующие
+    пункты возвращаются тем же списком с blocking=False."""
+    _require_ceo()
+    start_date, end_date = period_bounds(period_type, start_date)
+    issues = builtin_checks(company_id, period_type, start_date, end_date)
+    issues += hooks.run_close_checks(company_id, period_type, start_date, end_date)
+    return issues
+
+
 @transaction.atomic
-def close_period(*, company_id, actor_id, period_type, start_date, end_date, money_account_id=None) -> FiscalPeriod:
-    """Закрывает период. Месяц и год — только CEO; день кассы закрывает сверка (treasury)."""
+def close_period(*, company_id, actor_id, period_type, start_date, end_date=None,
+                 money_account_id=None) -> FiscalPeriod:
+    """Закрывает период. Месяц и год — только CEO и только при отсутствии блокирующих пунктов чек-листа;
+    день кассы закрывает сверка (treasury)."""
+    carried = []
     if period_type != PeriodType.DAY:
         _require_ceo()
+        bounds = period_bounds(period_type, start_date)
+        if end_date is not None and end_date != bounds[1]:
+            raise LedgerError("Границы периода не соответствуют календарным")
+        end_date = bounds[1]
+        if end_date > business_today():
+            raise LedgerError("Нельзя закрыть период, который ещё не завершился")
+    elif end_date is None:
+        end_date = start_date
     period = _period(company_id, period_type, start_date, end_date, money_account_id)
+    if period is not None and period.status == PeriodStatus.CLOSED:
+        return period
+    if period_type != PeriodType.DAY:
+        issues = close_check(company_id=company_id, period_type=period_type, start_date=start_date)
+        blocking = [i.as_dict() for i in issues if i.blocking]
+        if blocking:
+            raise PeriodCloseBlocked("Закрытие периода заблокировано", details={"issues": blocking})
+        carried = [i.as_dict() for i in issues]
     if period is None:
         period = FiscalPeriod(company_id=company_id, period_type=period_type, start_date=start_date,
                               end_date=end_date, money_account_id=money_account_id)
-    elif period.status == PeriodStatus.CLOSED:
-        return period
     period.end_date = end_date
     period.status = PeriodStatus.CLOSED
     period.closed_by_id = actor_id
     period.closed_at = timezone.now()
     period.save()
     audit.record("ledger.period_closed", company_id=company_id, actor_id=actor_id, object_type="fiscal_period",
-                 object_id=str(period.pk), data={"type": period_type, "start": str(start_date), "end": str(end_date)})
+                 object_id=str(period.pk), data={"type": period_type, "start": str(start_date), "end": str(end_date),
+                                                 "carried": carried})
     return period
 
 
@@ -358,6 +415,11 @@ def reopen_period(*, company_id, actor_id, period_id, reason) -> FiscalPeriod:
         raise LedgerError("Период не найден")
     if period.status != PeriodStatus.CLOSED:
         raise LedgerError("Период не закрыт")
+    if period.period_type != PeriodType.YEAR and FiscalPeriod.unscoped.filter(
+        company_id=company_id, period_type=PeriodType.YEAR, status=PeriodStatus.CLOSED,
+        start_date__lte=period.start_date, end_date__gte=period.end_date,
+    ).exists():
+        raise LedgerError("Период относится к закрытому году: сначала переоткройте год")
     period.status = PeriodStatus.REOPENED
     period.reopened_by_id = actor_id
     period.reopened_at = timezone.now()
@@ -368,7 +430,35 @@ def reopen_period(*, company_id, actor_id, period_id, reason) -> FiscalPeriod:
     return period
 
 
-# ---------------------------------------------------------------- начальные остатки
+# ---------------------------------------------------------------- начальные остатки (канон §9.3)
+
+_switching: contextvars.ContextVar[bool] = contextvars.ContextVar("ledger_opening_switch", default=False)
+
+
+def _opening_source(company_id, default_mode) -> OpeningSource:
+    """Блокирует строку источника остатков; при отсутствии создаёт с режимом default_mode."""
+    source = OpeningSource.unscoped.select_for_update().filter(company_id=company_id).first()
+    if source is None:
+        try:
+            with transaction.atomic():
+                source = OpeningSource.unscoped.create(company_id=company_id, mode=default_mode)
+        except IntegrityError:
+            source = OpeningSource.unscoped.select_for_update().get(company_id=company_id)
+    return source
+
+
+def _ensure_historical_allowed(company_id):
+    """Историческая проводка допустима, только если источник остатков — историческая цепочка (или идёт замена)."""
+    if _switching.get():
+        return
+    if _opening_source(company_id, OpeningMode.HISTORICAL).mode != OpeningMode.HISTORICAL:
+        raise OpeningSourceConflict("Источник остатков — временная проводка: история проводится только заменой")
+
+
+def _active_provisional(company_id):
+    return JournalEntry.unscoped.filter(company_id=company_id, operation_type="OPENING_PROVISIONAL",
+                                        status=EntryStatus.POSTED)
+
 
 @transaction.atomic
 def post_opening_provisional(*, company_id, actor_id, entry_date, lines: Sequence[Line], idempotency_key,
@@ -380,21 +470,138 @@ def post_opening_provisional(*, company_id, actor_id, entry_date, lines: Sequenc
     """
     _require_ceo()
     found = _existing(company_id, idempotency_key)
-    source = OpeningSource.unscoped.select_for_update().filter(company_id=company_id).first()
-    if source is None:
-        try:
-            with transaction.atomic():
-                source = OpeningSource.unscoped.create(company_id=company_id, mode=OpeningMode.PROVISIONAL)
-        except IntegrityError:
-            source = OpeningSource.unscoped.select_for_update().get(company_id=company_id)
+    source = _opening_source(company_id, OpeningMode.PROVISIONAL)
     if source.mode != OpeningMode.PROVISIONAL:
         raise OpeningSourceConflict("Начальные остатки уже определены другим источником")
-    if found is None and JournalEntry.unscoped.filter(
-        company_id=company_id, operation_type="OPENING_PROVISIONAL", status=EntryStatus.POSTED,
-        source_type=OPENING_SOURCE_TYPE, source_id=scope_id,
-    ).exists():
+    if found is None and _active_provisional(company_id).filter(source_type=OPENING_SOURCE_TYPE,
+                                                                source_id=scope_id).exists():
         raise OpeningSourceConflict("Временный начальный остаток по этому объекту уже введён; замена — через сторно")
     return post_entry(company_id=company_id, actor_id=actor_id, operation_type="OPENING_PROVISIONAL",
                       entry_date=entry_date, lines=lines, idempotency_key=idempotency_key,
                       description="Временный начальный остаток", approved_by_id=actor_id,
                       source_type=OPENING_SOURCE_TYPE, source_id=scope_id)
+
+
+def balance_sheet_snapshot(company_id) -> dict:
+    """Остатки активов и обязательств по всему журналу: {(счёт, валюта): (сумма в валюте, сумма в TJS)}.
+    Капитал и счета результата не входят: при замене источника меняется их структура, но не остатки статей."""
+    rows = (EntryLine.unscoped.filter(company_id=company_id, account__type__in=["ASSET", "LIABILITY"])
+            .values("account_code", "currency")
+            .annotate(d=Sum("amount", filter=Q(side=Side.DEBIT)), c=Sum("amount", filter=Q(side=Side.CREDIT)),
+                      db=Sum("amount_base", filter=Q(side=Side.DEBIT)),
+                      cb=Sum("amount_base", filter=Q(side=Side.CREDIT))))
+    zero = Decimal("0.00")
+    snap = {}
+    for r in rows:
+        value = ((r["d"] or zero) - (r["c"] or zero), (r["db"] or zero) - (r["cb"] or zero))
+        if value != (zero, zero):
+            snap[(r["account_code"], r["currency"])] = value
+    return snap
+
+
+@transaction.atomic
+def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[dict], import_batch_id: UUID,
+                          idempotency_key: str, reason: str, backup_reference: str,
+                          reconciliation_entries: Sequence[dict] = ()) -> OpeningSource:
+    """Атомарная замена временных остатков исторической цепочкой (канон §9.3, решение №4).
+
+    Одна транзакция: исторические проводки 2026 + проводки сверки HISTORY_RECONCILIATION + сторно всех действующих
+    OPENING_PROVISIONAL + смена режима. Контроль: остатки каждой статьи активов и обязательств (в валюте и в TJS)
+    после замены обязаны совпасть с остатками до замены — иначе всё откатывается (`opening_source_conflict`).
+    Операции 2027 года не затрагиваются. Каждый элемент historical_entries/reconciliation_entries — аргументы
+    post_entry: operation_type, entry_date, lines, key, description, fact_date, doc_confirmation, source_type,
+    source_id. Закрытие 2026 года (YEAR_CLOSE) этим каркасом не выполняется.
+    """
+    _require_ceo()
+    if not reason or not reason.strip():
+        raise LedgerError("Не указана причина замены источника остатков")
+    if not backup_reference or not backup_reference.strip():
+        raise LedgerError("Замена источника остатков требует свежей резервной копии")
+    if not idempotency_key:
+        raise LedgerError("Не задан ключ идемпотентности")
+    source = _opening_source(company_id, OpeningMode.PROVISIONAL)
+    if source.mode == OpeningMode.HISTORICAL and source.switch_key == idempotency_key:
+        return source
+    if source.mode != OpeningMode.PROVISIONAL:
+        raise OpeningSourceConflict("Источник остатков уже заменён или зафиксирован без истории")
+    if not historical_entries:
+        raise OpeningSourceConflict("Исторический пакет пуст")
+    before = balance_sheet_snapshot(company_id)
+    token = _switching.set(True)
+    try:
+        for kind, items in (("hist", historical_entries), ("recon", reconciliation_entries)):
+            for e in items:
+                post_entry(
+                    company_id=company_id, actor_id=actor_id, approved_by_id=actor_id, is_historical=True,
+                    import_batch_id=import_batch_id,
+                    operation_type="HISTORY_RECONCILIATION" if kind == "recon" else e["operation_type"],
+                    entry_date=e["entry_date"], lines=e["lines"],
+                    idempotency_key=f"{kind}:{import_batch_id}:{e['key']}", description=e.get("description", ""),
+                    fact_date=e.get("fact_date"), doc_confirmation=e.get("doc_confirmation", "UNCONFIRMED"),
+                    source_type=e.get("source_type", ""), source_id=e.get("source_id"),
+                )
+    finally:
+        _switching.reset(token)
+    reversed_ids = []
+    for entry in _active_provisional(company_id).order_by("entry_date", "number"):
+        reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
+                      idempotency_key=f"opening-switch:{entry.pk}", entry_date=entry.entry_date, reason=reason)
+        reversed_ids.append(str(entry.pk))
+    after = balance_sheet_snapshot(company_id)
+    if after != before:
+        diff = [{"account": k[0], "currency": k[1], "before": [str(x) for x in before.get(k, ("0.00", "0.00"))],
+                 "after": [str(x) for x in after.get(k, ("0.00", "0.00"))]}
+                for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)]
+        raise OpeningSourceConflict("Остатки после замены не совпадают с остатками до замены",
+                                    details={"differences": diff})
+    source.mode = OpeningMode.HISTORICAL
+    source.provisional_entry = None
+    source.switch_key = idempotency_key
+    source.import_batch_id = import_batch_id
+    source.switched_by_id = actor_id
+    source.switched_at = timezone.now()
+    source.reason = reason
+    source.save()
+    audit.record("ledger.opening_source_switched", company_id=company_id, actor_id=actor_id,
+                 object_type="opening_source", object_id=str(source.pk),
+                 data={"mode": source.mode, "reason": reason, "backup": backup_reference,
+                       "import_batch_id": str(import_batch_id), "reversed": reversed_ids,
+                       "historical": len(historical_entries), "reconciliation": len(reconciliation_entries)})
+    return source
+
+
+@transaction.atomic
+def finalize_without_history(*, company_id, actor_id, reason: str) -> OpeningSource:
+    """Решение директора: временные остатки становятся окончательными, история 2026 не проводится."""
+    _require_ceo()
+    if not reason or not reason.strip():
+        raise LedgerError("Не указана причина")
+    source = _opening_source(company_id, OpeningMode.PROVISIONAL)
+    if source.mode == OpeningMode.FINAL_NO_HISTORY:
+        return source
+    if source.mode != OpeningMode.PROVISIONAL:
+        raise OpeningSourceConflict("Источник остатков — историческая цепочка")
+    source.mode = OpeningMode.FINAL_NO_HISTORY
+    source.switched_by_id = actor_id
+    source.switched_at = timezone.now()
+    source.reason = reason
+    source.save()
+    audit.record("ledger.opening_source_finalized", company_id=company_id, actor_id=actor_id,
+                 object_type="opening_source", object_id=str(source.pk), data={"reason": reason})
+    return source
+
+
+def opening_source_state(company_id) -> dict:
+    """Состояние источника остатков и проверка инварианта «активен ровно один источник»."""
+    source = OpeningSource.unscoped.filter(company_id=company_id).first()
+    mode = source.mode if source else None
+    provisional = _active_provisional(company_id).count()
+    historical = JournalEntry.unscoped.filter(company_id=company_id, is_historical=True, status=EntryStatus.POSTED,
+                                              reversal_of__isnull=True).count()
+    if mode == OpeningMode.HISTORICAL:
+        ok = provisional == 0
+    elif mode in (OpeningMode.PROVISIONAL, OpeningMode.FINAL_NO_HISTORY):
+        ok = historical == 0
+    else:
+        ok = provisional == 0 and historical == 0
+    return {"mode": mode, "provisional_entries": provisional, "historical_entries": historical, "invariant_ok": ok}

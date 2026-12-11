@@ -156,3 +156,35 @@ def has_sufficient_funds(*, company_id, currency, amount) -> bool               
 ## 7. Что нужно от AGENT-01 до начала кода
 
 `core.models.UUIDModel`, `CompanyScopedModel`, `MoneyField`; `core.Company`, `core.Currency`, `core.FxRate` и `core.selectors.get_rate`; нумератор `core.services.next_number(company_id, sequence, year)`; контекст запроса (`company_id`, `user_id`, `role`) и установка `SET LOCAL app.*` для RLS; `audit.services.record(...)`; тестовые фикстуры компании и пользователей пяти ролей.
+
+## 8. Корректировки, закрытие периодов, источник остатков (реализовано 11.12.2026)
+
+### 8.1. `adjustments` — для всех модулей
+
+- Проводка с `adjustment_id` проходит `post_entry`, только пока корректировка существует в компании и находится в `APPROVED` (момент проведения). Несуществующая, только запрошенная или уже проведённая корректировка → `adjustment_not_approved` (422). Повтор по тому же ключу идемпотентности возвращает прежнюю проводку.
+- `adjustments.services.request_adjustment(company_id, actor_id, target_type, target_id, reason, idempotency_key, corrected_data=None)`; `approve_adjustment(company_id, actor_id, adjustment_id, comment="", resolution=None)` — утверждение и проведение одной транзакцией (`REQUESTED → APPROVED → POSTED`), ошибка проведения откатывает утверждение; `reject_adjustment(...)` — причина обязательна.
+- Цели (`target_type`): `journal_entry` (сторно либо сторно + `CORRECTION` со строками из `corrected_data.lines`), `cash_reconciliation` (`CASH_SHORTAGE` Дт 6090 / Кт касса или `CASH_SURPLUS` Дт касса / Кт 6090 на сумму расхождения), `transfer` (`resolution`: `RETURN` / `LOSS`).
+- Запрашивают CEO, ACCOUNTANT, CASHIER — только по своим операциям; утверждает и отклоняет только CEO; собственный запрос директора отмечается `self_approved`. Для остальных ролей раздела нет (404).
+- Модуль-владелец может запретить сторно по корректировке для проводок со своим порядком исправления: `ledger.hooks.register_reversal_guard(fn(entry) -> str | None)`. Казначейство запрещает его для проводок передач и обмена.
+- В тестах других модулей: `apps.adjustments.testing.approved_adjustment(company, ceo, target_type="journal_entry", target_id=None)`.
+
+### 8.2. Закрытие периодов
+
+- `ledger.services.close_check(company_id, period_type, start_date) -> list[CloseIssue]`; `close_period(...)` для `MONTH`/`YEAR` — только CEO, только завершившийся календарный период, при блокирующих пунктах — `period_close_blocked` (422) с перечнем; неблокирующие пункты записываются в аудит закрытия. `reopen_period` — только CEO с причиной; месяц закрытого года открывается только после переоткрытия года.
+- Свои пункты чек-листа модуль подключает так: `ledger.hooks.register_close_check(fn(company_id, period_type, start_date, end_date) -> list[CloseIssue])`, `CloseIssue(code, title, count, blocking, items)` — из `apps.ledger.periods`. AGENT-03: оплаты `over_limit` без решения (блокирует), незакрытые заявки, сальдо 1210/2010, подотчёт с просрочкой (не блокируют, показываются).
+- Уже подключено: сбалансированность книги, «все месяцы года закрыты», дни кассы без сверки, несверенный банк, неурегулированные расхождения сверки, неподтверждённые передачи, расхождение кэша остатков с книгой, нерассмотренные корректировки (все блокируют); остатки подотчёта (не блокируют).
+
+### 8.3. Источник остатков
+
+- `ledger.services.opening_source_state(company_id)` — режим и проверка инварианта «активен ровно один источник».
+- Историческая проводка (`is_historical=True`) вне замены допустима только при режиме `HISTORICAL`; при `PROVISIONAL` и `FINAL_NO_HISTORY` — `opening_source_conflict`.
+- `switch_opening_source(company_id, actor_id, historical_entries, import_batch_id, idempotency_key, reason, backup_reference, reconciliation_entries=())` — одна транзакция: проводки истории, `HISTORY_RECONCILIATION`, сторно всех действующих `OPENING_PROVISIONAL`, смена режима. Остатки каждой статьи активов и обязательств (в валюте и в TJS) после замены обязаны совпасть с остатками до неё, иначе полный откат.
+- `finalize_without_history(company_id, actor_id, reason)` — режим `FINAL_NO_HISTORY`, только решением директора.
+
+### 8.4. Не реализовано
+
+- `YEAR_CLOSE` (сворачивание 4xxx–6xxx на 3020) и переоценка валютных статей при закрытии месяца.
+- `TRANSFER_DISC_EMPLOYEE`, `CASH_SHORTAGE_EMPLOYEE`: требуют решения директора по счёту 1110.
+- Проверка свежей резервной копии перед заменой источника остатков: сервис принимает только ссылку на копию (`backup_reference`), саму копию не проверяет.
+- Маршруты `/history/reconciliation/approve`, `/history/switch-opening-source`: сервис есть, API появится вместе с импортом истории.
+- Заголовок `Idempotent-Replay`, лимиты обмена валют, `/fx-revaluations`.

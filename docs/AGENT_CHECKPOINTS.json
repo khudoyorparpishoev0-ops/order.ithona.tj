@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-11T20:26:46+00:00",
- "integration_head": "bb00977",
+ "generated": "2026-12-11T20:35:42+00:00",
+ "integration_head": "b160e6c",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "c9ecb28",
-   "head_subject": "Backend foundation: settings, core, identity, audit, RLS base, infra and CI",
+   "head": "f45c278",
+   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
@@ -46,8 +46,8 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "a1bbdf2",
-   "head_subject": "A2-SYNC: align financial core docs with director decisions; ledger implementation contract",
+   "head": "f45c278",
+   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
@@ -87,8 +87,8 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "a13f5a7",
-   "head_subject": "A3-SYNC: director decisions in business docs, API route confirmation, requests implementation notes",
+   "head": "f45c278",
+   "head_subject": "Integrate backend foundation (33 tests passed), update control center",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
@@ -130,16 +130,68 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "8b94cee",
-   "head_subject": "Design track: final design prompt, page map counts, design system and UI acceptance checklist",
-   "ahead_of_integration": "1",
-   "checkpoint": {}
+   "head": "b75c997",
+   "head_subject": "Frontend scaffold: Next.js app with three locales, themes, role shells, server-side route guard, API client, mock API and tests",
+   "ahead_of_integration": "0",
+   "checkpoint": {
+    "agent": "AGENT-04",
+    "branch": "agent/04-frontend",
+    "updated": "2026-12-11",
+    "current_task": "нет — задание STAGE 1 (Design Track + каркас frontend) выполнено",
+    "last_completed": "Каркас frontend: Next.js App Router, три языка, темы, компоненты, клиент API, вход с 2FA, оболочки пяти ролей, серверная защита маршрутов, mock-API, unit и e2e тесты",
+    "remaining": [
+     "Экраны модулей T1 с реальными данными (сейчас 79 страниц T1 — заглушки с состояниями)",
+     "Страницы P-003…P-009 (подключение 2FA, смена пароля, профиль) — формы после готовности API AGENT-01",
+     "Step-up (X-OTP-Code) в интерфейсе чувствительных действий",
+     "Замена нейтральных токенов на утверждённый дизайн Claude Designer",
+     "Проверка доступности (axe) и визуальные снимки после получения дизайна"
+    ],
+    "changed_files": [
+     "docs/UI_PAGE_MAP.md",
+     "docs/MASTER_DESIGN_PROMPT.md",
+     "docs/DESIGN_HANDOFF.md",
+     "docs/DESIGN_SYSTEM.md",
+     "docs/UI_ACCEPTANCE_CHECKLIST.md",
+     "docs/checkpoints/agent-04.json",
+     "frontend/**"
+    ],
+    "commits": {
+     "design_track": "8b94cee",
+     "frontend": "см. git log -1 ветки agent/04-frontend"
+    },
+    "counts": {
+     "pages": 130,
+     "modals": 46,
+     "T1": 79,
+     "T2": 43,
+     "T3": 8
+    },
+    "test_results": {
+     "build": "next build 15.5.29 — успешно, 6 маршрутов, все динамические",
+     "lint": "No ESLint warnings or errors",
+     "typecheck": "tsc --noEmit — без ошибок",
+     "unit": "vitest: 6 файлов, 54 теста — все пройдены",
+     "e2e": "playwright (chromium): 22 теста — все пройдены"
+    },
+    "known_issues": [
+     "npm audit --omit=dev: 2 замечания (1 high, 1 moderate) в пакете next (вложенный postcss); исправление требует перехода на Next 16 — решение координатора",
+     "Форма входа получает cookie csrftoken первым GET /auth/me — backend должен выставлять csrftoken на этом ответе (согласовать с AGENT-01)",
+     "Таджикские названия — рабочий перевод, глоссарий не утверждён",
+     "При потоковой отдаче страница «не найдено» внутри оболочки может иметь HTTP 200 (одинаково для закрытого и несуществующего адреса)"
+    ],
+    "dependencies": [
+     "AGENT-01: /api/v1/auth/login, /auth/2fa/verify, /auth/logout, /auth/me (поля id, full_name, role, company.name; 401 с кодом two_factor_required)",
+     "AGENT-02/03: эндпоинты модулей T1 для наполнения страниц",
+     "Директор: утверждение дизайна и фирменных цветов"
+    ],
+    "next_action": "После слияния backend-авторизации: прогнать e2e против реального API вместо mock, затем реализовать P-010…P-014 (панели ролей) и заявки (P-040…P-046)"
+   }
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "5b56c6c",
-   "head_subject": "A5-AUDIT: risk register for STAGE 1 and agent checkpoint",
-   "ahead_of_integration": "0",
+   "head": "aee5adb",
+   "head_subject": "A5-01/A5-03/A5-10: независимые тесты фундамента, матрица RBAC, контракт ledger, учения по восстановлению",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-11",

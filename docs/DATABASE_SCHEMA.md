@@ -52,7 +52,6 @@ erDiagram
   money_account ||--|| money_account_balance : has
   money_account ||--o{ transfer : "from / to"
   money_account ||--o{ cash_reconciliation : reconciled
-  money_account ||--o{ reservation : reserves
   money_account ||--o{ fx_exchange : "from / to"
   transfer ||--o{ journal_entry : posts
   fx_exchange ||--|| journal_entry : posts
@@ -65,7 +64,7 @@ erDiagram
   money_account { uuid id PK  uuid company_id FK  text name  text kind  char3 currency  uuid ledger_account_id FK  uuid responsible_user_id  uuid employee_id  numeric opening_balance  date last_reconciled_on  bool is_confidential  bool is_active }
   money_account_balance { uuid money_account_id PK  numeric balance  bigint version }
   transfer { uuid id PK  uuid company_id FK  uuid from_account_id FK  uuid to_account_id FK  numeric amount  char3 currency  text status  uuid sender_id  uuid receiver_id  numeric received_amount  timestamptz sent_at  timestamptz received_at  text purpose }
-  reservation { uuid id PK  uuid company_id FK  uuid payment_request_id FK  uuid money_account_id FK  char3 currency  numeric amount  numeric released_amount  text status  text funding_mode }
+  reservation { uuid id PK  uuid company_id FK  uuid payment_request_id FK  uuid intended_money_account_id  char3 currency  numeric amount  numeric released_amount  text status  text funding_mode }
   cash_reconciliation { uuid id PK  uuid company_id FK  uuid money_account_id FK  date day  numeric opening  numeric calculated  numeric actual  numeric difference  text status  text explanation }
   fx_exchange { uuid id PK  uuid company_id FK  uuid from_account_id FK  uuid to_account_id FK  numeric from_amount  numeric to_amount  numeric actual_rate  numeric fee  uuid performed_by_id }
   opening_source { uuid company_id PK  text mode  timestamptz switched_at  uuid switched_by_id  uuid history_batch_id }
@@ -97,7 +96,7 @@ erDiagram
   payment_request { uuid id PK  uuid company_id FK  text number UK  date request_date  uuid initiator_id  uuid responsible_id  uuid project_id  uuid expense_category_id  text budget_item  uuid supplier_id  char3 currency  numeric requested_amount  numeric approved_amount  date due_date  text priority  text approval_status  text payment_status  text document_status  bool is_closed  uuid recurring_schedule_id }
   request_item { uuid id PK  uuid request_id FK  uuid product_id  text name  text manufacturer  text model  numeric quantity  text unit  numeric price  numeric total }
   request_payment { uuid id PK  uuid company_id FK  uuid request_id FK  uuid journal_entry_id FK  text source_kind  uuid money_account_id  uuid accountable_issue_id  uuid supplier_id  numeric amount  char3 currency  date paid_on  text payment_method  bool over_limit  bool performed_outside_platform  text violation_reason  uuid paid_by_id }
-  expense_recognition { uuid id PK  uuid company_id FK  uuid request_id FK  uuid document_allocation_id FK  uuid supplier_id  date recognized_on  numeric amount  char3 currency  numeric amount_base  text account_code  uuid project_id  text budget_item  uuid expense_category_id  uuid journal_entry_id FK }
+  expense_recognition { uuid id PK  uuid company_id FK  uuid request_id FK  uuid document_allocation_id FK  uuid supplier_id  date fact_date  date recognized_on  uuid verified_by_id  timestamptz verified_at  numeric amount  char3 currency  numeric amount_base  text account_code  uuid project_id  text budget_item  uuid expense_category_id  uuid journal_entry_id FK }
   supplier_offset { uuid id PK  uuid company_id FK  uuid request_payment_id FK  uuid expense_recognition_id FK  numeric amount  uuid journal_entry_id FK }
   document { uuid id PK  uuid company_id FK  text doc_type  text number  date doc_date  date received_on  bool confirms_receipt  uuid supplier_id  char3 currency  numeric total_amount  text content_hash  text verification_status  uuid uploaded_by_id  bool is_confidential }
   stored_file { uuid id PK  uuid company_id FK  uuid document_id FK  text bucket  text object_key  text sha256  bigint size  text mime  text av_status }
@@ -356,7 +355,7 @@ Object-level правила «свои / назначенные» (бухгал�
 |---|---|---|
 | `identity_user_grant` | identity / AGENT-01 | точечные разрешения (`requests.create` для инженера) |
 | `identity_security_event` | identity / AGENT-01 | попытки несанкционированного доступа (неизменяемая) |
-| `requests_assignment` | requests / AGENT-02 | явное назначение заявки/платежа бухгалтеру или кассе |
+| `requests_assignment` | requests / AGENT-03 | явное назначение заявки/платежа бухгалтеру или кассе |
 | `treasury_incoming_transfer` | treasury / AGENT-02 | неконфиденциальная проекция входящей передачи для кассира |
 | `treasury_fx_revaluation` | treasury / AGENT-02 | переоценки валютных остатков |
 | `receivables_work_acceptance`, `receivables_advance_offset`, `receivables_customer_refund`, `receivables_expected_receipt` | receivables / AGENT-03 | приёмка работ, зачёты, возвраты, плановые поступления |
@@ -370,6 +369,14 @@ Object-level правила «свои / назначенные» (бухгал�
 | `importer_import_history_*` | importer / AGENT-05 | при полном проведении истории (§9.3) архивные таблицы не формируют остатков; нужны ли они — решает AGENT-05 |
 
 `ai_finding` получает `is_confidential` (находки агентов, работающих в контексте CEO, — AI-02…AI-07 — видит только CEO).
+
+### 7a.8. Адресные уточнения STAGE 1 (решения директора №6, №8, №37; находка S-05)
+
+- **Резерв без связи со счётом (№6, S-05).** Из ER убрана связь `money_account ||--o{ reservation`. Резерв ведётся по фонду валюты компании: уникальность и расчёт свободных средств — по `(company_id, currency)`. Поле `intended_money_account_id` (прежнее `money_account_id`) — справочное «предполагаемый источник оплаты», **без внешнего ключа**, в расчётах не участвует и ролям, кроме CEO, не возвращается (иначе резерв раскрывал бы домашнюю кассу и счёт 1005).
+- **Признание расхода после проверки документа (№37).** `requests_expense_recognition` дополнена: `fact_date DATE NOT NULL` — подтверждённая дата получения товара или услуги (№27), по ней определяется период расхода; `verified_by_id UUID NOT NULL` и `verified_at TIMESTAMPTZ NOT NULL` — кто и когда проверил подтверждающий документ; `recognized_on` — дата проведения проводки. Строка и проводка Дт расход / Кт 2010 создаются **только** в момент успешной проверки документа; непроверенный документ расхода не создаёт и показывается отдельно (статус документа). `CHECK(fact_date <= recognized_on)`; признание в закрытый период запрещено триггером периода (§4.3) — тогда применяется порядок корректировки.
+- **Статья бюджета «Оплата труда» (№8).** Перечисление `budget_item` (поля `ledger_entry_line.budget_item`, `requests_payment_request.budget_item`, `projects_budget_line.budget_item`, `requests_expense_recognition.budget_item`) включает значение `LABOR`; полный список — канон `CLAUDE.md` §6a, ограничение `CHECK(budget_item IN (…,'LABOR'))` задаёт модуль-владелец таблицы.
+- **Владение модулями.** Таблицы `requests_*` (включая `requests_assignment`, `requests_expense_recognition`, `requests_supplier_offset`, `requests_request_refund`) и `accountable_*` реализует и сопровождает **AGENT-03** (передано от AGENT-02 решением координатора, STAGE 1); `ledger_*` и `treasury_*` (включая `treasury_reservation`) остаются у AGENT-02. Проводки модули `requests`/`accountable` создают только через сервисы главной книги.
+- **Фактические имена таблиц безопасности (реализовано).** `identity_user` (роль и компания — в самой записи; частичный `UNIQUE(company_id) WHERE role='CEO' AND is_active`), `identity_totp_device` (секрет зашифрован ключом из окружения), `identity_recovery_code` (только HMAC-хеш), `identity_user_session` (хеш ключа сессии, IP, устройство, время бездействия), `identity_login_attempt` (журнал входов, только вставка), `audit_event` (хеш-цепочка). Они заменяют проектные имена `identity_membership`, `identity_login_event`, `identity_security_event`, `audit_audit_log`: события безопасности пишутся в `audit_event` с действиями `security.*`. У роли `fin_app` на таблицах с триггером неизменяемости отозваны `DELETE` и `TRUNCATE` автоматически (после миграций).
 
 ## 7. Открытые вопросы и противоречия
 

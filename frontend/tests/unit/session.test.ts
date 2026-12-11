@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseMe, pendingPath } from "@/lib/api/server";
 
 // Тело — фактический ответ GET /auth/me (backend/apps/identity/api/views.py: MeView).
-const user = { id: "0190-1", email: "a@example.test", full_name: "А", role: "CASHIER", language: "tg", must_change_password: false };
+const user = { id: "0190-1", email: "a@example.test", full_name: "А", role: "CASHIER", language: "tg", requires_credential_change: false };
 
 describe("parseMe", () => {
   it("полноценная сессия", () => {
@@ -14,7 +14,7 @@ describe("parseMe", () => {
     expect(parseMe({ user })).toEqual({ status: "two_factor_required", enrolled: false });
   });
   it("временный пароль важнее всего остального", () => {
-    expect(parseMe({ user: { ...user, must_change_password: true }, full_session: true, mfa_enrolled: true })).toEqual({ status: "password_change_required" });
+    expect(parseMe({ user: { ...user, requires_credential_change: true }, full_session: true, mfa_enrolled: true })).toEqual({ status: "password_change_required" });
   });
   it("неизвестная роль или мусор — сессии нет", () => {
     expect(parseMe({ user: { ...user, role: "ADMIN" }, full_session: true })).toEqual({ status: "unauthenticated" });

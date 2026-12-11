@@ -7,7 +7,7 @@ import { currentSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// Обязательная смена временного пароля (user.must_change_password): до неё приложение и второй фактор недоступны.
+// Обязательная смена временного пароля (user.requires_credential_change): до неё приложение и второй фактор недоступны.
 export default async function ForcedChangePasswordPage() {
   const session = await currentSession();
   if (session.status !== "password_change_required") redirect(pendingPath(session) ?? "/dashboard");

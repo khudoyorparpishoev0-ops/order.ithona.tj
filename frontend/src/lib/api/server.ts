@@ -15,7 +15,7 @@ export interface Me {
 
 /**
  * Состояние сессии по фактическому ответу GET /auth/me (backend/apps/identity/api/views.py):
- * {"user": {id, email, full_name, role, language, must_change_password}, "full_session", "mfa_enrolled", "mfa_fresh"}.
+ * {"user": {id, email, full_name, role, language, requires_credential_change}, "full_session", "mfa_enrolled", "mfa_fresh"}.
  * Без сессии backend отвечает 403 not_authenticated.
  */
 export type MeResult =

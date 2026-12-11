@@ -122,7 +122,7 @@ describe("стоимость позиции заявки", () => {
 
 describe("признак временного пароля читается в одном месте", () => {
   it("понимает текущее и возможное новое имя поля", () => {
-    expect(mustChangePassword({ must_change_password: true })).toBe(true);
+    expect(mustChangePassword({ requires_credential_change: true })).toBe(true);
     expect(mustChangePassword({ credential_change_required: true })).toBe(true);
     expect(mustChangePassword({ must_change_password: false })).toBe(false);
     expect(mustChangePassword({ must_change_password: "true" })).toBe(false);

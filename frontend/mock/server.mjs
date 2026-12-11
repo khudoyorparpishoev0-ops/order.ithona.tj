@@ -99,7 +99,7 @@ const server = createServer(async (req, res) => {
     if (!session) return fail(res, 403, "not_authenticated", "", setCookies);
     const u = USERS[session.email];
     // Форма ответа — как у backend/apps/identity/api: {"user": {...}, "full_session": bool}.
-    return send(res, 200, { user: { id: u.id, email: session.email, full_name: u.full_name, role: u.role, language: "ru", must_change_password: session.mustChange }, full_session: session.verified && !session.mustChange, mfa_enrolled: session.enrolled, mfa_fresh: session.fresh }, setCookies);
+    return send(res, 200, { user: { id: u.id, email: session.email, full_name: u.full_name, role: u.role, language: "ru", requires_credential_change: session.mustChange }, full_session: session.verified && !session.mustChange, mfa_enrolled: session.enrolled, mfa_fresh: session.fresh }, setCookies);
   }
   if (req.method === "POST" && path === "/api/v1/auth/login") {
     const body = await readJson(req);
@@ -108,7 +108,7 @@ const server = createServer(async (req, res) => {
     const u = USERS[body.email];
     sessions.set(token, { email: body.email, verified: false, fresh: false, enrolled: u.enrolled, mustChange: u.mustChange === true, others: [{ id: "s-2", user_agent: "Firefox, Windows", ip: "203.0.113.7", created_at: "2027-01-09T08:15:00+05:00", last_seen_at: "2027-01-10T08:15:00+05:00", mfa_passed_at: "2027-01-09T08:16:00+05:00", current: false }] });
     setCookies.push(`sessionid=${token}; Path=/; HttpOnly; SameSite=Lax`);
-    return send(res, 200, { user: { id: u.id, email: body.email, full_name: u.full_name, role: u.role, language: "ru", must_change_password: u.mustChange === true }, mfa_required: true, mfa_enrolled: u.enrolled }, setCookies);
+    return send(res, 200, { user: { id: u.id, email: body.email, full_name: u.full_name, role: u.role, language: "ru", requires_credential_change: u.mustChange === true }, mfa_required: true, mfa_enrolled: u.enrolled }, setCookies);
   }
   if (req.method === "POST" && path === "/api/v1/auth/logout") {
     if (jar.sessionid) sessions.delete(jar.sessionid);
@@ -174,7 +174,7 @@ const server = createServer(async (req, res) => {
   const LISTS = { "/api/v1/suppliers": ["CEO", "ACCOUNTANT"], "/api/v1/customers": ["CEO"], "/api/v1/projects": ["CEO"] };
   if (req.method === "GET" && Object.hasOwn(LISTS, path) && LISTS[path].includes(role)) return send(res, 200, { results: [] }, setCookies);
   if (req.method === "GET" && path === "/api/v1/users" && role === "CEO") {
-    return send(res, 200, { results: Object.entries(USERS).map(([email, u]) => ({ id: u.id, email, full_name: u.full_name, role: u.role, language: "ru", is_active: true, must_change_password: u.mustChange === true, mfa_enrolled: u.enrolled, last_login: null, created_at: "2027-01-01T09:00:00+05:00" })) }, setCookies);
+    return send(res, 200, { results: Object.entries(USERS).map(([email, u]) => ({ id: u.id, email, full_name: u.full_name, role: u.role, language: "ru", is_active: true, requires_credential_change: u.mustChange === true, mfa_enrolled: u.enrolled, last_login: null, created_at: "2027-01-01T09:00:00+05:00" })) }, setCookies);
   }
 
   // ---- казначейство (форма ответов — как backend/apps/treasury/api). По умолчанию данных нет; тест наполняет

@@ -17,8 +17,8 @@ import { useServerForm } from "@/lib/hooks/useServerForm";
 import { DEFAULT_LOCALE, isLocale } from "@/lib/nav/types";
 import { CommandError, PageTitle } from "./common";
 
-// GET /users: {results: [{id, email, full_name, role, language, is_active, must_change_password, mfa_enrolled, last_login, created_at}]}.
-interface UserRow { id: string; email: string; full_name: string; role: string; is_active: boolean; must_change_password: boolean; mfa_enrolled: boolean; last_login: string | null }
+// GET /users: {results: [{id, email, full_name, role, language, is_active, requires_credential_change, mfa_enrolled, last_login, created_at}]}.
+interface UserRow { id: string; email: string; full_name: string; role: string; is_active: boolean; requires_credential_change: boolean; mfa_enrolled: boolean; last_login: string | null }
 
 // Роль генерального директора не назначается (backend: ceo_role_not_assignable).
 const ASSIGNABLE = ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"] as const;

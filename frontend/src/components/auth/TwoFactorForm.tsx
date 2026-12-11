@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -49,6 +50,7 @@ export function TwoFactorForm() {
       <Input label={t("auth.twoFactor.code")} name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} numeric value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} hint={t("auth.twoFactor.hint")} />
       {error ? <p role="alert" data-testid="form-error" className="text-sm text-danger">{error}</p> : null}
       <Button type="submit" busy={busy} block>{t("auth.twoFactor.submit")}</Button>
+      <Link href="/login/2fa/recovery" className="text-center text-sm text-accent underline">{t("auth.recovery.link")}</Link>
       <Button variant="ghost" onClick={back} block>{t("auth.twoFactor.back")}</Button>
     </form>
   );

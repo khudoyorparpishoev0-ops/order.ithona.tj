@@ -12,13 +12,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "gen:routes": "node scripts/gen-routes.mjs"
+    "gen:routes": "node scripts/gen-routes.mjs",
+    "e2e:real": "bash scripts/e2e-real.sh"
   },
   "dependencies": {
     "next": "15.5.29",
     "next-intl": "4.17.2",
     "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react-dom": "19.0.0",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
@@ -31,6 +33,12 @@
     "postcss": "8.5.35",
     "tailwindcss": "3.4.17",
     "typescript": "5.7.2",
-    "vitest": "2.1.8"
+    "vitest": "2.1.8",
+    "@types/qrcode": "1.5.5"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
   }
 }

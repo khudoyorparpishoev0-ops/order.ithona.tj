@@ -2,38 +2,57 @@
   "agent": "AGENT-04",
   "branch": "agent/04-frontend",
   "updated": "2026-12-11",
-  "current_task": "нет — задание STAGE 1 (Design Track + каркас frontend) выполнено",
-  "last_completed": "Каркас frontend: Next.js App Router, три языка, темы, компоненты, клиент API, вход с 2FA, оболочки пяти ролей, серверная защита маршрутов, mock-API, unit и e2e тесты",
+  "current_task": "нет — задание «контракт API v0.3 + экраны учётной записи + CSRF + общие список/форма + e2e-real» выполнено",
+  "last_completed": "API_SPECIFICATION v0.3 (9 изменений A03, fact_date, резерв по фонду, auth сверен с кодом); frontend: CSRF через GET /auth/csrf, экраны P-003…P-006 и вход по резервному коду, диалог step-up в API-клиенте, HTTP 404, общие DataList и ServerForm, scripts/e2e-real.sh",
   "remaining": [
-    "Экраны модулей T1 с реальными данными (сейчас 79 страниц T1 — заглушки с состояниями)",
-    "Страницы P-003…P-009 (подключение 2FA, смена пароля, профиль) — формы после готовности API AGENT-01",
-    "Step-up (X-OTP-Code) в интерфейсе чувствительных действий",
+    "Экраны модулей T1 с реальными данными (кассы, заявки) на DataList/ServerForm",
+    "P-007 история входов, P-008 настройки уведомлений, P-009 экран блокировки — пока заглушки",
+    "Сверить формы 2FA/сессий/смены пароля с фактическим кодом AGENT-01 после слияния (сейчас по контракту, проверены на mock)",
+    "Обязательная смена пароля и привязка 2FA при первом входе — признак в ответе login (mfa_enrolled) уточнить у AGENT-01",
     "Замена нейтральных токенов на утверждённый дизайн Claude Designer",
     "Проверка доступности (axe) и визуальные снимки после получения дизайна"
   ],
   "changed_files": [
-    "docs/UI_PAGE_MAP.md", "docs/MASTER_DESIGN_PROMPT.md", "docs/DESIGN_HANDOFF.md", "docs/DESIGN_SYSTEM.md", "docs/UI_ACCEPTANCE_CHECKLIST.md",
-    "docs/checkpoints/agent-04.json", "frontend/**"
+    "docs/UI_PAGE_MAP.md",
+    "docs/MASTER_DESIGN_PROMPT.md",
+    "docs/DESIGN_HANDOFF.md",
+    "docs/DESIGN_SYSTEM.md",
+    "docs/UI_ACCEPTANCE_CHECKLIST.md",
+    "docs/checkpoints/agent-04.json",
+    "frontend/**"
   ],
-  "commits": { "design_track": "8b94cee", "frontend": "см. git log -1 ветки agent/04-frontend" },
-  "counts": { "pages": 130, "modals": 46, "T1": 79, "T2": 43, "T3": 8 },
+  "commits": {
+    "design_track": "8b94cee",
+    "frontend_scaffold": "b75c997",
+    "api_v0_3": "81d23e3",
+    "account_screens": "см. git log -1 ветки agent/04-frontend"
+  },
+  "counts": {
+    "pages": 130,
+    "modals": 46,
+    "T1": 79,
+    "T2": 43,
+    "T3": 8
+  },
   "test_results": {
-    "build": "next build 15.5.29 — успешно, 6 маршрутов, все динамические",
-    "lint": "No ESLint warnings or errors",
+    "build": "next build 15.5.29 — ✓ Compiled successfully, 11 маршрутов",
+    "lint": "✔ No ESLint warnings or errors",
     "typecheck": "tsc --noEmit — без ошибок",
-    "unit": "vitest: 6 файлов, 54 теста — все пройдены",
-    "e2e": "playwright (chromium): 22 теста — все пройдены"
+    "unit": "vitest: Test Files 7 passed (7), Tests 65 passed (65)",
+    "e2e": "playwright против mock-API: 30 passed",
+    "e2e_real": "scripts/e2e-real.sh против Django+PostgreSQL (БД fin_e2e_a04): 8 passed, 0 failed; шаг 2FA в backend отсутствует (HTTP 404) — не проверялся",
+    "npm_audit_prod": "found 0 vulnerabilities (override вложенного postcss в next до 8.5.35)"
   },
   "known_issues": [
-    "npm audit --omit=dev: 2 замечания (1 high, 1 moderate) в пакете next (вложенный postcss); исправление требует перехода на Next 16 — решение координатора",
-    "Форма входа получает cookie csrftoken первым GET /auth/me — backend должен выставлять csrftoken на этом ответе (согласовать с AGENT-01)",
     "Таджикские названия — рабочий перевод, глоссарий не утверждён",
-    "При потоковой отдаче страница «не найдено» внутри оболочки может иметь HTTP 200 (одинаково для закрытого и несуществующего адреса)"
+    "Экраны 2FA, сессий, смены пароля, настроек профиля работают по контракту и проверены только на mock: backend-маршрутов ещё нет",
+    "npm audit (с dev-зависимостями) сообщает замечания в инструментах разработки; в рабочей сборке — 0",
+    "override postcss внутри next — отступление от набора зависимостей, протестированного Next; сборка и e2e зелёные"
   ],
   "dependencies": [
-    "AGENT-01: /api/v1/auth/login, /auth/2fa/verify, /auth/logout, /auth/me (поля id, full_name, role, company.name; 401 с кодом two_factor_required)",
-    "AGENT-02/03: эндпоинты модулей T1 для наполнения страниц",
+    "AGENT-01: /auth/2fa/verify (code | recovery_code), /auth/2fa/setup, /auth/2fa/confirm, /auth/step-up, код отказа fresh_mfa_required, /auth/password/change, /auth/me/preferences, /auth/sessions и …/revoke, признак mfa_enrolled в ответе login",
+    "AGENT-02/03: эндпоинты модулей T1 (курсорная пагинация §1.5)",
     "Директор: утверждение дизайна и фирменных цветов"
   ],
-  "next_action": "После слияния backend-авторизации: прогнать e2e против реального API вместо mock, затем реализовать P-010…P-014 (панели ролей) и заявки (P-040…P-046)"
+  "next_action": "После слияния 2FA AGENT-01: прогнать scripts/e2e-real.sh до полной сессии, поправить расхождения форм; затем панели ролей P-010…P-014 и экраны касс/заявок"
 }

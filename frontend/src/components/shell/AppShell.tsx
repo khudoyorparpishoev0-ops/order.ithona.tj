@@ -76,6 +76,7 @@ export function AppShell({ menu, userName, roleLabel, companyName, theme, childr
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-text">{companyName || t("app.name")}</p>
               <p data-testid="user-role" className="truncate text-xs text-text-secondary">{userName} · {roleLabel}</p>
+              <Link data-testid="profile-link" href="/profile" className="text-xs text-accent underline">{t("shell.profile")}</Link>
             </div>
             <div className="hidden md:block">{controls}</div>
           </header>

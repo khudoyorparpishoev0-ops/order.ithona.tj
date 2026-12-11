@@ -6,3 +6,4 @@ test-results/
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+.e2e-real-*.log

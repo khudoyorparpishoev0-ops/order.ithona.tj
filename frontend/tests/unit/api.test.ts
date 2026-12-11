@@ -30,8 +30,11 @@ describe("parseApiError", () => {
 describe("classify", () => {
   it("различает виды отказов", () => {
     expect(classify(401, "not_authenticated")).toBe("unauthenticated");
-    expect(classify(401, "two_factor_required")).toBe("two_factor_required");
-    expect(classify(403, "step_up_required")).toBe("step_up_required");
+    expect(classify(403, "not_authenticated")).toBe("unauthenticated");
+    expect(classify(401, "invalid_credentials")).toBe("invalid_credentials");
+    expect(classify(403, "mfa_step_up_required")).toBe("step_up_required");
+    expect(classify(403, "recovery_cooldown")).toBe("forbidden");
+    expect(classify(429, "too_many_attempts")).toBe("rate_limited");
     expect(classify(403, "forbidden")).toBe("forbidden");
     expect(classify(404, "not_found")).toBe("not_found");
     expect(classify(409, "version_conflict")).toBe("conflict");
@@ -48,9 +51,9 @@ describe("buildHeaders", () => {
     expect(h["X-CSRFToken"]).toBeUndefined();
     expect(h["Idempotency-Key"]).toBeUndefined();
   });
-  it("POST несёт CSRF, Idempotency-Key, OTP, If-Match и язык", () => {
-    const h = buildHeaders({ method: "POST", body: {}, idempotencyKey: "k-1", otpCode: "123456", ifMatch: 7, locale: "tg" }, "token");
-    expect(h).toMatchObject({ "X-CSRFToken": "token", "Idempotency-Key": "k-1", "X-OTP-Code": "123456", "If-Match": '"7"', "Accept-Language": "tg", "Content-Type": "application/json" });
+  it("POST несёт CSRF, Idempotency-Key, If-Match и язык", () => {
+    const h = buildHeaders({ method: "POST", body: {}, idempotencyKey: "k-1", ifMatch: 7, locale: "tg" }, "token");
+    expect(h).toMatchObject({ "X-CSRFToken": "token", "Idempotency-Key": "k-1", "If-Match": '"7"', "Accept-Language": "tg", "Content-Type": "application/json" });
   });
 });
 

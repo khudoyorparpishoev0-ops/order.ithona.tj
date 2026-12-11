@@ -21,7 +21,6 @@ export interface ApiRequest {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   idempotencyKey?: string;
-  otpCode?: string;
   ifMatch?: number;
   locale?: string;
   signal?: AbortSignal;
@@ -38,7 +37,6 @@ export function buildHeaders(req: ApiRequest, csrfToken: string | null): Record<
     if (csrfToken) headers["X-CSRFToken"] = csrfToken;
     if (req.idempotencyKey) headers["Idempotency-Key"] = req.idempotencyKey;
   }
-  if (req.otpCode) headers["X-OTP-Code"] = req.otpCode;
   if (req.ifMatch !== undefined) headers["If-Match"] = `"${req.ifMatch}"`;
   return headers;
 }
@@ -99,6 +97,14 @@ async function readResult<T>(res: Response): Promise<T> {
   return body as T;
 }
 
+/**
+ * Отказ по CSRF. Django отвечает HTML-страницей 403 (код http_403), DRF — permission_denied с текстом «CSRF Failed: …».
+ */
+export function isCsrfFailure(err: ApiError): boolean {
+  if (err.status !== 403) return false;
+  return err.code === "csrf_failed" || err.code === "http_403" || (err.code === "permission_denied" && /^CSRF Failed/i.test(err.message));
+}
+
 export async function apiFetch<T>(path: string, req: ApiRequest = {}): Promise<T> {
   try {
     return await readResult<T>(await send(path, req, false));
@@ -106,7 +112,7 @@ export async function apiFetch<T>(path: string, req: ApiRequest = {}): Promise<T
     if (!(err instanceof ApiError)) throw err;
     // Токен мог устареть (новая сессия после входа): один повтор со свежим токеном.
     // Ключ идемпотентности тот же, поэтому повтор не создаёт вторую операцию.
-    if (err.status === 403 && (err.code === "csrf_failed" || err.code === "http_403") && UNSAFE.has(req.method ?? "GET")) {
+    if (isCsrfFailure(err) && UNSAFE.has(req.method ?? "GET")) {
       return readResult<T>(await send(path, req, true));
     }
     if (err.kind === "step_up_required" && !req.noStepUp && stepUpHandler) {

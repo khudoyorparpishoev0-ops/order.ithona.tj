@@ -1,4 +1,4 @@
-# API_SPECIFICATION — контракты API v1 (проект, STAGE 0.1, v0.2)
+# API_SPECIFICATION — контракты API v1 (v0.4: §2, §11, §12 сверены с кодом)
 
 Владелец документа: AGENT-04 (как потребитель API). Статус: **проект контракта на утверждение ORCHESTRATOR**.
 Реализуют контракт владельцы backend-модулей согласно `CLAUDE.md` §3. Изменять утверждённый контракт
@@ -53,7 +53,7 @@
 - CSRF: cookie `csrftoken` + заголовок `X-CSRFToken` для всех небезопасных методов.
 - 2FA (TOTP) обязательна для всех ролей. Сессия без пройденного второго фактора имеет доступ только к `/auth/*`.
 - Повышение подтверждения (step-up): для особо чувствительных команд (отмечены **⚑**) требуется свежий TOTP-код
-  (не старше 5 минут) — заголовок `X-OTP-Code` либо предварительный `POST /auth/step-up`.
+  (не старше 5 минут): предварительный `POST /auth/2fa/step-up`; без него команда отвечает `403 mfa_step_up_required`.
 - Bearer-токены, API-ключи пользователей и «вечные» токены в v1 отсутствуют.
 
 ### 1.4. Идемпотентность
@@ -165,43 +165,72 @@
 
 ## 2. `identity` — аутентификация, пользователи, роли (AGENT-01)
 
-**v0.3 — сверено с кодом `backend/apps/identity/api` (коммит фундамента AGENT-01).** Реализовано сейчас: `auth/csrf`, `auth/login`, `auth/logout`, `auth/me`. Остальные строки — контракт, пометка «уточнить по коду AGENT-01».
+**v0.4 — раздел полностью сверен с кодом `backend/apps/identity/api` (`urls.py`, `views.py`, `serializers.py`, `permissions.py`, `mfa.py`, `users.py`) и проверен в браузере против настоящего backend (`frontend/scripts/e2e-real.sh`).** Пометок «уточнить» не осталось; расхождения с прежним контрактом перечислены в §2.4.
 
-| Метод | Путь | Назначение | Роли | Состояние |
-|---|---|---|---|---|
-| GET | `/auth/csrf` | выставляет cookie `csrftoken`; тело `{"detail":"ok"}`. Клиент вызывает перед первым изменяющим запросом и передаёт значение cookie в заголовке `X-CSRFToken` | аноним | реализовано |
-| POST | `/auth/login` | тело `email`, `password` → `{"user": {...}, "mfa_required": true}`; сессия в состоянии «ожидает 2FA» (без второго фактора доступа к API нет). Неверные данные → `401 invalid_credentials` (одинаково для «нет пользователя» и «неверный пароль») | аноним | реализовано |
-| POST | `/auth/logout` | завершение сессии, `204` | все | реализовано |
-| GET | `/auth/me` | `{"user": {"id","email","full_name","role","language"}, "full_session": true|false}` | все | реализовано |
-| POST | `/auth/2fa/verify` | тело `code` (TOTP) **или** `recovery_code` → полноценная сессия; `401 invalid_mfa_code`; перебор → `429` | все | уточнить по коду AGENT-01 |
-| POST | `/auth/2fa/setup` | начало привязки: `{"secret","otpauth_uri"}` (QR строит клиент) | свои | уточнить по коду AGENT-01 |
-| POST | `/auth/2fa/confirm` | тело `code` → привязка завершена; ответ `{"recovery_codes": [...]}` — **показываются один раз** | свои | уточнить по коду AGENT-01 |
-| POST | `/auth/step-up` | свежий `code` для чувствительных команд; сервер, требуя его, отвечает `403` с кодом `fresh_mfa_required` | все | уточнить по коду AGENT-01 |
-| POST | `/auth/password/change` | `current_password`, `new_password` | свои | уточнить по коду AGENT-01 |
-| PATCH | `/auth/me/preferences` | `language` (`ru`/`en`/`tg`), `theme` (`light`/`dark`/`system`) | свои | уточнить по коду AGENT-01 |
-| GET | `/auth/sessions` ; POST `/auth/sessions/{id}/revoke` | свои активные сессии (устройство, IP, последнее действие, `is_current`) | свои | уточнить по коду AGENT-01 |
-| GET, POST | `/users` | список / создание пользователя | CEO ⚑ | уточнить по коду AGENT-01 |
-| GET, PATCH | `/users/{id}` | карточка / изменение (ФИО, контакты) | CEO | уточнить по коду AGENT-01 |
-| POST | `/users/{id}/set-role` | смена роли | CEO ⚑ | уточнить по коду AGENT-01 |
-| POST | `/users/{id}/grant` , `/revoke` | точечные разрешения (например, `requests.create` для `ENG`) | CEO ⚑ | уточнить по коду AGENT-01 |
-| POST | `/users/{id}/deactivate` , `/activate` , `/reset-2fa` , `/force-logout` | управление доступом | CEO ⚑ | уточнить по коду AGENT-01 |
-| GET | `/auth/login-history` | журнал входов (свои; все — CEO) | все own / CEO * | уточнить по коду AGENT-01 |
+### 2.1. Вход, второй фактор, сессии
 
-Целевой вид `GET /auth/me` (поля `permissions`, `theme`, `two_factor_enabled`, `company` — уточнить по коду AGENT-01; сейчас ответ — как в таблице выше).
+| Метод | Путь | Тело → ответ | Доступ |
+|---|---|---|---|
+| GET | `/auth/csrf` | выставляет cookie `csrftoken`; `{"detail":"ok"}`. Клиент вызывает перед первым изменяющим запросом и передаёт значение cookie в `X-CSRFToken` | аноним |
+| POST | `/auth/login` | `email`, `password` → `{"user": {…}, "mfa_required": true, "mfa_enrolled": bool}`. Сессия после пароля **неполноценная**. Неверные данные, неизвестный адрес и заблокированная учётная запись отвечают одинаково: `401 invalid_credentials`. Перебор → `429 too_many_attempts` | аноним |
+| POST | `/auth/logout` | `204` | пароль принят |
+| GET | `/auth/me` | `{"user": {"id","email","full_name","role","language","must_change_password"}, "full_session": bool, "mfa_enrolled": bool, "mfa_fresh": bool}`. Без сессии — `403 not_authenticated` | пароль принят |
+| POST | `/auth/change-password` | `current_password`, `new_password` → `204`; остальные сессии пользователя завершаются, признак `must_change_password` снимается. Неверный текущий пароль — `401 invalid_credentials`; совпадает с текущим — `422 validation_error`; не проходит требования (не короче 12 символов, не распространённый, не только цифры) — `400 validation_error`, `details` — список строк | пароль принят |
+| POST | `/auth/2fa/setup` | → `{"secret","otpauth_uri"}` (QR строит клиент, секрет показывается один раз). Устройство уже привязано — `409 mfa_already_enrolled` | пароль принят |
+| POST | `/auth/2fa/confirm` | `code` → `{"recovery_codes": [10 кодов вида xxxx-xxxx-xxxx-xxxx], "full_session": bool}`; коды показываются один раз | пароль принят |
+| POST | `/auth/2fa/verify` | `code` (TOTP) **или** `recovery_code` (ровно одно из двух) → `{"full_session": bool, "recovery_codes_left": n}`. Устройство не привязано — `409 mfa_not_enrolled` | пароль принят |
+| POST | `/auth/2fa/step-up` | `code` (только TOTP, резервный код не принимается) → `{"mfa_fresh": true, "valid_seconds": 300}` | полноценная сессия |
+| POST | `/auth/2fa/recovery-codes/regenerate` | → `{"recovery_codes": [...]}`; прежние коды перестают действовать | полноценная сессия ⚑ |
+| GET | `/auth/sessions` | `{"results": [{"id","ip","user_agent","created_at","last_seen_at","mfa_passed_at","current"}]}` — только свои активные | полноценная сессия |
+| POST | `/auth/sessions/{id}/terminate` | `204`; чужая или завершённая сессия — `404` | полноценная сессия |
+| GET | `/security/login-attempts` | `{"results": [{"id","user","email","stage","success","reason","ip","user_agent","created_at"}]}` — последние 200 записей компании | CEO |
 
-`GET /auth/me` (фрагмент):
+Правила второго фактора (по коду):
 
-```json
-{
-  "id": "…", "full_name": "…", "role": "ACCOUNTANT",
-  "permissions": ["requests.create", "requests.pay_assigned", "documents.verify", "fx.exchange"],
-  "language": "ru", "theme": "system",
-  "two_factor_enabled": true, "company": { "id": "…", "name": "ООО «ИТ-ХОНА»" }
-}
-```
+- **Полноценная сессия** = пароль + второй фактор + **нет** признака `must_change_password`. Пока пароль временный, `full_session` остаётся `false` даже после кода: сначала `POST /auth/change-password`.
+- Порядок первого входа: пароль → смена временного пароля → привязка (`setup` → `confirm`) → приложение. Обычный вход: пароль → `verify`.
+- Неверный код (TOTP или резервный) — `401 invalid_mfa_code`. После 5 неверных кодов за 15 минут — `429 mfa_locked` (в том числе для верного кода и для смены пароля).
+- Каждый шаг TOTP принимается один раз (окно ±1 шаг по 30 секунд): повтор того же кода — `invalid_mfa_code`.
+- Команды **⚑** требуют свежий код (не старше `MFA_FRESH_SECONDS`, по умолчанию 300 с; вход и привязка тоже считаются свежим кодом). Иначе — `403 mfa_step_up_required`; клиент вызывает `POST /auth/2fa/step-up` и повторяет исходный запрос. В период охлаждения после аварийного восстановления доступа — `403 recovery_cooldown`.
+- Отказ CSRF: `POST /auth/login` — страница `403` Django без JSON; остальные команды — `403 permission_denied` с текстом «CSRF Failed: …».
+- Запрос без полноценной сессии к `/auth/sessions`, `/users` и др. — `403 permission_denied`.
 
-UI строит навигацию по `permissions`, но это только удобство: проверка всегда выполняется на сервере.
-Восстановление доступа директора — офлайн-процедура (см. `BACKUP_RESTORE_GUIDE.md`), эндпоинта «скрытого администратора» нет.
+### 2.2. Пользователи (только CEO)
+
+| Метод | Путь | Тело → ответ | Доступ |
+|---|---|---|---|
+| GET | `/users` | `{"results": [User]}` — пользователи своей компании | CEO |
+| POST | `/users` | `email`, `password` (временный), `role`, `full_name?`, `language?` → `201 User`; пользователь создаётся с `must_change_password=true`. `409 email_taken`; `422 ceo_role_not_assignable` | CEO ⚑ |
+| GET | `/users/{id}` | `User`; чужой или несуществующий — `404 not_found` | CEO |
+| POST | `/users/{id}/block` , `/unblock` | → `User` | CEO ⚑ |
+| POST | `/users/{id}/change-role` | `role` → `User`; `422 ceo_role_not_assignable` | CEO ⚑ |
+| POST | `/users/{id}/reset-2fa` | устройство и резервные коды удаляются, пользователь привяжет заново → `User` | CEO ⚑ |
+| POST | `/users/{id}/set-password` | `password` (временный) → `User` | CEO ⚑ |
+| POST | `/users/{id}/terminate-sessions` | → `User` | CEO ⚑ |
+
+`User` = `{"id","email","full_name","role","language","is_active","must_change_password","mfa_enrolled","last_login","created_at"}`.
+Учётная запись директора через эти команды не изменяется: `409 ceo_account_protected` (в том числе для самого себя). Роль `CEO` не назначается.
+
+### 2.3. Чего в коде нет (и клиент этим не пользуется)
+
+- `PATCH /auth/me/preferences` — язык и тема хранятся в cookie браузера; сохранения в профиле нет.
+- `PATCH /users/{id}` (изменение ФИО), точечные разрешения `grant`/`revoke`, поле `permissions` в `/auth/me`, поля `company`, `theme`.
+- Заголовок `X-OTP-Code` не поддерживается — только предварительный `POST /auth/2fa/step-up`.
+- Заголовок `Idempotency-Key` командами `identity` не требуется и не проверяется.
+
+### 2.4. Расхождения кода с контрактом v0.3
+
+| № | Было в контракте | В коде | Что сделано / кому |
+|---|---|---|---|
+| 1 | `/auth/step-up`, отказ `403 fresh_mfa_required` | `/auth/2fa/step-up`, `403 mfa_step_up_required` | клиент приведён к коду |
+| 2 | `/auth/password/change` | `/auth/change-password`; неверный текущий пароль — `401`, а не ошибка поля | клиент приведён к коду |
+| 3 | `/auth/sessions/{id}/revoke`, поля `device`, `is_current`; завершение ⚑ | `/terminate`, поля `user_agent`, `current`; свежий код **не** требуется | клиент приведён к коду |
+| 4 | `/users/{id}/set-role`, `/deactivate`, `/activate`, `/force-logout` | `/change-role`, `/block`, `/unblock`, `/terminate-sessions` | клиент приведён к коду |
+| 5 | `/auth/login-history` (свои; все — CEO) | `/security/login-attempts` (только CEO) | клиент не использует |
+| 6 | без сессии `401` | `403 not_authenticated` (сессионная аутентификация DRF) | клиент обрабатывает оба |
+| 7 | закрытый для роли ресурс — `404` (канон) | `/users`, `/users/{id}`, `/security/login-attempts` для не-CEO отвечают `403 permission_denied` | **вопрос AGENT-01**: привести к канону (404). Утечки данных нет: тело ответа без сведений; страница `/settings/users` для не-CEO отвечает 404 |
+| 8 | сообщения об ошибках — на языке пользователя | текст `message` всегда русский | клиент показывает свой перевод по коду ошибки там, где код известен; для остальных — текст сервера. **Вопрос AGENT-01** |
+
 
 ---
 
@@ -613,7 +642,20 @@ AI **не имеет** доступа к командам этого разде�
 | GET, POST | `/project-funding-allocations` **$** | межпроектное финансирование: `source_project_id?`, `target_project_id?` / `target: ADMINISTRATIVE`, `amount`, `basis`, `decision_note` — управленческая аналитика источника денег, **доходы/расходы проектов не меняет** | CEO |
 
 `budget_item`: `LABOR` (решение №8), `EQUIPMENT`, `MATERIALS`, `INSTALLATION`, `SUBCONTRACTORS`, `TRANSPORT`, `MEALS`, `TRAVEL`, `EQUIPMENT_RENTAL`, `OTHER`.
-Статья `LABOR` в канон не внесена — ждёт решения директора.
+Статья `LABOR` утверждена решением директора №8 и реализована в коде.
+
+**v0.4 — фактические маршруты в коде AGENT-03 (`backend/apps/projects/api`), которыми пользуется клиент.** Где они отличаются от таблицы выше, действует код:
+
+| Таблица выше | В коде |
+|---|---|
+| `GET /projects` — сокращённый справочник для ACC, ENG, REQ | `GET /projects` — только CEO (остальным `404`); для форм — `GET /projects/lookup` (все роли, только `id`, `name`) |
+| `/projects/{id}/contracts/{cid}`, `PATCH` | `GET, PATCH /contracts/{cid}`; создание — `POST /projects/{id}/contracts` |
+| `GET, POST, PATCH /contracts/{cid}/stages[/{sid}]` | только `POST /contracts/{cid}/stages`; этапы читаются в составе договора (`stages`, `amendments`, `effective_amount`) |
+| `GET /projects/{id}/budget`, `POST …/budget/versions`, `…/versions/{vid}/approve` ⚑ | `GET, POST /projects/{id}/budgets` (тело `lines: [{budget_item, amount}]`, `warn_threshold_pct?`), `GET, PATCH /budgets/{id}` (только черновик), `POST /budgets/{id}/approve` — свежий код **не** требуется |
+| `committed_total` в `/projects/{id}/finance` | `GET /projects/{id}/budget-status` → `{"budget_id","version","warn_threshold_pct","items":[{"budget_item","limit","occupied","available","state"}]}`, `state`: `OK`, `WARN`, `EXCEEDED`; `GET, POST /projects/{id}/budget-overruns` — разрешения директора на превышение |
+| `/projects/{id}/finance`, `/project-funding-allocations` | не реализованы |
+
+Списки отвечают `{"results": [...]}` без курсора. Изменяющие `POST` требуют `Idempotency-Key` (иначе `400 idempotency_key_required`). Суммы — строки Decimal.
 
 **v0.2.** Статус проекта: `PLANNED`, `ACTIVE`, `SUSPENDED`, `COMPLETED`, `CANCELLED`. Проекты, договоры, этапы, бюджет и бюджетный контроль
 входят в волну T1 (канон §9.5); `/projects/{id}/finance` в T1 возвращает расходы, резервы и бюджет, а себестоимость, результат и рентабельность — с T2.
@@ -633,6 +675,8 @@ AI **не имеет** доступа к командам этого разде�
 | PATCH | `/suppliers/{id}` | изменение | **CEO** (v0.2: по `RBAC_MATRIX.md` бухгалтер только читает и создаёт; вопрос §26) |
 | GET | `/suppliers/{id}/statement` | закупки, накладные, авансы, оплаты, задолженность, просрочка, проекты | CEO |
 | POST | `/…/{id}/deactivate` | деактивация | CEO |
+
+**v0.4 — по коду AGENT-03 (`backend/apps/counterparties/api`).** `GET /suppliers` и `GET /suppliers/{id}` — только CEO и ACC (остальным `404`); для форм — `GET /suppliers/lookup` (все роли, только `id`, `name`). `POST /suppliers` — CEO, ACC; `PATCH` — CEO. Заказчики — только CEO. Повтор названия — `409 name_already_exists`. `/suppliers/{id}/statement` и `deactivate` не реализованы (деактивация — `PATCH is_active`).
 
 ---
 
@@ -961,4 +1005,12 @@ AI **не имеет** доступа к командам этого разде�
 | §7.5 | резерв только по фонду валюты, без счёта; сигнал достаточности без сумм | №6 |
 | §8 | владелец — AGENT-03; `LABOR`; агрегаты `documents_pending_verification`, `paid_without_verified_documents`, `refunded`; `approve` — только валюта фонда; проверка и отклонение **на уровне документа**; команда `recognize-expense` исключена; бухгалтер не проверяет документы по собственным оплатам; лимит 0 → `can_self_close: false` | №2, №6, №7, №8, №27, №37, `API_ROUTE_CONFIRMATION_A03.md` |
 | §9 | владелец — AGENT-03 | §10.1 |
+
+## 29. Сводка изменений v0.4 (сверка с кодом, ночная сессия 11–12.12.2026)
+
+| Раздел | Изменение | Основание |
+|---|---|---|
+| §1.3 | step-up только через `POST /auth/2fa/step-up`; заголовок `X-OTP-Code` исключён | код `identity/permissions.py` |
+| §2 | раздел переписан по фактическому коду: вход, временный пароль, привязка и проверка 2FA, резервные коды, step-up, сессии, пользователи; сняты все пометки «уточнить»; таблица расхождений §2.4 | код `identity/api`, прогон `e2e-real` |
+| §11, §12 | фактические маршруты `projects` и `counterparties` (AGENT-03) использованы клиентом как есть: списки отвечают `{"results": [...]}` без курсора; изменяющие `POST` требуют `Idempotency-Key` (`400 idempotency_key_required`); закрытое для роли — `404` | код `projects/api`, `counterparties/api` |
 

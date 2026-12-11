@@ -60,3 +60,21 @@ test("директор открывает домашнюю кассу и счё�
   await page.goto("/payroll");
   await expect(page.getByTestId("not-found")).toBeVisible();
 });
+
+test("справочники по ролям: поставщики — директор и бухгалтер; проекты, заказчики, пользователи — только директор", async ({ page }) => {
+  await login(page, "ACCOUNTANT");
+  expect((await page.request.get("/suppliers")).status()).toBe(200);
+  for (const closed of ["/projects", "/projects/new", "/customers", "/budgets", "/settings/users"]) expect((await page.request.get(closed)).status(), closed).toBe(404);
+  await page.goto("/suppliers");
+  await expect(page.getByTestId("suppliers-screen")).toBeVisible();
+  await page.context().clearCookies();
+  await login(page, "CASHIER");
+  for (const closed of ["/suppliers", "/projects", "/customers", "/settings/users"]) expect((await page.request.get(closed)).status(), closed).toBe(404);
+  await page.context().clearCookies();
+  await login(page, "CEO");
+  await page.goto("/settings/users");
+  await expect(page.getByTestId("user-cashier@demo.test")).toBeVisible();
+  // Учётная запись директора через интерфейс не изменяется.
+  await expect(page.getByTestId("toggle-ceo@demo.test")).toHaveCount(0);
+  await expect(page.getByTestId("toggle-cashier@demo.test")).toBeVisible();
+});

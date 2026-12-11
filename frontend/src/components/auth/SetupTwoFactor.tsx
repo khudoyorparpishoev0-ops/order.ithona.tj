@@ -31,6 +31,7 @@ export function SetupTwoFactor({ next = "/dashboard" }: { next?: string }) {
       })
       .catch((err) => {
         if (err instanceof ApiError && err.kind === "unauthenticated") window.location.assign("/login");
+        else if (err instanceof ApiError && err.code === "mfa_already_enrolled") window.location.assign("/login/2fa");
         else if (alive) setStep({ name: "failed" });
       });
     return () => {

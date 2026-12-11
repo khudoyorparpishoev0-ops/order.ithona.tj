@@ -6,15 +6,56 @@ const API_BASE = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export interface Me {
   id: string;
+  email: string;
   fullName: string;
   role: Role;
-  permissions: string[];
   language: Locale | null;
-  twoFactorEnabled: boolean;
-  companyName: string;
 }
 
-export type MeResult = { status: "ok"; me: Me } | { status: "unauthenticated" } | { status: "two_factor_required" } | { status: "unavailable" };
+/**
+ * Состояние сессии по фактическому ответу GET /auth/me (backend/apps/identity/api/views.py):
+ * {"user": {id, email, full_name, role, language, must_change_password}, "full_session", "mfa_enrolled", "mfa_fresh"}.
+ * Без сессии backend отвечает 403 not_authenticated.
+ */
+export type MeResult =
+  | { status: "ok"; me: Me }
+  | { status: "unauthenticated" }
+  /** Пароль принят, но он временный: до смены пароля приложение закрыто. */
+  | { status: "password_change_required" }
+  /** Пароль принят, второй фактор не пройден; enrolled=false — устройство ещё не привязано. */
+  | { status: "two_factor_required"; enrolled: boolean }
+  | { status: "unavailable" };
+
+/** Разбор тела /auth/me. Чистая функция — покрыта unit-тестами. Тело недоверенное. */
+export function parseMe(raw: unknown): MeResult {
+  if (typeof raw !== "object" || raw === null) return { status: "unauthenticated" };
+  const r = raw as Record<string, unknown>;
+  const u = typeof r.user === "object" && r.user !== null ? (r.user as Record<string, unknown>) : null;
+  // Неизвестная роль трактуется как отсутствие сессии.
+  if (!u || !isRole(u.role) || typeof u.id !== "string") return { status: "unauthenticated" };
+  if (u.must_change_password === true) return { status: "password_change_required" };
+  if (r.full_session !== true) return { status: "two_factor_required", enrolled: r.mfa_enrolled === true };
+  return {
+    status: "ok",
+    me: {
+      id: u.id,
+      email: typeof u.email === "string" ? u.email : "",
+      fullName: typeof u.full_name === "string" ? u.full_name : "",
+      role: u.role,
+      language: isLocale(u.language) ? u.language : null,
+    },
+  };
+}
+
+/** Куда вести пользователя с незавершённым входом; null — сессия полноценная. */
+export function pendingPath(session: MeResult): string | null {
+  switch (session.status) {
+    case "unauthenticated": return "/login";
+    case "password_change_required": return "/login/change-password";
+    case "two_factor_required": return session.enrolled ? "/login/2fa" : "/setup-2fa";
+    default: return null;
+  }
+}
 
 /** Профиль текущего пользователя — источник роли для серверной защиты маршрутов. */
 export async function getMe(): Promise<MeResult> {
@@ -26,30 +67,7 @@ export async function getMe(): Promise<MeResult> {
   } catch {
     return { status: "unavailable" };
   }
-  if (res.status === 401 || res.status === 403) {
-    const body: unknown = await res.json().catch(() => null);
-    const code = typeof body === "object" && body !== null && "error" in body ? (body as { error?: { code?: string } }).error?.code : undefined;
-    return { status: code === "two_factor_required" ? "two_factor_required" : "unauthenticated" };
-  }
+  if (res.status === 401 || res.status === 403) return { status: "unauthenticated" };
   if (!res.ok) return { status: "unavailable" };
-  const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  // Фактический ответ backend: {"user": {...}, "full_session": bool}. Плоский вид оставлен для совместимости.
-  const nested = raw && typeof raw.user === "object" && raw.user !== null;
-  const b = nested ? (raw.user as Record<string, unknown>) : raw;
-  // Пароль принят, второй фактор не пройден: приложение недоступно.
-  if (nested && raw.full_session !== true) return { status: "two_factor_required" };
-  // Ответ backend проверяется: неизвестная роль трактуется как отсутствие сессии.
-  if (!b || !isRole(b.role) || typeof b.id !== "string") return { status: "unauthenticated" };
-  return {
-    status: "ok",
-    me: {
-      id: b.id,
-      fullName: typeof b.full_name === "string" ? b.full_name : "",
-      role: b.role,
-      permissions: Array.isArray(b.permissions) ? b.permissions.filter((p): p is string => typeof p === "string") : [],
-      language: isLocale(b.language) ? b.language : null,
-      twoFactorEnabled: b.two_factor_enabled === true,
-      companyName: typeof b.company === "object" && b.company !== null && typeof (b.company as { name?: unknown }).name === "string" ? (b.company as { name: string }).name : "",
-    },
-  };
+  return parseMe(await res.json().catch(() => null));
 }

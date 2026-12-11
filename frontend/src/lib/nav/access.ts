@@ -8,6 +8,15 @@ import type { Locale, PageDef, Role, Wave } from "./types";
 /** Волны, страницы которых уже выпущены. Страницы будущих волн не существуют ни в меню, ни по прямой ссылке. */
 export const RELEASED_WAVES: readonly Wave[] = ["T1"];
 
+/**
+ * Уточнение ролей поверх карты страниц. P-085 «Поставщики»: backend (строгий вариант открытого вопроса 35)
+ * отдаёт справочник только директору и бухгалтеру; остальным доступен лишь выбор поставщика в форме заявки.
+ */
+const ROLE_OVERRIDES: Record<string, readonly Role[]> = { "P-085": ["CEO", "ACCOUNTANT"], "P-086": ["CEO", "ACCOUNTANT"] };
+function allowed(pg: PageDef, role: Role): boolean {
+  return (ROLE_OVERRIDES[pg.id] ?? pg.roles).includes(role);
+}
+
 function matches(pattern: string, pathname: string): boolean {
   const p = pattern.split("/").filter(Boolean);
   const a = pathname.split("/").filter(Boolean);
@@ -17,7 +26,7 @@ function matches(pattern: string, pathname: string): boolean {
 
 /** Страница, доступная роли по этому пути, либо null. Для вызывающего null означает «не найдено» — без различия причин. */
 export function resolvePage(pathname: string, role: Role, pages: readonly PageDef[] = PAGES, released: readonly string[] = RELEASED_WAVES): PageDef | null {
-  const candidates = pages.filter((pg) => !pg.anonymous && released.includes(pg.wave) && pg.roles.includes(role));
+  const candidates = pages.filter((pg) => !pg.anonymous && released.includes(pg.wave) && allowed(pg, role));
   return candidates.find((pg) => pg.route === pathname) ?? candidates.find((pg) => matches(pg.route, pathname)) ?? null;
 }
 
@@ -35,7 +44,7 @@ export interface MenuItem { id: string; href: string; label: string }
 export function menuFor(role: Role, locale: Locale, pages: readonly PageDef[] = PAGES, released: readonly string[] = RELEASED_WAVES): MenuItem[] {
   return MENU[role].flatMap((id) => {
     const pg = pages.find((x) => x.id === id);
-    if (!pg || !pg.roles.includes(role) || !released.includes(pg.wave)) return [];
+    if (!pg || !allowed(pg, role) || !released.includes(pg.wave)) return [];
     return [{ id: pg.id, href: pg.route, label: pg.title[locale] }];
   });
 }

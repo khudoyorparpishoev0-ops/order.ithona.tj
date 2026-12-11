@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # E2E против НАСТОЯЩЕГО backend (Django + PostgreSQL), без mock-API.
-# Поднимает backend на отдельной базе fin_e2e_a04 и собранный frontend, проверяет в браузере вход паролем
-# до шага 2FA. Данные вымышленные; база создаётся заново при каждом запуске и принадлежит только этому скрипту.
+# Поднимает backend на отдельной базе fin_e2e_a04 и собранный frontend и проходит в браузере: вход паролем,
+# привязку и проверку 2FA (TOTP считается в тесте из показанного секрета), резервный код, сессии, временный пароль,
+# управление пользователями, справочники и проекты по ролям. Данные вымышленные; база создаётся заново при каждом запуске и принадлежит только этому скрипту.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,7 +11,7 @@ PY="${PYTHON:-/home/user/.venvs/fin/bin/python}"
 export DB_NAME="${E2E_DB_NAME:-fin_e2e_a04}"
 export DB_USER="${DB_USER:-fin_owner}" DB_HOST="${DB_HOST:-127.0.0.1}" DB_PORT="${DB_PORT:-5432}"
 export DB_PASSWORD="${DB_PASSWORD:-devonly}"   # учебный пароль локальной базы разработки
-export DJANGO_DEBUG=1 MFA_REQUIRED=1
+export DJANGO_DEBUG=1 ALLOW_DEBUG_SERVER=1 MFA_REQUIRED=1 MFA_FRESH_SECONDS=15   # локальный тестовый сервер, не развёртывание
 export E2E_EMAIL="e2e-ceo@example.test" E2E_PASSWORD="E2e-password-12345"
 
 free_port() { "$PY" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }

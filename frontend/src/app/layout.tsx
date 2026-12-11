@@ -2,14 +2,17 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
-import { currentTheme } from "@/lib/session";
+import { messagesForRole } from "@/lib/nav/messages";
+import { currentSession, currentTheme } from "@/lib/session";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = { title: "IT-HONA FINANCE", robots: { index: false, follow: false } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [locale, messages, theme] = await Promise.all([getLocale(), getMessages(), currentTheme()]);
+  const [locale, all, theme, session] = await Promise.all([getLocale(), getMessages(), currentTheme(), currentSession()]);
+  // В браузер уходит только словарь разделов, существующих для роли пользователя.
+  const messages = messagesForRole(all, session.status === "ok" ? session.me.role : null);
   return (
     <html lang={locale} data-theme={theme}>
       <body>

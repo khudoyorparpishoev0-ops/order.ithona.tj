@@ -30,6 +30,10 @@ export function TwoFactorForm() {
         window.location.assign("/login");
         return;
       }
+      if (err instanceof ApiError && err.code === "mfa_not_enrolled") {
+        window.location.assign("/setup-2fa");
+        return;
+      }
       setError(kind === "rate_limited" ? t("auth.login.locked") : kind === "network" ? t("states.error.network") : kind === "unavailable" ? t("states.error.unavailable") : t("auth.twoFactor.invalid"));
       setCode("");
       setBusy(false);

@@ -241,6 +241,8 @@ def update_request(request_id, data: dict):
     req.save()
     if "items" in data:
         _replace_items(req, data["items"])
+    audit.record("request.updated", object_type="payment_request", object_id=req.pk,
+                 data={"fields": sorted(data.keys())})
     return req
 
 
@@ -272,6 +274,7 @@ def withdraw(request_id):
     req.approval_status = ApprovalStatus.DRAFT
     req.save(update_fields=["approval_status"])
     _event(req, "WITHDRAWN")
+    audit.record("request.withdrawn", object_type="payment_request", object_id=req.pk)
     return req
 
 
@@ -334,6 +337,21 @@ def _fund_spent(req) -> Decimal:
     direct = sum((p.amount for p in selectors.active_payments(request=req) if p.source_kind in FUND_KINDS), ZERO)
     back = sum((r.amount for r in selectors.active_refunds(request=req) if r.target_kind in FUND_KINDS), ZERO)
     return direct - back + (_fund_outflow(req) if _fund_outflow else ZERO)
+
+
+def _mirror_reserve(req, kind, payment, refund_row, entry_id):
+    company_id, uid = current_company_id(), current_user_id()
+    if kind == "PAYMENT" and payment.source_kind in FUND_KINDS:
+        restored = treasury.restore_reservation(
+            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=payment.amount,
+            reason=f"Сторно оплаты по заявке №{req.number}", entry_id=entry_id)
+        if restored is None:  # активного резерва нет (заявка открыта повторно) — пересчёт от фактического оттока
+            return _reserve(req, allow_unfunded=True)
+    elif kind == "REFUND" and refund_row.target_kind in FUND_KINDS:
+        treasury.consume_reservation(
+            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=refund_row.amount,
+            reason=f"Сторно возврата поставщика по заявке №{req.number}", entry_id=entry_id)
+    return []
 
 
 def _reserve(req, allow_unfunded):
@@ -1160,8 +1178,11 @@ def on_entry_reversed(entry, reversal, adjustment_id, reason="") -> OperationRev
     # 3. Оставшийся аванс и долг снова зачитываются (например, сторно возврата увеличивает 1210).
     _offset(req)
     req.has_over_limit = selectors.active_payments(request=req, over_limit=True).exists()
-    # 4. Резерв — на неоплаченную утверждённую сумму по фонду валюты (пересчёт от фактического оттока).
-    warnings = _reserve(req, allow_unfunded=True)
+    # 4. Резерв — зеркало исходного изменения: сторно оплаты из фонда возвращает резерв, сторно возврата
+    #    в фонд снова уменьшает его. Оплата из подотчёта резерв не трогала (он уменьшен при выдаче) —
+    #    деньги снова числятся за сотрудником, резерв восстановится при их сдаче в кассу.
+    warnings = _mirror_reserve(req, kind, payment if kind == "PAYMENT" else None,
+                               refund_row if kind == "REFUND" else None, reversal.pk)
     _refresh_statuses(req)
     req.save()
     _event(req, f"{kind}_REVERSED", reason, before=row["amount"], after=ZERO)

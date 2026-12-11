@@ -122,5 +122,7 @@ class ReceivablesView(APIView):
     def get(self, request):
         contracts = Contract.objects.select_related("project").order_by("number")
         rows = selectors.receivables_report(contracts)
+        if request.query_params.get("overdue") == "true":
+            rows = [r for r in rows if r["overdue"] > 0]
         return Response({"results": [{k: (money(v) if hasattr(v, "quantize") else v) for k, v in r.items()}
                                      for r in rows]})

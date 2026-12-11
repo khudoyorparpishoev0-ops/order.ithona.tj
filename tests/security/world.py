@@ -82,6 +82,33 @@ def tkey() -> str:
     return f"qa-{uuid.uuid4()}"
 
 
+def set_fx_limits(company, per_operation="1000000.00", per_day="5000000.00"):
+    """Лимиты обмена для не-директора. Без них (строгий вариант до решения директора) обменивает только CEO."""
+    from decimal import Decimal
+
+    from apps.core.models import CompanySettings
+    from apps.core.selectors import get_settings
+
+    get_settings(company.pk)
+    CompanySettings.unscoped.filter(company_id=company.pk).update(
+        fx_exchange_limit_per_operation=per_operation and Decimal(per_operation),
+        fx_exchange_limit_per_day=per_day and Decimal(per_day),
+    )
+
+
+def adjust(company, ceo, target_type, target_id, reason="QA: решение директора", corrected=None, requester=None):
+    """Корректировка штатным путём: запрос → утверждение CEO → проведение. Возвращает AdjustmentRequest."""
+    from apps.adjustments import services as adj
+
+    who = requester or ceo
+    with as_user(who):
+        req = adj.request_adjustment(company_id=company.pk, actor_id=who.pk, target_type=target_type,
+                                     target_id=target_id, reason=reason, idempotency_key=tkey(),
+                                     corrected_data=corrected)  # fmt: skip
+    with as_user(ceo):
+        return adj.approve_adjustment(company_id=company.pk, actor_id=ceo.pk, adjustment_id=req.pk)
+
+
 def build_treasury_world(company, users, with_transfers=True) -> dict:
     """Счета всех видов с остатками и передачи во всех состояниях. Только через сервисы владельца."""
     from apps.ledger.services import business_today
@@ -89,6 +116,7 @@ def build_treasury_world(company, users, with_transfers=True) -> dict:
 
     ceo, cashier, accountant = users["CEO"], users["CASHIER"], users["ACCOUNTANT"]
     today = business_today()
+    set_fx_limits(company)
 
     def mk(kind, name, currency="TJS", responsible=None):
         return tr.create_money_account(

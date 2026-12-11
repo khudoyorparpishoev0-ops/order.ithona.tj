@@ -238,8 +238,14 @@ def test_rls_hides_foreign_rows_in_all_new_tables(users, company, other_company,
                 mine = cur.fetchone()[0]
                 cur.execute(f'SELECT count(*) FROM "{t}" WHERE company_id = %s', [company.pk])
                 assert mine == cur.fetchone()[0] > 0, t
-                cur.execute(f'UPDATE "{t}" SET company_id = company_id WHERE company_id = %s', [other_company.pk])
-                assert cur.rowcount == 0, f"{t}: чужие строки доступны на запись"
+                try:
+                    with transaction.atomic():
+                        cur.execute(
+                            f'UPDATE "{t}" SET company_id = company_id WHERE company_id = %s', [other_company.pk]
+                        )
+                        assert cur.rowcount == 0, f"{t}: чужие строки доступны на запись"
+                except DatabaseError as exc:  # таблица только для добавления: UPDATE запрещён роли приложения
+                    assert "permission denied" in str(exc), t
 
 
 def _overrun(company, ceo):

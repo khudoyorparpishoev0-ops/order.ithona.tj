@@ -16,9 +16,7 @@ from apps.core.models import Company, CompanySettings, FxRate, Sequence
 from apps.core.rls import rls_context
 
 # Таблицы с company_id, намеренно оставленные без RLS: каждое исключение — с обоснованием и находкой.
-RLS_EXEMPT = {
-    "identity_user": "нужна до аутентификации (поиск пользователя по e-mail); см. AUDIT_FINDINGS D-02",
-}
+RLS_EXEMPT: dict[str, str] = {}  # исключений нет: identity_user закрыта RLS (D-02 исправлен)
 
 
 def company_tables() -> list[str]:

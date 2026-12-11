@@ -197,3 +197,39 @@ AI-инструменты только читают и только через `
 5. **Срок хранения журнала аудита и документов** — предложено не менее 5 лет; уточнить требования компании.
 6. **Антивирус**: ClamAV обнаруживает известные угрозы, но не гарантирует защиту от целевых атак — принимается ли как достаточная мера для первой версии?
 7. **Уведомление сотрудников о журналировании их действий** — рекомендуется оформить внутренним приказом (вне платформы).
+
+## Покрытие финансовых команд журналом аудита (сверка по коду, STAGE 1)
+
+Составлено чтением кода сервисов (`audit.record` и вызовы, которые его содержат). «Через книгу» означает: собственного события команды нет, но остаётся событие `ledger.entry_posted` с автором, типом операции и ссылкой на источник.
+
+| Действие (кто…) | Модуль, команда | Событие аудита | Покрытие |
+|---|---|---|---|
+| провёл проводку | `ledger.post_entry` | `ledger.entry_posted` | есть |
+| сторнировал | `ledger.reverse_entry` | `ledger.entry_reversed` | есть |
+| закрыл / открыл период | `ledger.close_period`, `reopen_period` | `ledger.period_closed`, `ledger.period_reopened` | есть |
+| сменил источник остатков | `ledger.switch_opening_source`, `finalize_without_history` | `ledger.opening_source_*` | есть |
+| ввёл временные остатки | `ledger.post_opening_provisional`, `treasury.set_opening_balance` | — | через книгу |
+| создал / изменил / отключил счёт | `treasury.create_money_account`, `update_money_account`, `set_account_active` | `treasury.account_*` | есть |
+| создал / передал / получил / отменил передачу | `treasury.create_transfer`, `send_transfer`, `confirm_transfer`, `cancel_transfer`, `instant_transfer` | `treasury.transfer_*` | есть |
+| решил расхождение передачи | `treasury.resolve_discrepancy` | `treasury.transfer_discrepancy_resolved` | есть |
+| оплатил со счёта | `treasury.pay_from_account` | только `treasury.payment_over_limit` | через книгу (при вызове из заявки — `request.paid`) |
+| принял деньги на счёт | `treasury.receive_to_account` | — | через книгу |
+| создал / уменьшил / восстановил / освободил резерв | `treasury.create_reservation`, `consume_reservation`, `restore_reservation`, `release_reservation` | — | **пробел**: есть только собственная таблица `reservation_event`, вне хеш-цепочки |
+| обменял валюту | `treasury.exchange_currency` | `treasury.fx_exchange` | есть |
+| сверил кассу, объяснил расхождение | `treasury.reconcile_cash`, `explain_reconciliation` | `treasury.cash_reconciled`, `cash_discrepancy`, `cash_discrepancy_explained` | есть |
+| кассовая корректировка | `treasury.post_cash_correction` | — | через книгу и `adjustments.approved_and_posted` |
+| создал / отправил заявку | `requests.create_request`, `submit` | `request.created`, `request.submitted` | есть |
+| изменил черновик, отозвал | `requests.update_request`, `withdraw` | — | **пробел** (история есть только в событиях заявки, вне хеш-цепочки) |
+| утвердил / вернул / отклонил / отменил | `requests.approve`, `approve_additional`, `return_for_rework`, `reject`, `cancel` | `request.approved`, `request.approved_additional`, `request.<действие>`, `request.cancelled` | есть |
+| оплатил, вернул от поставщика | `requests.pay`, `refund` | `request.paid` / `request.payment_over_limit`, `request.supplier_refund` | есть |
+| прикрепил / проверил документ | `requests.register_document`, `verify_document` | `request.document_registered`, `request.document_checked` | есть |
+| закрыл (и отказ в закрытии) | `requests.close` | `request.closed`, `request.close_refused` | есть |
+| выдал под отчёт, подтвердил получение | `accountable.issue`, `confirm_issue` | `accountable.issued`, `accountable.issue_confirmed` | есть |
+| отправил / отменил выдачу | `accountable.send_issue`, `cancel_issue` | — | через `treasury.transfer_sent` / `transfer_cancelled` |
+| вернул в кассу, подтвердил возврат | `accountable.return_funds`, `confirm_return` | `accountable.return_sent`, `accountable.return_confirmed` | есть |
+| зарегистрировал поступление, приёмку, возврат заказчику | `receivables.register_receipt`, `accept_work`, `refund_customer` | `receivables.*` | есть |
+| запросил / утвердил / отклонил корректировку | `adjustments.request_adjustment`, `approve_adjustment`, `reject_adjustment` | `adjustments.*` | есть |
+| загрузил / скачал / удалил файл, проверил документ | `documents.services` | `documents.*` | есть |
+| изменил права, настройки компании, экспортировал | `identity`, `core` | `identity.*`, `core.settings_changed` | есть; экспорта отчётов ещё нет |
+
+Пробелы владельцам: **AGENT-02** — события аудита для операций с резервом; **AGENT-03** — события `request.updated` и `request.withdrawn`. Проверка выполнена чтением кода, тестом «каждая команда пишет событие» не закреплена.

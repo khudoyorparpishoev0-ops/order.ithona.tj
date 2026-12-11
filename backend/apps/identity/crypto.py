@@ -2,12 +2,31 @@
 import hashlib
 import hmac
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 
 
-def _fernet() -> Fernet:
-    return Fernet(settings.MFA_ENCRYPTION_KEY.encode())
+def _fernet() -> MultiFernet:
+    """Шифрует действующим ключом; расшифровывает действующим и прежними (на время ротации)."""
+    keys = [settings.MFA_ENCRYPTION_KEY, *getattr(settings, "MFA_ENCRYPTION_KEYS_OLD", [])]
+    return MultiFernet([Fernet(k.encode()) for k in keys if k])
+
+
+def is_current(token: str) -> bool:
+    """Зашифрован ли секрет действующим ключом (а не одним из прежних)."""
+    try:
+        Fernet(settings.MFA_ENCRYPTION_KEY.encode()).decrypt(token.encode())
+        return True
+    except InvalidToken:
+        return False
+
+
+def reencrypt(token: str) -> str:
+    """Перешифровывает секрет действующим ключом (ротация). Ошибка, если ни один ключ не подходит."""
+    try:
+        return _fernet().rotate(token.encode()).decode()
+    except InvalidToken as exc:
+        raise ValueError("Секрет второго фактора не расшифровывается") from exc
 
 
 def encrypt(value: str) -> str:

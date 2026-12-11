@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.db.models import Q, Sum
 
 from .exceptions import LedgerError
-from .models import EntryLine, FiscalPeriod, PeriodStatus, PeriodType, Side
+from .models import EntryLine, FiscalPeriod, OpeningMode, OpeningSource, PeriodStatus, PeriodType, Side
 
 
 @dataclass(frozen=True)
@@ -54,4 +54,10 @@ def builtin_checks(company_id, period_type, start_date, end_date) -> list[CloseI
         if missing:
             issues.append(CloseIssue("months_not_closed", "Не все месяцы года закрыты", len(missing), True,
                                      tuple(d.strftime("%Y-%m") for d in missing)))
+        source = OpeningSource.unscoped.filter(company_id=company_id).first()
+        if start_date.year == 2026 and source is not None and source.mode == OpeningMode.PROVISIONAL:
+            # Канон §9.3: 2026 год закрывается после проведения истории либо после решения директора
+            # «без истории» — иначе закрывающая проводка свернула бы временные остатки.
+            issues.append(CloseIssue("opening_source_provisional", "Источник остатков — временный: 2026 год "
+                                     "закрывается после проведения истории или решения «без истории»", 1, True))
     return issues

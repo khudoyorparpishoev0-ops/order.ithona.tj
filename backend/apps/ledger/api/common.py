@@ -1,4 +1,5 @@
 """Общие помощники REST API финансового ядра (ledger, treasury, adjustments)."""
+import functools
 from decimal import Decimal
 
 from rest_framework.response import Response
@@ -6,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.core.api_errors import DomainError
 from apps.core.context import current_role
+from apps.core.idempotency import idempotent  # noqa: F401 — реэкспорт: повтор команды отдаёт сохранённый ответ
 from apps.identity.permissions import FullSession, RequiresFreshMFA
 
 MAX_PAGE = 200
@@ -67,3 +69,15 @@ def step_up(request, view):
 
 class Base(APIView):
     permission_classes = [FullSession]
+
+
+def ceo_idempotent(method):
+    """Команда директора с повтором по ключу: роль проверяется до идемпотентности (для остальных ролей — 404)."""
+    inner = idempotent(method)
+
+    @functools.wraps(method)
+    def wrapper(self, request, *args, **kwargs):
+        ceo_or_404()
+        return inner(self, request, *args, **kwargs)
+
+    return wrapper

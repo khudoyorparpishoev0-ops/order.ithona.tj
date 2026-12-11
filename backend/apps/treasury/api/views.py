@@ -3,8 +3,8 @@ import datetime as dt
 import uuid
 
 from apps.core.api_errors import DomainError
-from apps.ledger.api.common import Base, ceo_or_404, ctx, idem, ok, page, step_up, valid
-from apps.treasury import selectors, services
+from apps.ledger.api.common import Base, ceo_idempotent, ceo_or_404, ctx, idem, idempotent, ok, page, step_up, valid
+from apps.treasury import fx, selectors, services
 from apps.treasury.models import Reservation
 
 from . import serializers as s
@@ -63,6 +63,7 @@ class MoneyAccountOperationsView(Base):
 
 
 class OpeningBalanceView(CEOOnly):
+    @idempotent
     def post(self, request, pk):
         step_up(request, self)
         d = valid(s.OpeningBalanceIn, request)
@@ -95,6 +96,7 @@ class TransfersView(Base):
             qs = qs.filter(status=request.query_params["status"])
         return page(request, qs, s.transfer_out)
 
+    @idempotent
     def post(self, request):
         d = valid(s.TransferCreate, request)
         t = services.create_transfer(
@@ -110,6 +112,7 @@ class TransferView(Base):
 
 
 class TransferInstantView(Base):
+    @idempotent
     def post(self, request):
         key = idem(request)
         d = valid(s.InstantTransferIn, request)
@@ -120,6 +123,7 @@ class TransferInstantView(Base):
 
 
 class TransferSendView(Base):
+    @idempotent
     def post(self, request, pk):
         return ok(s.transfer_out(services.send_transfer(**ctx(request), transfer_id=pk,
                                                               idempotency_key=idem(request))))
@@ -128,6 +132,7 @@ class TransferSendView(Base):
 class TransferConfirmView(Base):
     """Подтверждение полной суммы. Иная сумма — только через report-discrepancy."""
 
+    @idempotent
     def post(self, request, pk):
         key = idem(request)
         d = valid(s.ConfirmIn, request)
@@ -141,6 +146,7 @@ class TransferConfirmView(Base):
 
 
 class TransferDiscrepancyView(Base):
+    @idempotent
     def post(self, request, pk):
         key = idem(request)
         d = valid(s.DiscrepancyIn, request)
@@ -155,6 +161,7 @@ class TransferDiscrepancyView(Base):
 class TransferResolveView(Base):
     """Решение директора по расхождению = утверждение корректировки по этой передаче (одна транзакция)."""
 
+    @ceo_idempotent
     def post(self, request, pk):
         from apps.adjustments import selectors as adj_selectors
         from apps.adjustments import services as adjustments
@@ -185,6 +192,7 @@ class ReconciliationsView(Base):
         qs = selectors.visible_reconciliations(u.company_id, u.pk, request.query_params.get("money_account_id"))
         return page(request, qs, s.reconciliation_out)
 
+    @idempotent
     def post(self, request):
         key = idem(request)
         d = valid(s.ReconciliationIn, request)
@@ -204,6 +212,7 @@ class ReconciliationExplainView(Base):
 class ReconciliationAdjustmentView(Base):
     """Запрос на корректировку из расхождения сверки (недостача/излишек определяется знаком расхождения)."""
 
+    @idempotent
     def post(self, request, pk):
         from apps.adjustments import services as adjustments
         from apps.adjustments.api.serializers import adjustment_out
@@ -238,6 +247,7 @@ class FxExchangesView(Base):
         u = request.user
         return page(request, selectors.visible_exchanges(u.company_id, u.pk), s.exchange_out)
 
+    @idempotent
     def post(self, request):
         key = idem(request)
         d = valid(s.FxIn, request)
@@ -251,3 +261,60 @@ class FxQuoteView(Base):
     def post(self, request):
         d = valid(s.FxIn, request)
         return ok(services.quote_exchange(**ctx(request), **_fx_args(d)))
+
+
+# ---- курсы валют и переоценка
+
+class FxRatesView(Base):
+    """Курсы читают все роли (справочные данные без остатков); вводит только директор."""
+
+    def get(self, request):
+        try:
+            on_date = request.query_params.get("date")
+            on_date = dt.date.fromisoformat(on_date) if on_date else None
+        except ValueError as exc:
+            raise DomainError("validation_error", "Неверная дата", status=400) from exc
+        qs = fx.list_rates(request.user.company_id, request.query_params.get("currency"), on_date)
+        return page(request, qs, s.rate_out)
+
+    def post(self, request):
+        ceo_or_404()
+        return self._create(request)
+
+    @idempotent
+    def _create(self, request):
+        d = valid(s.FxRateIn, request)
+        row = fx.record_rate(**ctx(request), currency=d["currency"], rate=d["rate"], rate_date=d["date"])
+        return ok(s.rate_out(row), status=201)
+
+
+class FxRatesSyncView(CEOOnly):
+    """Загрузка курса НБТ: каркас. Без настроенного загрузчика отвечает 503 fx_source_not_configured."""
+
+    def post(self, request):
+        d = valid(s.FxSyncIn, request)
+        rows = fx.sync_nbt_rates(**ctx(request), on_date=d["date"])
+        return ok({"results": [s.rate_out(r) for r in rows]})
+
+
+class FxRevaluationsView(CEOOnly):
+    def get(self, request):
+        return page(request, fx.list_revaluations(request.user.company_id), s.revaluation_out)
+
+    @idempotent
+    def post(self, request):
+        step_up(request, self)
+        d = valid(s.RevaluationIn, request)
+        rows = fx.revalue(**ctx(request), as_of=d["date"], currencies=[c.upper() for c in d.get("currencies", [])],
+                          idempotency_key=f"api:{idem(request)}")
+        return ok({"results": [s.revaluation_out(r) for r in rows]}, status=201)
+
+
+class FxRevaluationPreviewView(CEOOnly):
+    def get(self, request):
+        try:
+            day = dt.date.fromisoformat(request.query_params.get("date", ""))
+        except ValueError as exc:
+            raise DomainError("validation_error", "Нужна дата", status=400) from exc
+        rows = fx.revaluation_preview(company_id=request.user.company_id, as_of=day)
+        return ok({"results": [s.revaluation_preview_out(p) for p in rows]})

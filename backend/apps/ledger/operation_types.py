@@ -21,4 +21,6 @@ OPERATION_TYPES = frozenset(
 )
 
 # Сторно без запроса на корректировку допускается только для этих исходных операций (своё основание).
-REVERSIBLE_WITHOUT_ADJUSTMENT = frozenset({"OPENING_PROVISIONAL", "TRANSFER_SEND", "ADV_ISSUE_SEND", "ADV_RETURN_SEND"})
+REVERSIBLE_WITHOUT_ADJUSTMENT = frozenset(
+    {"OPENING_PROVISIONAL", "TRANSFER_SEND", "ADV_ISSUE_SEND", "ADV_RETURN_SEND", "YEAR_CLOSE"}
+)

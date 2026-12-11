@@ -40,6 +40,15 @@ def history(office, cash_total="1000.00", debt="150.00"):
     ]
 
 
+@pytest.fixture(autouse=True)
+def backup_store(tmp_path, settings):
+    from apps.ledger.testing import make_backup
+
+    settings.BACKUP_DIR = str(tmp_path)
+    make_backup(tmp_path, "backup-test-001")
+    return tmp_path
+
+
 def provisional(ceo, company, office):
     fund(ceo, office, "1000.00")
     with as_user(ceo):

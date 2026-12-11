@@ -139,3 +139,37 @@ def reservation_out(r) -> dict:
     return {"id": str(r.pk), "payment_request_id": str(r.payment_request_id), "currency": r.currency,
             "initial_amount": r.initial_amount, "amount": r.amount, "funding_mode": r.funding_mode,
             "status": r.status, "created_at": r.created_at}
+
+
+class FxRateIn(serializers.Serializer):
+    currency = serializers.CharField(min_length=3, max_length=3)
+    rate = serializers.DecimalField(max_digits=20, decimal_places=8)
+    date = serializers.DateField()
+
+
+class FxSyncIn(serializers.Serializer):
+    date = serializers.DateField()
+
+
+class RevaluationIn(serializers.Serializer):
+    date = serializers.DateField()
+    currencies = serializers.ListField(child=serializers.CharField(min_length=3, max_length=3), required=False)
+
+
+def rate_out(r) -> dict:
+    return {"id": str(r.pk), "currency": r.currency_id, "rate": r.rate, "date": r.rate_date, "source": r.source,
+            "created_at": r.created_at}
+
+
+def revaluation_out(r) -> dict:
+    return {"id": str(r.pk), "date": r.as_of, "currency": r.currency, "rate": r.rate, "rate_source": r.rate_source,
+            "rate_date": r.rate_date, "trigger": r.trigger, "gain_total": r.gain_total, "loss_total": r.loss_total,
+            "items": r.items, "created_by": str(r.created_by_id), "created_at": r.created_at}
+
+
+def revaluation_preview_out(p) -> dict:
+    return {"account": p["account_code"], "currency": p["currency"], "amount": p["amount"],
+            "base_before": p["base"], "base_after": p["base_after"], "delta": p["delta"], "rate": p["rate"],
+            "rate_date": p["rate_date"], "rate_source": p["rate_source"],
+            **{f: str(p[f]) for f in ("money_account_id", "employee_id", "counterparty_id", "project_id",
+                                      "payment_request_id", "loan_id") if p[f]}}

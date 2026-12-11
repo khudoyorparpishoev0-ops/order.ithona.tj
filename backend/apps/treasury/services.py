@@ -3,6 +3,7 @@
 Контракт — docs/LEDGER_IMPLEMENTATION_NOTES.md §3. Порядок блокировок: money_account (по id) → reservation → прочие.
 Права проверяются здесь (сервер), а не только в API. Роль берётся из контекста запроса.
 """
+import dataclasses
 import datetime as dt
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -22,6 +23,7 @@ from apps.ledger.exceptions import IdempotencyConflict, InvalidLine
 from apps.ledger.models import EntryLine, JournalEntry
 from apps.ledger.services import Line, business_today, money
 
+from . import hooks as treasury_hooks
 from .balances import carrying_base, lock_accounts
 from .exceptions import (
     AlreadyReconciled,
@@ -398,6 +400,7 @@ def send_transfer(*, company_id, actor_id, transfer_id, idempotency_key) -> Tran
     t.save(update_fields=["amount_base", "send_entry", "send_key", "sent_at", "status"])
     audit.record("treasury.transfer_sent", company_id=company_id, actor_id=actor_id, object_type="transfer",
                  object_id=str(t.pk), data={"transitions": ["SENT", "AWAITING_CONFIRMATION"]})
+    treasury_hooks.notify_transfer(treasury_hooks.SENT, t)
     return t
 
 
@@ -458,6 +461,7 @@ def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idem
                           "confirmed_at", "status"])
     audit.record("treasury.transfer_received" if full else "treasury.transfer_discrepancy", company_id=company_id,
                  actor_id=actor_id, object_type="transfer", object_id=str(t.pk), data={"status": t.status})
+    treasury_hooks.notify_transfer(treasury_hooks.RECEIVED if full else treasury_hooks.DISCREPANCY, t)
     return t
 
 
@@ -476,6 +480,7 @@ def cancel_transfer(*, company_id, actor_id, transfer_id) -> Transfer:
     t.save(update_fields=["status"])
     audit.record("treasury.transfer_cancelled", company_id=company_id, actor_id=actor_id, object_type="transfer",
                  object_id=str(t.pk))
+    treasury_hooks.notify_transfer(treasury_hooks.CANCELLED, t)
     return t
 
 
@@ -523,6 +528,7 @@ def resolve_discrepancy(*, company_id, actor_id, transfer_id, resolution, adjust
     audit.record("treasury.transfer_discrepancy_resolved", company_id=company_id, actor_id=actor_id,
                  object_type="transfer", object_id=str(t.pk),
                  data={"resolution": resolution, "reason": reason, "adjustment_id": str(adjustment_id)})
+    treasury_hooks.notify_transfer(treasury_hooks.RESOLVED, t)
     return t
 
 
@@ -638,6 +644,51 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
     return ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, lines=[debit, credit_line])
+
+
+# Выплаты со счёта, не являющиеся оплатой поставщику (та идёт через pay_from_account и 1210).
+PAYOUT_OPS = frozenset({
+    "CUST_REFUND_ADV", "CUST_REFUND_REV", "TAX_PAY", "BANK_FEE", "PAYROLL_PAY", "PAYROLL_ADVANCE",
+    "LOAN_PRINCIPAL_PAY", "LOAN_INTEREST_PAY", "OWNER_LOAN_REPAY", "DIR_INVEST_RETURN", "DIR_PERSONAL_EXPENSE",
+    "DIR_SALARY_PAY", "DIR_SETTLE_OUT",
+})
+
+
+@transaction.atomic
+def pay_out_from_account(*, company_id, actor_id, money_account_id, amount, debit_line: Line, operation_type,
+                         entry_date, idempotency_key, description="", approved_by_id=None, source_type="",
+                         source_id=None):
+    """Выплата со счёта: Дт переданная строка / Кт денежный счёт (возврат аванса заказчику Дт 2020 и т. п.).
+
+    Зеркало receive_to_account. Денежная сторона — по балансовой стоимости счёта. Для валютного счёта, если
+    дебетовая строка несёт собственный эквивалент (стоимость погашаемой статьи), разница проводится как
+    реализованная курсовая: 4030 (прибыль) или 6050 (убыток).
+    """
+    if operation_type not in PAYOUT_OPS:
+        raise TreasuryError("Недопустимый тип операции выплаты")
+    amount = _positive(amount)
+    if debit_line.side != "DEBIT" or debit_line.money_account_id or money(debit_line.amount) != amount:
+        raise InvalidLine("Дебетовая строка не соответствует сумме выплаты")
+    acc = _operate_account(company_id, actor_id, money_account_id)
+    if (debit_line.currency or BASE).upper() != acc.currency:
+        raise InvalidLine("Валюта дебетовой строки не совпадает с валютой счёта")
+    carrying = carrying_base(acc, _balance_row(acc), amount)
+    lines = [debit_line, _money_line(acc, "CREDIT", amount, carrying)]
+    if acc.currency != BASE:
+        if debit_line.amount_base is None and debit_line.fx_rate is None:
+            lines[0] = dataclasses.replace(debit_line, amount_base=carrying, fx_rate_source="CARRYING")
+        else:
+            base = (money(debit_line.amount_base) if debit_line.amount_base is not None
+                    else (amount * Decimal(str(debit_line.fx_rate))).quantize(CENT, rounding=ROUND_HALF_UP))
+            diff = base - carrying
+            if diff > 0:
+                lines.append(Line("4030", "CREDIT", diff))
+            elif diff < 0:
+                lines.append(Line("6050", "DEBIT", -diff))
+    return ledger.post_entry(
+        company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
+        idempotency_key=idempotency_key, description=description, approved_by_id=approved_by_id,
+        source_type=source_type, source_id=source_id, lines=lines)
 
 
 # ---------------------------------------------------------------- резервы и фонд валюты
@@ -806,6 +857,9 @@ def exchange_currency(*, company_id, actor_id, from_account_id, to_account_id, a
     day = exchanged_at or business_today()
     selling = src.currency != BASE
     foreign, tjs = (amount_from, amount_to) if selling else (amount_to, amount_from)
+    from .fx import check_exchange_limit
+
+    check_exchange_limit(company_id, tjs)
     rate = (tjs / foreign).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     fx = {"fx_rate": rate, "fx_rate_source": "ACTUAL_DEAL", "fx_rate_date": day}
     if selling:
@@ -1010,6 +1064,8 @@ def reversal_guard(entry):
     а не сторно по корректировке: иначе состояние передачи/резерва разойдётся с книгой."""
     if entry.source_type in ("transfer", "fx_exchange"):
         return "Операция исправляется обратной передачей или обменом, а не сторно"
+    if entry.source_type == "fx_revaluation":
+        return "Переоценка исправляется новой переоценкой по верному курсу, а не сторно"
     return None
 
 

@@ -3,7 +3,7 @@ from apps.ledger import services
 from apps.ledger.models import FiscalPeriod
 
 from . import serializers as s
-from .common import Base, ceo_or_404, ctx, idem, ok, page, step_up, valid
+from .common import Base, ceo_idempotent, ceo_or_404, ctx, idem, ok, page, step_up, valid
 
 
 class PeriodsView(Base):
@@ -26,6 +26,7 @@ class PeriodCloseCheckView(Base):
 
 
 class PeriodCloseView(Base):
+    @ceo_idempotent
     def post(self, request):
         ceo_or_404()
         step_up(request, self)
@@ -47,3 +48,31 @@ class OpeningSourceView(Base):
     def get(self, request):
         ceo_or_404()
         return ok(services.opening_source_state(request.user.company_id))
+
+
+class SwitchOpeningSourceView(Base):
+    """Атомарная замена временных остатков исторической цепочкой (канон §9.3). Только директор, свежий 2FA."""
+
+    @ceo_idempotent
+    def post(self, request):
+        step_up(request, self)
+        key = idem(request)
+        d = valid(s.SwitchOpeningSourceIn, request)
+        services.switch_opening_source(
+            **ctx(request), import_batch_id=d["import_batch_id"], reason=d["reason"],
+            backup_reference=d["backup_reference"], idempotency_key=f"api:{key}",
+            historical_entries=[s.to_entry(e) for e in d["historical_entries"]],
+            reconciliation_entries=[s.to_entry(e) for e in d["reconciliation_entries"]],
+            expected_balances=d["expected_balances"])
+        return ok(services.opening_source_state(request.user.company_id))
+
+
+class HistoryReconciliationApproveView(Base):
+    @ceo_idempotent
+    def post(self, request):
+        step_up(request, self)
+        key = idem(request)
+        d = valid(s.ReconciliationApproveIn, request)
+        entries = services.approve_history_reconciliation(
+            **ctx(request), items=[s.to_line(i) for i in d["items"]], reason=d["reason"], idempotency_key=key)
+        return ok({"entries": [s.entry_out(e) for e in entries]}, status=201)

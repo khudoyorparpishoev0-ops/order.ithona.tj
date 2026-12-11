@@ -42,3 +42,12 @@ class FxRateRequired(TreasuryError):
 class AlreadyReconciled(TreasuryError):
     code_name = "already_reconciled"
     http_status = 409
+
+
+class FxLimitExceeded(TreasuryError):
+    code_name = "fx_limit_exceeded"
+
+
+class NbtNotConfigured(TreasuryError):
+    code_name = "fx_source_not_configured"
+    http_status = 503

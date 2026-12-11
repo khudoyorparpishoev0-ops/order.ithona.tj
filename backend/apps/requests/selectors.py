@@ -110,3 +110,53 @@ def direct_paid_net(req) -> Decimal:
     back = SupplierRefund.unscoped.filter(request=req).exclude(target_kind="ACCOUNTABLE").aggregate(
         s=Sum("amount"))["s"]
     return (paid or ZERO) - (back or ZERO)
+
+
+def period_close_issues(company_id, period_type, start_date, end_date) -> list:
+    """Пункты чек-листа закрытия периода от модуля заявок (ТЗ п. 27). Ничего не скрывается:
+    расхождения документов блокируют закрытие, остальное показывается как переходящее в следующий период."""
+    from apps.ledger.periods import CloseIssue
+
+    issues = []
+    base = PaymentRequest.unscoped.filter(company_id=company_id)
+    discrepancies = DocumentAllocation.unscoped.filter(company_id=company_id, status=VerificationStatus.DISCREPANCY)
+    if discrepancies.exists():
+        issues.append(CloseIssue("request_document_discrepancies", "Есть неурегулированные расхождения по документам",
+                                 discrepancies.count(), True,
+                                 tuple(discrepancies.values_list("request_id", flat=True)[:50])))
+    if period_type == "DAY":
+        return issues
+    over = Payment.unscoped.filter(company_id=company_id, over_limit=True, paid_on__gte=start_date,
+                                   paid_on__lte=end_date)
+    if over.exists():
+        issues.append(CloseIssue("payments_over_limit", "Есть оплаты сверх утверждённой суммы", over.count(), False,
+                                 tuple(over.values_list("request_id", flat=True)[:50])))
+    open_requests = base.filter(approval_status=ApprovalStatus.APPROVED, is_closed=False,
+                                created_at__date__lte=end_date)
+    if open_requests.exists():
+        issues.append(CloseIssue("requests_not_closed", "Есть утверждённые незакрытые заявки (переходят в следующий "
+                                 "период)", open_requests.count(), False,
+                                 tuple(open_requests.values_list("pk", flat=True)[:50])))
+    pending = DocumentAllocation.unscoped.filter(company_id=company_id,
+                                                 status=VerificationStatus.PENDING_VERIFICATION)
+    if pending.exists():
+        issues.append(CloseIssue("documents_pending_verification", "Есть документы, ожидающие проверки",
+                                 pending.count(), False, tuple(pending.values_list("request_id", flat=True)[:50])))
+    prepaid = base.filter(prepaid_base__gt=0)
+    if prepaid.exists():
+        issues.append(CloseIssue("paid_without_verified_documents", "Оплачено без проверенных документов "
+                                 "(сальдо 1210)", prepaid.count(), False,
+                                 tuple(prepaid.values_list("pk", flat=True)[:50])))
+    payable = base.filter(payable_base__gt=0)
+    if payable.exists():
+        issues.append(CloseIssue("recognized_unpaid", "Расход признан, но не оплачен (сальдо 2010)", payable.count(),
+                                 False, tuple(payable.values_list("pk", flat=True)[:50])))
+    return issues
+
+
+def reversal_guard(entry):
+    """Проводки заявок (оплата, признание расхода, зачёт, возврат) меняют показатели заявки и занятость бюджета.
+    Сторно общей корректировкой развело бы их с книгой, поэтому оно закрыто до появления команды сторно в заявках."""
+    if entry.source_type == "payment_request":
+        return "Операция по заявке исправляется командами заявки, а не общим сторно"
+    return None

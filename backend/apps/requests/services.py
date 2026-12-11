@@ -407,6 +407,30 @@ def approve_additional(request_id, *, new_amount, allow_unfunded=False, allow_bu
     return req, warnings
 
 
+@transaction.atomic
+def assign(request_id, responsible_id):
+    """Назначение ответственного по заявке — только CEO; ответственный должен быть сотрудником компании."""
+    _require_ceo()
+    req = _lock(request_id)
+    if req.is_closed or req.approval_status in (ApprovalStatus.REJECTED, ApprovalStatus.CANCELLED):
+        raise err("request_closed", "Заявка закрыта", status=409)
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.filter(pk=responsible_id, company_id=req.company_id, is_active=True).first()
+    if user is None:
+        raise not_found()
+    if req.responsible_id == user.pk:
+        return req
+    if _blockers_accountable(req):
+        raise err("unreturned_accountable_funds", "Сначала закройте подотчёт прежнего ответственного", status=409)
+    before, req.responsible_id = req.responsible_id, user.pk
+    req.save(update_fields=["responsible"])
+    _event(req, "ASSIGNED")
+    audit.record("request.assigned", object_type="payment_request", object_id=req.pk,
+                 data={"from": str(before), "to": str(user.pk)})
+    return req
+
+
 def _blockers_accountable(req) -> list[str]:
     reasons = []
     for check in _close_checks:

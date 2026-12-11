@@ -125,3 +125,31 @@ def test_file_access_follows_request_visibility(env):
         with as_user(user), pytest.raises(DomainError) as e:
             document_services.get_file(user, file.pk)
         assert e.value.status_code == 404
+
+
+def test_period_close_checklist_and_reversal_guard(env):
+    from apps.adjustments import services as adjustments
+    from apps.ledger import services as ledger
+    from apps.requests.models import Payment
+
+    req = approved_request(env)
+    payment, req, _ = pay(env, env.cashier, req, "7000.00")
+    doc = add_doc(env, env.accountant, req, "7000.00")
+    start = TODAY.replace(day=1)
+    with as_user(env.ceo):
+        codes = {i.code: i for i in ledger.close_check(company_id=env.company.pk, period_type="MONTH",
+                                                       start_date=start)}
+    assert {"requests_not_closed", "documents_pending_verification", "paid_without_verified_documents"} <= set(codes)
+    assert not codes["requests_not_closed"].blocking
+    verify(env, env.ceo, req, doc, result="DISCREPANCY", comment="сумма не сходится")
+    with as_user(env.ceo):
+        codes = {i.code: i for i in ledger.close_check(company_id=env.company.pk, period_type="MONTH",
+                                                       start_date=start)}
+        assert codes["request_document_discrepancies"].blocking
+        # общее сторно проводки оплаты заявки закрыто: показатели заявки разошлись бы с книгой
+        entry_id = Payment.unscoped.get(pk=payment.pk).entry_id
+        with pytest.raises(Exception) as e:  # noqa: PT011 — NotAdjustable модуля adjustments
+            adjustments.request_adjustment(company_id=env.company.pk, actor_id=env.ceo.pk,
+                                           target_type="journal_entry", target_id=entry_id,
+                                           reason="проверка запрета", idempotency_key=key())
+        assert "заявк" in str(e.value)

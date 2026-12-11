@@ -26,6 +26,7 @@ from .conftest import (
     key,
     make_request,
     pay,
+    upload_file,
     verify,
 )
 
@@ -358,7 +359,8 @@ def test_contract_and_payment_proof_do_not_recognize_expense(env):
     assert req.recognized_total == D("0.00") and req.prepaid == D("9000.00")
     with as_user(env.accountant), pytest.raises(DomainError) as e:
         services.register_document(req.pk, {"doc_type": "INVOICE", "document_date": TODAY, "amount": D("1"),
-                                            "confirms_receipt": True}, key())
+                                            "confirms_receipt": True,
+                                            "file_ids": [upload_file(env.accountant).pk]}, key())
     assert code(e) == "document_does_not_confirm_receipt"
     with as_user(env.ceo):
         with pytest.raises(DomainError) as e:

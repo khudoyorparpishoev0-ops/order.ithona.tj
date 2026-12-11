@@ -2,6 +2,7 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.idempotency import idempotent
 from apps.counterparties.api.common import ALL_ROLES, get_or_404, idempotency_key, roles_or_404
 from apps.expenses.models import BudgetItem
 from apps.projects import selectors, services
@@ -67,8 +68,8 @@ class ProjectCommandView(APIView):
     permission_classes = CEO_ONLY
     command = None
 
+    @idempotent
     def post(self, request, pk):
-        idempotency_key(request)
         get_or_404(Project.objects, pk)
         data = _valid(s.ReasonSerializer, request)
         project = services.change_status(pk, self.command, data.get("reason", ""))
@@ -151,8 +152,8 @@ class BudgetDetailView(APIView):
 class BudgetApproveView(APIView):
     permission_classes = CEO_ONLY
 
+    @idempotent
     def post(self, request, pk):
-        idempotency_key(request)
         get_or_404(Budget.objects, pk)
         return Response(s.BudgetSerializer(services.approve_budget(pk)).data)
 

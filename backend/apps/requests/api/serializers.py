@@ -93,6 +93,10 @@ class DocumentIn(serializers.Serializer):
         return attrs
 
 
+class AssignIn(serializers.Serializer):
+    responsible_id = serializers.UUIDField()
+
+
 class VerifyIn(serializers.Serializer):
     result = serializers.ChoiceField(choices=["VERIFIED", "DISCREPANCY"])
     received_on = serializers.DateField(required=False, allow_null=True)

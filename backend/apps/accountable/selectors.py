@@ -3,9 +3,10 @@ from decimal import Decimal
 
 from django.db.models import Q, Sum
 
-from apps.core.context import current_role, current_user_id
+from apps.core.context import current_company_id, current_role, current_user_id
 from apps.core.timeutils import business_today
 from apps.requests import selectors as request_selectors
+from apps.treasury import selectors as treasury_selectors
 
 from .models import AccountableIssue, AccountableReturn, MoveStatus
 
@@ -14,11 +15,36 @@ IN_FLIGHT = (MoveStatus.SENT, MoveStatus.RECEIVED, MoveStatus.DISCREPANCY)
 DONE = (MoveStatus.RECEIVED, MoveStatus.DISCREPANCY)
 
 
+OPEN = (MoveStatus.CREATED, MoveStatus.SENT, MoveStatus.DISCREPANCY)
+TRANSFER_STATUS = {"CREATED": MoveStatus.CREATED, "SENT": MoveStatus.SENT, "AWAITING_CONFIRMATION": MoveStatus.SENT,
+                   "RECEIVED": MoveStatus.RECEIVED, "DISCREPANCY": MoveStatus.DISCREPANCY,
+                   "CANCELLED": MoveStatus.CANCELLED}
+
+
+def sync_moves(request_id=None) -> None:
+    """Статус выдачи и возврата — производная от передачи казначейства. Если передачу подтвердили, отменили или
+    разрешили расхождение напрямую через API казначейства, незавершённые строки подтягиваются здесь, перед любым
+    расчётом и показом. Сотрудник — сторона каждой такой передачи, поэтому читаем её его глазами."""
+    for model in (AccountableIssue, AccountableReturn):
+        rows = model.unscoped.filter(company_id=current_company_id(), status__in=OPEN)
+        if request_id is not None:
+            rows = rows.filter(request_id=request_id)
+        for row in rows:
+            try:
+                transfer = treasury_selectors.get_transfer(row.company_id, row.employee_id, row.transfer_id)
+            except Exception:  # noqa: BLE001, S112 — передача недоступна: оставляем сохранённый статус
+                continue
+            status = TRANSFER_STATUS[transfer.status]
+            if (status, transfer.received_amount) != (row.status, row.received_amount):
+                model.unscoped.filter(pk=row.pk).update(status=status, received_amount=transfer.received_amount)
+
+
 def _sum(qs, field="amount"):
     return qs.aggregate(s=Sum(field))["s"] or ZERO
 
 
 def _parts(request_id, account_id) -> dict:
+    sync_moves(request_id)
     issues = AccountableIssue.unscoped.filter(request_id=request_id, money_account_id=account_id)
     returns = AccountableReturn.unscoped.filter(request_id=request_id, money_account_id=account_id)
     return {
@@ -51,6 +77,7 @@ def available_for_payment(req, account_id) -> Decimal:
 
 def fund_outflow(req) -> Decimal:
     """Покинуло фонд валюты под отчёт по заявке и не вернулось в кассу (для расчёта резерва)."""
+    sync_moves(req.pk)
     sent = _sum(AccountableIssue.unscoped.filter(request=req, status__in=IN_FLIGHT))
     back = _sum(AccountableReturn.unscoped.filter(request=req, status__in=DONE), "received_amount")
     return sent - back
@@ -58,12 +85,14 @@ def fund_outflow(req) -> Decimal:
 
 def issue_cap(req) -> Decimal:
     """Сколько ещё можно выдать под отчёт: утверждено − прямые оплаты − уже выданное + сданное обратно."""
+    sync_moves(req.pk)
     sent = _sum(AccountableIssue.unscoped.filter(request=req).exclude(status=MoveStatus.CANCELLED))
     back = _sum(AccountableReturn.unscoped.filter(request=req).exclude(status=MoveStatus.CANCELLED))
     return (req.approved_amount or ZERO) - request_selectors.direct_paid_net(req) - sent + back
 
 
 def close_blockers(req) -> list[str]:
+    sync_moves(req.pk)
     issues = AccountableIssue.unscoped.filter(request=req)
     returns = AccountableReturn.unscoped.filter(request=req)
     pending = (issues.filter(status__in=(MoveStatus.CREATED, MoveStatus.SENT, MoveStatus.DISCREPANCY)).exists()
@@ -75,6 +104,7 @@ def close_blockers(req) -> list[str]:
 
 
 def visible_issues():
+    sync_moves()
     qs = AccountableIssue.objects.all()
     if current_role() == "CEO":
         return qs
@@ -83,6 +113,7 @@ def visible_issues():
 
 
 def visible_returns():
+    sync_moves()
     qs = AccountableReturn.objects.all()
     if current_role() == "CEO":
         return qs

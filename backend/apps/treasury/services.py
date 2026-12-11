@@ -21,7 +21,7 @@ from apps.ledger import hooks as ledger_hooks
 from apps.ledger import services as ledger
 from apps.ledger.exceptions import IdempotencyConflict, InvalidLine
 from apps.ledger.models import EntryLine, JournalEntry
-from apps.ledger.services import Line, business_today, money
+from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, business_today, money
 
 from . import hooks as treasury_hooks
 from .balances import carrying_base, lock_accounts
@@ -354,14 +354,18 @@ def create_transfer(*, company_id, actor_id, from_account_id, to_account_id=None
     if kind == TransferKind.ADVANCE_ISSUE:
         allowed.add(receiver_id)  # сотрудник запрашивает выдачу по своей заявке
     if not _is_ceo() and actor_id not in allowed:
-        raise Forbidden("Передачу создаёт ответственный за счёт-источник или директор")
+        # Чужой счёт-источник для роли не существует — тот же ответ, что и у чтения счёта (D-11).
+        raise NotFound("Счёт не найден")
+    hidden = bool(src.is_confidential and dst is not None and dst.is_confidential)
+    number = (CONFIDENTIAL_NUMBER_BASE + next_number("transfer_confidential", 0, company_id) if hidden
+              else next_number("transfer", 0, company_id))  # отдельный ряд номеров скрытых передач (D-10)
     t = Transfer.unscoped.create(
-        company_id=company_id, number=next_number("transfer", 0, company_id), kind=kind, from_account=src,
+        company_id=company_id, number=number, kind=kind, from_account=src,
         to_account=dst, to_ceo=to_ceo, from_confidential=src.is_confidential,
         to_confidential=bool(to_ceo if dst is None else dst.is_confidential), currency=src.currency, amount=amount,
         purpose=purpose.strip(), comment=comment, sender_id=src.responsible_user_id, receiver_id=receiver_id,
         created_by_id=actor_id, payment_request_id=payment_request_id, idempotency_key=idempotency_key,
-        is_confidential=bool(src.is_confidential and dst is not None and dst.is_confidential),
+        is_confidential=hidden,
     )
     audit.record("treasury.transfer_created", company_id=company_id, actor_id=actor_id, object_type="transfer",
                  object_id=str(t.pk), data={"number": t.number, "kind": kind})
@@ -552,7 +556,8 @@ def instant_transfer(*, company_id, actor_id, from_account_id, to_account_id, am
         raise InstantNotAllowed("Мгновенная передача возможна только между счетами директора и банком в одной валюте")
     base = carrying_base(src, _balance_row(src), amount)
     t = Transfer.unscoped.create(
-        company_id=company_id, number=next_number("transfer", 0, company_id), kind=TransferKind.INSTANT,
+        company_id=company_id, number=CONFIDENTIAL_NUMBER_BASE + next_number("transfer_confidential", 0, company_id),
+        kind=TransferKind.INSTANT,
         from_account=src, to_account=dst, from_confidential=src.is_confidential, to_confidential=dst.is_confidential,
         currency=src.currency, amount=amount, amount_base=base, received_amount=amount,
         purpose=(purpose or "").strip() or "Мгновенная передача", status=TransferStatus.RECEIVED, sender_id=actor_id,
@@ -1076,8 +1081,12 @@ def close_checks(company_id, period_type, start_date, end_date) -> list:
     issues = []
     cash_kinds = (K.OFFICE_CASH, K.HOME_CASH, K.CEO_ON_HAND)
     accounts = {a.pk: a for a in MoneyAccount.unscoped.filter(company_id=company_id, kind__in=[*cash_kinds, K.BANK])}
+    # Исторические проводки 2026 (и их сторно) физически сверить по дням нельзя: их контроль — сверка остатков
+    # на 31.12.2026 при замене источника остатков (канон §9.3). Сторно временных остатков — то же самое.
     moves = (EntryLine.unscoped.filter(company_id=company_id, money_account_id__in=list(accounts),
                                        entry_date__gte=start_date, entry_date__lte=end_date)
+             .exclude(entry__is_historical=True)
+             .exclude(entry__operation_type="REVERSAL", entry__reversal_of__operation_type="OPENING_PROVISIONAL")
              .values_list("money_account_id", "entry_date").distinct())
     recs = {(r.money_account_id, r.day): r for r in CashReconciliation.unscoped.filter(
         company_id=company_id, day__gte=start_date, day__lte=end_date)}

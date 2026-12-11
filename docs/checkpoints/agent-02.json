@@ -1,14 +1,15 @@
 {
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
-  "updated": "2026-12-11",
-  "current_task": "— (волна 3 сдана, ждёт приёмки координатора)",
-  "last_completed_task": "Слушатели и состояние передач, pay_out_from_account, курсы и переоценка (A2-08), YEAR_CLOSE, API истории с проверкой резервной копии по манифесту, Idempotent-Replay, поля сводки, лимиты обмена",
+  "updated": "2026-12-12",
+  "current_task": "— (волна 4 сдана, ждёт приёмки координатора)",
+  "last_completed_task": "Обработчик владельца при сторно (adjustments.hooks), сквозной сценарий пилот→история→закрытие 2026, D-15/D-16/D-10/D-11/D-13, API сверки истории, Idempotency-Key на создание счёта, запрет ручной переоценки задним числом",
   "remaining_tasks": [
+    "D-17: вынести id конфиденциального счёта из строки treasury_transfer в таблицу «только CEO»",
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
-    "YEAR_CLOSE 2026 внутри пакета замены источника остатков (сейчас отдельной командой после замены)",
-    "GET /history/reconciliation, PUT /history/reconciliation/actuals, /history/summary — вместе с импортом истории (AGENT-05)"
+    "YEAR_CLOSE 2026 в одной транзакции с заменой источника остатков (сейчас отдельной командой после замены)",
+    "D-12, D-18 — вопросы директору, варианты в LEDGER_IMPLEMENTATION_NOTES §10.8"
   ],
   "changed_files": [
     "backend/apps/adjustments/**",
@@ -18,9 +19,8 @@
     "docs/checkpoints/agent-02.json"
   ],
   "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
-  "test_results": "см. отчёт координатору; запуск: cd backend && TEST_DB_SUFFIX=a02 pytest -q -n 4",
+  "test_results": "полный прогон backend на итоговом коде: 518 passed in 548.08s (0:09:08); ruff: All checks passed!; makemigrations --check: No changes detected",
   "known_issues": [
-    "fin_app имеет DELETE на все таблицы — неизменяемость держат только триггеры",
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
     "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
@@ -30,8 +30,12 @@
     "treasury.services.get_rate возвращает None при отсутствии курса (core.selectors.get_rate бросает fx_rate_missing) — сигнатура сохранена для AGENT-03",
     "Лимиты обмена: строгий вариант — пока не заданы оба лимита, обмен выполняет только CEO (вопрос директору)",
     "Новые маршруты /fx-rates, /fx-revaluations, /history/switch-opening-source, /history/reconciliation/approve нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
-    "makemigrations/check требуют --skip-checks, пока не устранён конфликт имени ограничения requests/documents (AGENT-03)"
+    "Прямой SQL, создающий проводку в обход сервиса, обязан выставить lines_sealed = true после строк (тесты AGENT-05)",
+    "AGENT-05: снять xfail(strict) с тестов D-10, D-11, D-13, D-15, D-16; внести /history/summary, /history/provisional-balances, /history/reconciliation (GET, PUT) в rbac_matrix",
+    "AGENT-04: e2e-real ждёт 200 с пустым списком на /cash-reconciliations для бухгалтера и на разделы казначейства для инженера/заявителя — теперь 404",
+    "AGENT-03: зарегистрировать adjustments.hooks.register_reversal_handler('payment_request', …) и снять запрет reversal_guard",
+    "AGENT-01: BACKUP_DIR в настройках и compose, manifest.json формата fin-backup/1 (LEDGER_IMPLEMENTATION_NOTES §10.7)"
   ],
   "dependencies": [],
-  "next_action": "После приёмки: AGENT-03 переводит возврат аванса на pay_out_from_account и подписывает accountable на register_transfer_listener; AGENT-04 — экраны курсов, переоценки и закрытия года"
+  "next_action": "После приёмки: D-17; AGENT-03 подключает обработчик сторно заявок"
 }

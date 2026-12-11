@@ -187,7 +187,7 @@
 
 | ID | Маршрут | Название ru / en / tg | Роли | Назначение, ключевые блоки, действия | Окна | API | Волна | Дизайн |
 |---|---|---|---|---|---|---|---|---|
-| P-110 | `/settings/expense-categories` | Категории расходов / Expense categories / Категорияҳои хароҷот | CEO | Дерево категорий по видам `PROJECT`, `ADMIN`, `ASSET`, `PERSONAL` | M-001 | `GET, POST /expense-categories` | T1 | D3 |
+| P-110 | `/settings/expense-categories` | Категории расходов / Expense categories / Категорияҳои хароҷот | CEO | Дерево категорий по видам `PROJECT`, `ADMINISTRATIVE`, `ASSET`, `PERSONAL` | M-001 | `GET, POST /expense-categories` | T1 | D3 |
 | P-111 | `/admin-budget` | Административный бюджет / Administrative budget / Буҷети маъмурӣ | CEO | План и признанный расход по категориям и месяцам, отклонение | M-044 | `GET /admin-budget` | T2 | D2 |
 | P-112 | `/fixed-assets` | Долгосрочные активы / Fixed assets / Дороиҳои дарозмуддат | CEO; ACC — создание по утверждённой заявке | Реестр активов (счёт 1500), отдельно от расходов периода | M-058 | `GET, POST /fixed-assets` | T2 | D3 |
 | P-113 | `/recurring` | Регулярные платежи / Recurring payments / Пардохтҳои мунтазам | CEO; ACC — где он ответственный | Графики: получатель, сумма, периодичность, день оплаты, лимит, срок действия, статус (`DRAFT`, `APPROVED`, `SUSPENDED`, `EXPIRED`) | M-059 | `GET, POST /recurring-schedules` | T2 | D2 |

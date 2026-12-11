@@ -1,0 +1,26 @@
+{
+  "agent": "AGENT-01",
+  "branch": "agent/01-architecture-security",
+  "updated": "2026-12-11",
+  "current_task": null,
+  "last_completed_task": "A1-FOUNDATION: каркас backend, core, identity (вход, роли, права), audit, основа RLS, инфраструктурные файлы, CI",
+  "remaining_tasks": [
+    "A1-03: 2FA TOTP (регистрация, проверка, резервные коды), управление пользователями (только CEO), журнал входов, rate limiting, политика сессий",
+    "A1-04: политики конфиденциальности (1005/1010/director) — применяются модулями через core.rls.ceo_only_policy_sql; матричный тест роль × endpoint",
+    "A1-06: documents — защищённое хранилище, проверка файлов, выдача по правам",
+    "A1-07: резервное копирование, шифрование, тестовое восстановление",
+    "A1-08: восстановление доступа директора",
+    "A1-09: production-контур (Nginx, HTTPS, secret scanning, аудит зависимостей)"
+  ],
+  "changed_files": ["backend/**", "infra/**", ".github/workflows/ci.yml", "docs/checkpoints/agent-01.json"],
+  "last_commit": "см. git log ветки agent/01-architecture-security",
+  "test_results": {"command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q", "result": "33 passed", "ruff": "All checks passed!", "makemigrations_check": "No changes detected"},
+  "known_issues": [
+    "События аудита, записанные внутри запроса, откатываются вместе с транзакцией запроса при ошибке: для событий безопасности (отказ в доступе) нужен отдельный механизм записи вне транзакции",
+    "Вход по паролю не даёт полноценной сессии, а шаг проверки второго фактора ещё не реализован: при MFA_REQUIRED=1 войти полностью пока нельзя (в тестах — фикстура api_client_for)",
+    "infra/docker-compose.yml и CI-конфигурация не проверены запуском (нет Docker-демона и доступа к GitHub Actions из сессии)",
+    "Таблицы identity_user и core_company без RLS (нужны до аутентификации); изоляция — проверками приложения"
+  ],
+  "dependencies": [],
+  "next_action": "A1-03: реализовать второй фактор (TOTP) и управление пользователями"
+}

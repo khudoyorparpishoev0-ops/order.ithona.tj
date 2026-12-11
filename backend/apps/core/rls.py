@@ -1,0 +1,105 @@
+"""Row Level Security: второй контур изоляции поверх проверок приложения."""
+from contextlib import contextmanager
+
+from django.conf import settings
+from django.db import connection, migrations, transaction
+
+from .context import _as_uuid, company_context
+
+POLICY = "company_isolation"
+_COND = "company_id IS NOT DISTINCT FROM NULLIF(current_setting('app.company_id', true), '')::uuid"
+
+
+def enable_rls_sql(table: str, column_expr: str | None = None) -> tuple[str, str]:
+    cond = column_expr or _COND
+    forward = f"""
+        ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE {table} FORCE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS {POLICY} ON {table};
+        CREATE POLICY {POLICY} ON {table} USING ({cond}) WITH CHECK ({cond});
+    """
+    reverse = f"""
+        DROP POLICY IF EXISTS {POLICY} ON {table};
+        ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY;
+        ALTER TABLE {table} DISABLE ROW LEVEL SECURITY;
+    """
+    return forward, reverse
+
+
+def enable_rls(table: str) -> migrations.RunSQL:
+    """Использование в миграции модуля: operations = [..., rls.enable_rls("ledger_journal_entry")]."""
+    return migrations.RunSQL(*enable_rls_sql(table))
+
+
+def ceo_only_policy_sql(table: str, flag_column: str = "is_confidential") -> tuple[str, str]:
+    """Ограничительная политика: строки с признаком конфиденциальности видит только роль CEO."""
+    name = "confidential_ceo_only"
+    cond = f"(NOT {flag_column}) OR current_setting('app.role', true) = 'CEO'"
+    return (
+        f"DROP POLICY IF EXISTS {name} ON {table}; "
+        f"CREATE POLICY {name} ON {table} AS RESTRICTIVE USING ({cond}) WITH CHECK ({cond});",
+        f"DROP POLICY IF EXISTS {name} ON {table};",
+    )
+
+
+def forbid_mutation_sql(table: str, events: str = "UPDATE OR DELETE") -> tuple[str, str]:
+    """Неизменяемость на уровне БД (действует и для CEO, и для владельца таблицы)."""
+    name = f"{table}_immutable"
+    return (
+        f"DROP TRIGGER IF EXISTS {name} ON {table}; "
+        f"CREATE TRIGGER {name} BEFORE {events} ON {table} "
+        f"FOR EACH ROW EXECUTE FUNCTION fin_forbid_mutation();",
+        f"DROP TRIGGER IF EXISTS {name} ON {table};",
+    )
+
+
+def grant_app_role(sender=None, **kwargs):
+    """После миграций выдаёт роли приложения права на таблицы. Неизменяемость обеспечивают триггеры."""
+    role = settings.DB_APP_ROLE
+    if not role:
+        return
+    with connection.cursor() as cur:
+        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
+        if not cur.fetchone():
+            return
+        cur.execute(f'GRANT USAGE ON SCHEMA public TO "{role}"')
+        cur.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{role}"')
+        cur.execute(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
+
+
+def _set(cur, company_id, user_id, role):
+    cur.execute(
+        "SELECT set_config('app.company_id', %s, true), set_config('app.user_id', %s, true), "
+        "set_config('app.role', %s, true)",
+        [str(company_id or ""), str(user_id or ""), role or ""],
+    )
+
+
+@contextmanager
+def rls_context(company_id, user_id=None, role=None):
+    """Транзакция с контекстом БД (SET LOCAL app.*) и ролью приложения; плюс Python-контекст.
+
+    Все финансовые команды и запросы API выполняются внутри него.
+    """
+    company_id, user_id = _as_uuid(company_id), _as_uuid(user_id)
+    app_role = settings.DB_APP_ROLE
+    with transaction.atomic(), company_context(company_id, user_id, role):
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT current_setting('app.company_id', true), current_setting('app.user_id', true), "
+                "current_setting('app.role', true), current_user"
+            )
+            prev_company, prev_user, prev_role, prev_db_user = cur.fetchone()
+            _set(cur, company_id, user_id, role)
+            switch = bool(app_role) and prev_db_user != app_role
+            if switch:
+                cur.execute(f'SET LOCAL ROLE "{app_role}"')
+        try:
+            yield
+        finally:
+            # При откате SET LOCAL отменяется самой БД; запросы в «сломанной» транзакции недопустимы.
+            if not connection.needs_rollback:
+                with connection.cursor() as cur:
+                    if switch:
+                        cur.execute("RESET ROLE")
+                    _set(cur, prev_company, prev_user, prev_role)

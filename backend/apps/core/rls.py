@@ -64,10 +64,13 @@ def grant_app_role(sender=None, **kwargs):
     У журнальных таблиц (с триггером неизменяемости `<таблица>_immutable`) право DELETE отзывается:
     неизменяемость держат и триггер, и отсутствие привилегии. TRUNCATE роли не выдаётся вовсе.
     """
-    role = settings.DB_APP_ROLE or connection.settings_dict.get("USER")
+    from django.db import connections
+
+    conn = connections[kwargs.get("using") or "default"]
+    role = settings.DB_APP_ROLE
     if not role:
         return
-    with connection.cursor() as cur:
+    with conn.cursor() as cur:
         cur.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", [role])
         row = cur.fetchone()
         if not row or row[0]:
@@ -78,16 +81,46 @@ def grant_app_role(sender=None, **kwargs):
         cur.execute(f'REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM "{role}"')
         for table in append_only_tables(cur):
             cur.execute(f'REVOKE DELETE, TRUNCATE ON "{table}" FROM "{role}"')
+        # Полностью неизменяемые таблицы: у роли приложения нет и права UPDATE (D-04).
+        for table in append_only_tables(cur, event_bit=16):
+            cur.execute(f'REVOKE UPDATE ON "{table}" FROM "{role}"')
+        # Компании создаёт и изменяет только роль-владелец (команды развёртывания).
+        cur.execute(f'REVOKE INSERT, UPDATE, DELETE ON core_company FROM "{role}"')
 
 
-def append_only_tables(cur) -> list[str]:
+def append_only_tables(cur, event_bit: int = 8) -> list[str]:
+    """Таблицы с триггером `<таблица>_immutable` на событие: 8 — DELETE, 16 — UPDATE."""
     cur.execute(
         "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
         "JOIN pg_namespace n ON n.oid = c.relnamespace "
         "WHERE NOT t.tgisinternal AND n.nspname = 'public' AND t.tgname = c.relname || '_immutable' "
-        "AND (t.tgtype & 8) = 8"  # триггер срабатывает на DELETE
+        "AND (t.tgtype & %s) = %s",
+        [event_bit, event_bit],
     )
     return [r[0] for r in cur.fetchall()]
+
+
+def db_role_problems(using: str = "default") -> list[str]:
+    """Проверка перед запуском: под какой ролью соединено приложение и все ли таблицы компании под RLS."""
+    from django.db import connections
+
+    problems = []
+    with connections[using].cursor() as cur:
+        cur.execute("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+        user, is_super, bypass = cur.fetchone()
+        if is_super or bypass:
+            problems.append(f"роль соединения {user}: SUPERUSER={is_super} BYPASSRLS={bypass} — RLS не действует")
+        cur.execute(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
+        )
+        problems += [f"таблица {r[0]}: RLS не включена полностью" for r in cur.fetchall()]
+        cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'core_company'")
+        row = cur.fetchone()
+        if not row or not row[0]:
+            problems.append("таблица core_company: RLS не включена полностью")
+    return problems
 
 
 def set_db_context(company_id, user_id=None, role=None) -> None:

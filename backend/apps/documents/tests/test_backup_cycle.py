@@ -1,0 +1,160 @@
+"""A1-07: настоящий цикл копия → шифрование → проверка → расшифровка → восстановление → сверка.
+
+Ключи age создаются в тесте во временном каталоге и в Git не попадают. Данные вымышленные.
+"""
+import os
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+import psycopg
+import pytest
+from django.conf import settings
+from django.core.management import call_command
+from django.db import connection
+
+from apps.audit import services as audit
+from apps.core import rls
+from apps.documents import services
+from conftest import make_company, make_user
+
+from .conftest import PDF, PNG
+
+SCRIPTS = Path(settings.BASE_DIR).parent / "infra" / "backup"
+pytestmark = [
+    pytest.mark.backup,
+    pytest.mark.django_db(transaction=True, serialized_rollback=True),
+    pytest.mark.skipif(not shutil.which("age") or not shutil.which("pg_dump"), reason="нужны age и pg_dump"),
+]
+
+
+def _env(**extra):
+    cfg = connection.settings_dict
+    env = {**os.environ, "PGHOST": cfg["HOST"], "PGPORT": str(cfg["PORT"]), "PGUSER": cfg["USER"],
+           "PGPASSWORD": cfg["PASSWORD"]}
+    env.update(extra)
+    return env
+
+
+def _run(script, *args, **env):
+    return subprocess.run([str(SCRIPTS / script), *args], env=_env(**env), capture_output=True, text=True, timeout=180)
+
+
+def _dropdb(name):
+    subprocess.run(["dropdb", "--if-exists", name], env=_env(), check=False, capture_output=True)
+
+
+def _digest(dbname):
+    """Содержимое всех таблиц (число строк + md5), состояние RLS, политики и триггеры."""
+    cfg = connection.settings_dict
+    out = {}
+    with psycopg.connect(dbname=dbname, user=cfg["USER"], password=cfg["PASSWORD"], host=cfg["HOST"],
+                         port=cfg["PORT"]) as conn:
+        tables = [r[0] for r in conn.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1").fetchall()]
+        for t in tables:
+            out[t] = conn.execute(
+                "SELECT count(*), coalesce(md5(string_agg(md5(r::text), '' ORDER BY md5(r::text))), '-') "
+                f'FROM "{t}" r').fetchone()
+        out["__rls__"] = conn.execute(
+            "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class c JOIN pg_namespace n "
+            "ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY 1").fetchall()
+        out["__policies__"] = conn.execute(
+            "SELECT tablename, policyname, permissive, qual FROM pg_policies WHERE schemaname = 'public' "
+            "ORDER BY 1, 2").fetchall()
+        out["__triggers__"] = conn.execute(
+            "SELECT event_object_table, trigger_name, event_manipulation FROM information_schema.triggers "
+            "WHERE trigger_schema = 'public' ORDER BY 1, 2, 3").fetchall()
+    return out
+
+
+def test_full_backup_encrypt_restore_cycle(tmp_path, settings):
+    settings.DOCUMENTS_ROOT = str(tmp_path / "documents")
+    company = make_company()
+    ceo = make_user(company, "CEO")
+    with rls.rls_context(company.pk, ceo.pk, "CEO"):
+        files = [services.upload(ceo, name="накладная.pdf", content=PDF).file,
+                 services.upload(ceo, name="чек.png", content=PNG, is_confidential=True).file]
+        audit.record("test.backup_probe", object_type="probe")
+    source_db = connection.settings_dict["NAME"]
+
+    # Временная пара ключей: секретный ключ существует только в каталоге теста.
+    key_file, wrong_key = tmp_path / "keys" / "backup.key", tmp_path / "keys" / "wrong.key"
+    key_file.parent.mkdir()
+    for path in (key_file, wrong_key):
+        subprocess.run(["age-keygen", "-o", str(path)], check=True, capture_output=True)
+    recipient = subprocess.run(["age-keygen", "-y", str(key_file)], check=True, capture_output=True,
+                               text=True).stdout.strip()
+    anchor = tmp_path / "anchor.json"
+    call_command("audit_anchor", "export", "--out", str(anchor))
+
+    # 1. Копия.
+    backup_root = tmp_path / "backups"
+    result = _run("backup.sh", PGDATABASE=source_db, BACKUP_DIR=str(backup_root), AGE_RECIPIENT=recipient,
+                  DOCUMENTS_ROOT=settings.DOCUMENTS_ROOT, AUDIT_ANCHOR_FILE=str(anchor))
+    assert result.returncode == 0, result.stdout + result.stderr
+    backup_dir = Path(result.stdout.strip().splitlines()[-1].removeprefix("BACKUP_OK "))
+    names = sorted(p.name for p in backup_dir.iterdir())
+    assert names == ["SHA256SUMS", "audit-anchor.json.age", "db.pgc.age", "documents.tar.age", "manifest.json"]
+    # В копии нет открытых данных: ни содержимого документов, ни дампа.
+    for path in backup_dir.glob("*.age"):
+        blob = path.read_bytes()
+        assert blob.startswith(b"age-encryption.org/v1") and PDF not in blob and b"PGDMP" not in blob
+    assert [p.name for p in backup_root.iterdir()] == [backup_dir.name]  # незавершённых копий не осталось
+
+    # 2. Проверка целостности: без ключа, с ключом, с чужим ключом, после порчи.
+    assert "VERIFY_OK" in _run("verify.sh", str(backup_dir)).stdout
+    verified = _run("verify.sh", str(backup_dir), AGE_IDENTITY_FILE=str(key_file))
+    assert verified.returncode == 0 and "с расшифровкой" in verified.stdout, verified.stderr
+    assert _run("verify.sh", str(backup_dir), AGE_IDENTITY_FILE=str(wrong_key)).returncode != 0
+    damaged = tmp_path / "damaged"
+    shutil.copytree(backup_dir, damaged)
+    target = damaged / "db.pgc.age"
+    target.chmod(0o600)
+    blob = bytearray(target.read_bytes())
+    blob[len(blob) // 2] ^= 0xFF
+    target.write_bytes(bytes(blob))
+    broken = _run("verify.sh", str(damaged))
+    assert broken.returncode != 0 and "VERIFY_FAILED" in broken.stderr
+
+    # 3. Восстановление в новую базу и новый каталог.
+    restored_db, restored_docs = f"{source_db}_r_{uuid.uuid4().hex[:8]}", tmp_path / "restored-documents"
+    try:
+        refused = _run("restore.sh", str(backup_dir), AGE_IDENTITY_FILE=str(wrong_key), TARGET_DB=restored_db)
+        assert refused.returncode != 0  # чужим ключом копия не восстанавливается
+        result = _run("restore.sh", str(backup_dir), AGE_IDENTITY_FILE=str(key_file), TARGET_DB=restored_db,
+                      DOCUMENTS_RESTORE_ROOT=str(restored_docs))
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout.strip().splitlines()[-1] == f"RESTORE_OK {restored_db} files_checked=2"
+
+        # 4. Сверка: данные, RLS, политики и триггеры совпадают; документы побайтно те же.
+        source, restored = _digest(source_db), _digest(restored_db)
+        assert source.keys() == restored.keys()
+        assert {k: v for k, v in source.items() if v != restored[k]} == {}
+        assert source["documents_stored_file"][0] == 2 and source["audit_event"][0] >= 3
+        for stored, content in zip(files, (PDF, PNG), strict=True):
+            assert (restored_docs / stored.storage_key).read_bytes() == content
+
+        # Восстановление поверх существующей базы запрещено.
+        again = _run("restore.sh", str(backup_dir), AGE_IDENTITY_FILE=str(key_file), TARGET_DB=restored_db)
+        assert again.returncode != 0 and "уже существует" in again.stderr
+    finally:
+        _dropdb(restored_db)
+
+
+def test_backup_requires_recipient(tmp_path):
+    result = _run("backup.sh", PGDATABASE=connection.settings_dict["NAME"], BACKUP_DIR=str(tmp_path))
+    assert result.returncode != 0 and "AGE_RECIPIENT" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_failed_backup_leaves_no_partial_copy(tmp_path):
+    key = tmp_path / "k.key"
+    subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
+    recipient = subprocess.run(["age-keygen", "-y", str(key)], check=True, capture_output=True,
+                               text=True).stdout.strip()
+    out = tmp_path / "backups"
+    result = _run("backup.sh", PGDATABASE="no_such_database_fin", BACKUP_DIR=str(out), AGE_RECIPIENT=recipient)
+    assert result.returncode != 0 and "BACKUP_OK" not in result.stdout
+    assert list(out.iterdir()) == []

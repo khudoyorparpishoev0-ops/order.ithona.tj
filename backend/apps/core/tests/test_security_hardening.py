@@ -126,10 +126,10 @@ def test_security_headers_on_api_response(anon_client):
 
 
 def _prod_env(**extra):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "MFA_", "ALLOW_DEBUG"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "MFA_", "ALLOW_DEBUG", "DB_APP_"))}
     env.update({
         "DJANGO_SETTINGS_MODULE": "config.settings", "DJANGO_DEBUG": "0",
-        "DJANGO_SECRET_KEY": "t3st-only-" + "k9Zq" * 15, "DB_PASSWORD": "test-only",
+        "DJANGO_SECRET_KEY": "t3st-only-" + "k9Zq" * 15, "DB_PASSWORD": "test-only", "DB_APP_PASSWORD": "test-only-app",
         "MFA_ENCRYPTION_KEY": "dGVzdC1vbmx5LWtleS10ZXN0LW9ubHkta2V5LTEyMzQ=", "CACHE_BACKEND": "locmem",
         "DJANGO_ALLOWED_HOSTS": "finance.example.test",
     })
@@ -158,7 +158,7 @@ def test_production_settings_values():
 
 
 def test_production_requires_secrets_from_environment():
-    for missing in ("DJANGO_SECRET_KEY", "DB_PASSWORD", "MFA_ENCRYPTION_KEY"):
+    for missing in ("DJANGO_SECRET_KEY", "DB_PASSWORD", "DB_APP_PASSWORD", "MFA_ENCRYPTION_KEY"):
         env = _prod_env()
         del env[missing]
         result = _run(["manage.py", "check"], env)
@@ -171,3 +171,13 @@ def test_app_server_refuses_to_start_in_debug():
         assert debug.returncode != 0 and "ALLOW_DEBUG_SERVER" in debug.stderr
         assert _run(["-c", f"import {module}"], _prod_env(DJANGO_DEBUG="1", ALLOW_DEBUG_SERVER="1")).returncode == 0
         assert _run(["-c", f"import {module}"], _prod_env()).returncode == 0
+
+
+def test_production_connects_as_app_role_and_migrates_as_owner():
+    """D-04: в production приложение соединяется ролью приложения, владелец — отдельный псевдоним."""
+    code = ("from django.conf import settings as s; d = s.DATABASES; "
+            "print(d['default']['USER'], d['owner']['USER'], d['default']['PASSWORD'] != d['owner']['PASSWORD'])")
+    result = _run(["-c", code], _prod_env())
+    assert result.stdout.split() == ["fin_app", "fin_owner", "True"], result.stderr
+    refused = _run(["manage.py", "check"], _prod_env(DB_APP_ROLE_LOGIN="0"))
+    assert refused.returncode != 0 and "DB_APP_ROLE_LOGIN" in refused.stderr

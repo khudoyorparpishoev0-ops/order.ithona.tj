@@ -14,7 +14,7 @@ from apps.audit import services as audit
 from apps.core import after_request, rls
 from apps.core.api_errors import DomainError
 from apps.core.http import client_ip, user_agent
-from apps.identity import mfa, ratelimit, sessions, users
+from apps.identity import backends, mfa, ratelimit, sessions, users
 from apps.identity.models import LoginAttempt, User, UserSession
 from apps.identity.permissions import (
     MFA_AT_SESSION_KEY,
@@ -75,18 +75,19 @@ class LoginView(APIView):
         user = authenticate(request, username=email, password=data["password"])
         if user is None or not user.is_active:
             ratelimit.login_failed(ip, email)
-            known = User.objects.filter(email=email).first()
+            known = backends.find_by_email(email)
             _attempt(request, email=email, user=known, stage="PASSWORD", success=False,
                      reason="invalid_credentials", deferred=True)
             audit.record_deferred("auth.login_failed", object_type="user", data={"email": email}, ip=ip)
             # Одинаковый ответ для «нет пользователя», «неверный пароль» и «заблокирован».
             raise DomainError("invalid_credentials", "Неверный адрес или пароль", status=401)
         ratelimit.login_succeeded(email)
+        # Контекст компании — до login(): запись last_login идёт уже под RLS своей компании.
+        rls.set_db_context(user.company_id, user.pk, user.role)
         login(request, user)
         request.session[MFA_SESSION_KEY] = not settings.MFA_REQUIRED
         if not settings.MFA_REQUIRED:
             request.session[MFA_AT_SESSION_KEY] = time.time()
-        rls.set_db_context(user.company_id, user.pk, user.role)
         sessions.register(request, user)
         _attempt(request, email=email, user=user, stage="PASSWORD", success=True)
         audit.record("auth.password_ok", object_type="user", object_id=user.pk, ip=ip)

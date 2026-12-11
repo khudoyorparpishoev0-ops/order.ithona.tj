@@ -11,8 +11,9 @@ TEST_PASSWORD = "Test-password-12345"
 
 
 def make_company(name="ООО «Тестовая компания»"):
+    # Настройки и справочники модулей создаёт core.company_bootstrap (сигнал создания компании).
     company = Company.objects.create(name=name)
-    CompanySettings.unscoped.create(company=company)
+    CompanySettings.unscoped.get_or_create(company=company)
     return company
 
 

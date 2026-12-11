@@ -51,6 +51,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.identity.middleware.SessionGuardMiddleware",
+    "apps.identity.middleware.AnonymousRateLimitMiddleware",
     "apps.core.middleware.RequestContextMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -71,11 +72,26 @@ DATABASES = {
         "TEST": {"NAME": f"test_fin_{env('TEST_DB_SUFFIX', 'local')}"},
     }
 }
-# Роль приложения (NOSUPERUSER, NOBYPASSRLS). В разработке соединение идёт владельцем, а внутри
-# финансовой транзакции выполняется SET LOCAL ROLE. В production DB_USER=fin_app, значение пустое.
+# Роль приложения (NOSUPERUSER, NOBYPASSRLS).
+# DB_APP_ROLE_LOGIN=0 (разработка, тесты): соединение идёт владельцем схемы, а внутри транзакции
+#   запроса выполняется SET LOCAL ROLE fin_app.
+# DB_APP_ROLE_LOGIN=1 (production — обязательно): приложение соединяется самой ролью приложения
+#   (DB_APP_USER/DB_APP_PASSWORD) и не может обойти RLS даже в коде, забывшем контекст. Миграции
+#   выполняет роль-владелец через отдельный псевдоним: manage.py migrate --database owner.
 DB_APP_ROLE = env("DB_APP_ROLE", "fin_app")
+DB_APP_ROLE_LOGIN = env_bool("DB_APP_ROLE_LOGIN", not DEBUG)
+if not DEBUG and not DB_APP_ROLE_LOGIN:
+    raise ImproperlyConfigured("DB_APP_ROLE_LOGIN нельзя отключить при DJANGO_DEBUG=0")
+if DB_APP_ROLE_LOGIN:
+    DATABASES["owner"] = {**DATABASES["default"], "TEST": {"MIRROR": "default"}}
+    DATABASES["default"] = {
+        **DATABASES["default"],
+        "USER": env("DB_APP_USER", DB_APP_ROLE),
+        "PASSWORD": env("DB_APP_PASSWORD"),
+    }
 
 AUTH_USER_MODEL = "identity.User"
+AUTHENTICATION_BACKENDS = ["apps.identity.backends.FinBackend"]
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
@@ -120,6 +136,10 @@ LOGIN_RATE_PER_IP = 20  # неудачных входов с одного адр
 LOGIN_FAILURES_PER_ACCOUNT = 5  # неудачных входов в одну учётную запись за окно
 MFA_FAILURES_LIMIT = 5  # неверных кодов второго фактора за окно
 MFA_LOCK_WINDOW = 900
+# Анонимные запросы к API ограничиваются до проверки прав (иначе отказ 401/403 обходил бы троттлинг).
+# В разработке и тестах предел высокий (обходы всех маршрутов тест-стражами); в production — 120 в минуту.
+ANON_API_RATE_LIMIT = int(env("ANON_API_RATE_LIMIT", "5000" if DEBUG else "120"))  # запросов с адреса за окно
+ANON_API_RATE_WINDOW = 60
 # Сколько доверенных прокси стоит перед приложением (0 — X-Forwarded-For игнорируется).
 TRUSTED_PROXY_COUNT = int(env("TRUSTED_PROXY_COUNT", "0"))
 
@@ -156,6 +176,18 @@ REST_FRAMEWORK = {
 }
 # Проверка схемы OpenAPI выполняется отдельной командой (spectacular --validate), не в check --deploy.
 SPECTACULAR_SETTINGS = {"TITLE": "IT-HONA FINANCE API", "VERSION": "1.0.0", "ENABLE_DJANGO_DEPLOY_CHECK": False}
+
+# --- Документы ---------------------------------------------------------------------------------
+DOCUMENTS_STORAGE = env("DOCUMENTS_STORAGE", "local")  # local | s3 (S3-совместимое, клиент задаётся при развёртывании)
+DOCUMENTS_ROOT = env("DOCUMENTS_ROOT", str(BASE_DIR / "var" / "documents"))
+DOCUMENTS_S3_BUCKET = env("DOCUMENTS_S3_BUCKET", "")
+DOCUMENTS_MAX_BYTES = int(env("DOCUMENTS_MAX_BYTES", str(20 * 1024 * 1024)))
+DOCUMENTS_SCANNER = env("DOCUMENTS_SCANNER", "null")  # null | clamd
+DOCUMENTS_CLAMD_HOST = env("DOCUMENTS_CLAMD_HOST", "127.0.0.1")
+DOCUMENTS_CLAMD_PORT = int(env("DOCUMENTS_CLAMD_PORT", "3310"))
+# Отказ в загрузке, если антивирус не настроен или недоступен. В production включён по умолчанию.
+DOCUMENTS_SCAN_FAIL_CLOSED = env_bool("DOCUMENTS_SCAN_FAIL_CLOSED", not DEBUG)
+DOCUMENTS_LINK_TTL_SECONDS = int(env("DOCUMENTS_LINK_TTL_SECONDS", "60"))
 
 REDIS_URL = env("REDIS_URL", "redis://127.0.0.1:6379/0")
 # Кеш: счётчики ограничения частоты. В разработке и тестах — память процесса (Redis не обязателен),

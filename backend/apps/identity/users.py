@@ -5,7 +5,7 @@ from django.db import transaction
 from apps.audit import services as audit
 from apps.core.api_errors import DomainError
 
-from . import mfa, sessions
+from . import backends, mfa, sessions
 from .models import Role, User
 
 
@@ -25,7 +25,7 @@ def create_user(actor: User, *, email: str, password: str, role: str, full_name:
     if role == Role.CEO:
         raise DomainError("ceo_role_not_assignable", "Роль генерального директора не назначается", 422)
     email = email.strip().lower()
-    if User.objects.filter(email=email).exists():
+    if backends.find_by_email(email) is not None:  # e-mail уникален во всей системе, RLS чужих не покажет
         raise DomainError("email_taken", "Пользователь с таким адресом уже существует", 409)
     validate_password(password)
     user = User.objects.create_user(

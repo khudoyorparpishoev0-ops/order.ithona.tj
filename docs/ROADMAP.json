@@ -1245,16 +1245,17 @@
     "R-01",
     "R-03"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "22.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "e2e-real 35 passed; ждёт серверной привязки документов",
+   "verified": true,
+   "tests": "unit 89, e2e mock 47, e2e-real 46 passed (прогон координатора из общей ветки; первый прогон под нагрузкой дал 21 таймаут, повтор чистый)",
    "commits": [
-    "ffaa31b"
+    "ffaa31b",
+    "86e07e3"
    ],
    "blocked_reason": "",
    "kind": "code"
@@ -1457,15 +1458,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 538 passed под ролью приложения (прогон координатора)",
+   "commits": [
+    "d3c193b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

@@ -17,5 +17,6 @@ urlpatterns = [
     path(f"{R}/documents", views.DocumentsView.as_view()),
     path(f"{R}/documents/<uuid:doc_id>/verify", views.DocumentVerifyView.as_view()),
     path(f"{R}/documents/<uuid:doc_id>/reject", views.DocumentRejectView.as_view()),
+    path(f"{R}/corrections", views.CorrectionsView.as_view()),
     path(f"{R}/expense-recognitions", views.RecognitionsView.as_view()),
 ]

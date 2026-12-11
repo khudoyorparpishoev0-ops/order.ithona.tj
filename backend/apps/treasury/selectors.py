@@ -77,7 +77,7 @@ def transfer_party(transfer: Transfer, side: str) -> dict:
     """Сторона передачи для ответа API. Конфиденциальный счёт для не-CEO — только «Генеральный директор»,
     без id и вида счёта (нельзя отличить домашнюю кассу от 1005)."""
     confidential = transfer.from_confidential if side == "from" else transfer.to_confidential
-    account_id = transfer.from_account_id if side == "from" else transfer.to_account_id
+    account_id = transfer.source_account_id if side == "from" else transfer.target_account_id
     if confidential and not _is_ceo():
         return {"display": CEO_DISPLAY}
     if account_id is None:

@@ -146,7 +146,7 @@
 
 ### 4.7. Зарплата
 
-Ведомости: `external_ref`, `period` (ММ.ГГГГ), `employee`, `pay_type` (оклад / дневная ставка), `rate`, `days_worked`, `project`, `accrued`, `bonus`, `deduction`, `advance`, `paid`, `paid_date`, `debt`
+Ведомости: `external_ref`, `period` (ММ.ГГГГ), `employee`, `pay_scheme` (оклад / дневная ставка), `rate`, `days_worked`, `project`, `accrued`, `bonus`, `deduction`, `advance`, `paid`, `paid_date`, `debt`
 
 ### 4.8. Задолженность и займы
 

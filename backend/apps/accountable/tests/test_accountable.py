@@ -11,7 +11,7 @@ from apps.ledger import selectors as ledger_selectors
 from apps.ledger.models import JournalEntry
 from apps.requests import services as request_services
 from apps.requests.models import PaymentRequest
-from apps.requests.tests.conftest import D, add_doc, approved_request, as_user, bal, env, key, pay, verify  # noqa: F401
+from apps.requests.tests.conftest import D, approved_request, as_user, bal, key, pay
 from apps.treasury.models import Reservation
 
 pytestmark = pytest.mark.django_db

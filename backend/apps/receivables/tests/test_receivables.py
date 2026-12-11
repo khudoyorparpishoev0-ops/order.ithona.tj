@@ -1,0 +1,200 @@
+"""Поступления заказчиков и приёмка работ (T-01, T-25): аванс — не доход, выручка только по приёмке,
+автозачёт аванса, наличные — на 1005, модуль существует только для директора. Данные вымышленные."""
+import uuid
+from decimal import Decimal as D  # noqa: I001
+
+import pytest
+from django.db import DatabaseError, connection, transaction
+
+from apps.core.api_errors import DomainError
+from apps.core.context import company_context
+from apps.core.rls import rls_context
+from apps.counterparties.models import Customer
+from apps.ledger import selectors as ledger_selectors
+from apps.ledger.models import JournalEntry
+from apps.projects import services as project_services
+from apps.projects.models import Contract, Project
+from apps.receivables import selectors, services
+from apps.receivables.models import CustomerReceipt, WorkAcceptance
+from apps.treasury.tests.conftest import bal, fund, make_accounts
+
+pytestmark = pytest.mark.django_db
+ROLES = ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"]
+
+
+def key():
+    return f"k-{uuid.uuid4()}"
+
+
+@pytest.fixture
+def deal(company, users):
+    acc = make_accounts(company, users)
+    customer = Customer.unscoped.create(company=company, name="ООО «Тест-Заказчик»")
+    project = Project.unscoped.create(company=company, code="PRJ-R1", name="Объект «Приёмка»", status="ACTIVE",
+                                      customer=customer)
+    contract = Contract.unscoped.create(company=company, project=project, number="Д-1", amount=D("100000.00"))
+    return type("Deal", (), {"company": company, "ceo": users["CEO"], "users": users, "acc": acc,
+                             "customer": customer, "project": project, "contract": contract})
+
+
+def as_ceo(deal):
+    return company_context(deal.company.pk, deal.ceo.pk, "CEO")
+
+
+def receipt(deal, amount, kind="ADVANCE", account=None, **kw):
+    with as_ceo(deal):
+        row, _ = services.register_receipt({"contract_id": deal.contract.pk, "kind": kind, "amount": D(amount),
+                                            "money_account_id": (account or deal.acc.onhand).pk, **kw}, key())
+    return row
+
+
+def accept(deal, amount, **kw):
+    with as_ceo(deal):
+        row, _ = services.accept_work({"contract_id": deal.contract.pk, "amount": D(amount), **kw}, key())
+    return row
+
+
+def balance(deal, account):
+    with as_ceo(deal):
+        return ledger_selectors.account_balance(deal.company.pk, account, counterparty_id=deal.customer.pk,
+                                                project_id=deal.project.pk).amount_base
+
+
+def test_t25_advance_is_not_income_and_is_offset_on_acceptance(deal):
+    row = receipt(deal, "60000.00")
+    assert (row.method, row.advance_part, row.receivable_part) == ("CASH", D("60000.00"), D("0.00"))
+    assert row.advance_entry.operation_type == "CUST_ADVANCE" and row.advance_entry.is_confidential
+    assert bal(deal.acc.onhand) == D("60000.00")  # наличные заказчика — на 1005
+    assert balance(deal, "2020") == D("60000.00") and balance(deal, "4010") == D("0.00")  # аванс — не доход
+    first = accept(deal, "40000.00")
+    assert first.entry.operation_type == "REVENUE_ACCEPT" and first.offset_entry.operation_type == "ADVANCE_OFFSET"
+    assert first.offset_amount == D("40000.00")
+    assert (balance(deal, "4010"), balance(deal, "2020"), balance(deal, "1200")) == (
+        D("40000.00"), D("20000.00"), D("0.00"))
+    second = accept(deal, "50000.00")
+    assert second.offset_amount == D("20000.00")  # зачтён остаток аванса
+    assert (balance(deal, "4010"), balance(deal, "2020"), balance(deal, "1200")) == (
+        D("90000.00"), D("0.00"), D("30000.00"))
+    pos = selectors.contract_position(deal.contract.pk)
+    assert (pos.advance_balance, pos.receivable) == (D("0.00"), D("30000.00"))
+    assert bal(deal.acc.onhand) == D("60000.00")  # приёмка денег не касается
+
+
+def test_payment_for_accepted_work_then_excess_becomes_advance(deal):
+    accept(deal, "30000.00")
+    assert balance(deal, "1200") == D("30000.00")
+    fund(deal.ceo, deal.acc.bank, "0.01")
+    row = receipt(deal, "35000.00", kind="PARTIAL", account=deal.acc.bank)
+    assert (row.method, row.receivable_part, row.advance_part) == ("NONCASH", D("30000.00"), D("5000.00"))
+    assert row.payment_entry.operation_type == "CUST_PAYMENT" and row.advance_entry.operation_type == "CUST_ADVANCE"
+    assert (balance(deal, "1200"), balance(deal, "2020"), balance(deal, "4010")) == (
+        D("0.00"), D("5000.00"), D("30000.00"))  # оплата выручку не увеличивает
+    report = selectors.receivables_report([deal.contract])[0]
+    assert (report["receivable"], report["remaining_contract_value"], report["advance_balance"]) == (
+        D("0.00"), D("70000.00"), D("5000.00"))  # неоплаченный остаток договора долгом не считается
+
+
+def test_cash_only_to_ceo_on_hand_and_validation(deal):
+    for account in (deal.acc.office, deal.acc.home):
+        with pytest.raises(DomainError) as e:
+            receipt(deal, "100.00", account=account)
+        assert e.value.code == "invalid_account"
+    with pytest.raises(DomainError) as e:
+        receipt(deal, "100.00", account=deal.acc.home_usd)
+    assert e.value.code == "invalid_account"
+    with pytest.raises(DomainError) as e:
+        receipt(deal, "100.00", kind="REFUND")
+    assert e.value.code == "invalid_kind"
+    with pytest.raises(DomainError) as e:
+        accept(deal, "100000.01")
+    assert e.value.code == "exceeds_contract_amount"
+    with pytest.raises(DomainError):
+        accept(deal, "0.00")
+    assert not JournalEntry.unscoped.filter(company=deal.company).exclude(operation_type__startswith="OPENING").exists()
+
+
+def test_idempotency_and_contract_lock(deal):
+    k = key()
+    data = {"contract_id": deal.contract.pk, "kind": "ADVANCE", "amount": D("1000.00"),
+            "money_account_id": deal.acc.onhand.pk}
+    with as_ceo(deal):
+        first, created = services.register_receipt(data, k)
+        again, created_again = services.register_receipt(data, k)
+        a1, _ = services.accept_work({"contract_id": deal.contract.pk, "amount": D("500.00")}, k)
+        a2, _ = services.accept_work({"contract_id": deal.contract.pk, "amount": D("500.00")}, k)
+    assert first.pk == again.pk and created and not created_again and a1.pk == a2.pk
+    assert bal(deal.acc.onhand) == D("1000.00") and CustomerReceipt.unscoped.count() == 1
+    assert WorkAcceptance.unscoped.count() == 1 and balance(deal, "4010") == D("500.00")
+    with as_ceo(deal):
+        assert project_services.contract_has_operations(deal.contract.pk)
+
+
+def test_customer_refund_within_advance(deal):
+    receipt(deal, "10000.00")
+    with as_ceo(deal):
+        with pytest.raises(DomainError) as e:
+            services.refund_customer({"contract_id": deal.contract.pk, "amount": D("10000.01"),
+                                      "money_account_id": deal.acc.onhand.pk, "reason": "Расторжение"}, key())
+        assert e.value.code == "refund_exceeds_advance"
+        with pytest.raises(DomainError) as e:
+            services.refund_customer({"contract_id": deal.contract.pk, "amount": D("1.00"),
+                                      "money_account_id": deal.acc.onhand.pk, "reason": " "}, key())
+        assert e.value.code == "reason_required"
+        row, _ = services.refund_customer({"contract_id": deal.contract.pk, "amount": D("4000.00"),
+                                           "money_account_id": deal.acc.onhand.pk, "reason": "Расторжение"}, key())
+    assert row.entry.operation_type == "CUST_REFUND_ADV" and bal(deal.acc.onhand) == D("6000.00")
+    assert balance(deal, "2020") == D("6000.00") and balance(deal, "4010") == D("0.00")
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_module_does_not_exist_for_non_ceo(deal, api_client_for, role):
+    row = receipt(deal, "5000.00")
+    acceptance = accept(deal, "1000.00")
+    client = api_client_for(role)
+    head = {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}
+    responses = [
+        client.get("/api/v1/customer-receipts"), client.get(f"/api/v1/customer-receipts/{row.pk}"),
+        client.get(f"/api/v1/customer-receipts/{uuid.uuid4()}"), client.get("/api/v1/work-acceptances"),
+        client.get(f"/api/v1/work-acceptances/{acceptance.pk}"), client.get("/api/v1/receivables"),
+        client.post("/api/v1/customer-receipts", {}, format="json", **head),
+        client.post("/api/v1/work-acceptances", {}, format="json", **head),
+        client.post("/api/v1/customer-refunds", {}, format="json", **head),
+    ]
+    assert [r.status_code for r in responses] == [404] * 9
+    assert len({r.content for r in responses}) == 1
+    user = deal.users[role]
+    with company_context(deal.company.pk, user.pk, role):
+        for call in (lambda: services.register_receipt({}, key()), lambda: services.accept_work({}, key()),
+                     lambda: services.refund_customer({}, key())):
+            with pytest.raises(DomainError) as e:
+                call()
+            assert e.value.status_code == 404
+
+
+def test_api_ceo_flow_amounts_as_strings(deal, api_client_for):
+    ceo = api_client_for("CEO")
+    head = lambda: {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}  # noqa: E731
+    created = ceo.post("/api/v1/customer-receipts", {"contract_id": str(deal.contract.pk), "kind": "ADVANCE",
+                                                    "amount": "60000.00", "money_account_id": str(deal.acc.onhand.pk)},
+                       format="json", **head())
+    assert created.status_code == 201 and created.json()["advance"] == "60000.00"
+    accepted = ceo.post("/api/v1/work-acceptances", {"contract_id": str(deal.contract.pk), "amount": "80000.00"},
+                        format="json", **head())
+    assert accepted.status_code == 201, accepted.content
+    assert (accepted.json()["advance_offset"], accepted.json()["to_pay"]) == ("60000.00", "20000.00")
+    report = ceo.get("/api/v1/receivables").json()["results"][0]
+    assert report["receivable"] == "20000.00" and report["remaining_contract_value"] == "20000.00"
+    assert ceo.post("/api/v1/work-acceptances", {"contract_id": str(deal.contract.pk), "amount": "1.00"},
+                    format="json").status_code == 400  # без Idempotency-Key
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_db_level_receipts_hidden_from_non_ceo_and_immutable(deal):
+    row = receipt(deal, "5000.00")
+    accountant = deal.users["ACCOUNTANT"]
+    with rls_context(deal.company.pk, accountant.pk, "ACCOUNTANT"):
+        assert CustomerReceipt.unscoped.count() == 0  # RLS: строки не существуют даже мимо приложения
+    with rls_context(deal.company.pk, deal.ceo.pk, "CEO"):
+        assert CustomerReceipt.unscoped.count() == 1
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
+        cur.execute("UPDATE receivables_customer_receipt SET amount = 1 WHERE id = %s", [row.pk])

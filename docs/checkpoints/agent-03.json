@@ -2,33 +2,38 @@
   "agent": "AGENT-03",
   "branch": "agent/03-business-finance",
   "updated": "2026-12-11",
-  "last_completed": ["A3-01 counterparties", "A3-05a expenses", "A3-02 projects/contracts/budgets", "A3-02b budget control (base)"],
+  "last_completed": ["A3-01 counterparties", "A3-05a expenses", "A3-02 projects/contracts/budgets", "A3-02b budget control",
+                     "R-01 requests (approval, reservation, payments, refunds, occupancy provider)",
+                     "R-02 accountable (issue, confirm, pay from accountable, return to cashier)",
+                     "R-03 document closure (registration, verification -> expense recognition, auto offset, close with accountant limit)",
+                     "A3-03 receivables (customer receipts via 1005/bank, work acceptance with auto offset, customer refund)"],
   "current_task": null,
-  "commits": "c6c6803 1790b76 4ce3e13 ",
-  "tests": {"command": "TEST_DB_SUFFIX=a03 pytest -q apps/counterparties apps/projects apps/expenses", "result": "108 passed", "full_backend": "141 passed", "ruff": "All checks passed!"},
-  "changed_paths": ["backend/apps/counterparties/", "backend/apps/expenses/", "backend/apps/projects/"],
-  "interfaces_for_requests": [
-    "projects.services.check_budget(project_id, budget_item, amount_base, exclude_request_id=None) -> BudgetCheck",
-    "projects.services.ensure_within_budget(project_id, budget_item, amount_base, payment_request_id=None)",
-    "projects.services.register_occupancy_provider(fn(project_id, budget_item, exclude_request_id=None) -> Decimal)",
-    "projects.services.register_contract_operations_check(fn(contract_id) -> bool)",
-    "projects.services.approve_overrun(project_id=, budget_item=, amount=, reason=, payment_request_id=, idempotency_key=)",
-    "projects.selectors.project_lookup / is_open_for_requests / budget_limits",
-    "expenses.selectors.required_documents(category_id, amount_base, payment_form) / get_category",
-    "expenses.services.seed_defaults(company_id)",
-    "counterparties.selectors.supplier_lookup / get_supplier / get_customer",
-    "counterparties.api.common: roles_or_404, method_roles, idempotency_key, get_or_404"
+  "changed_paths": ["backend/apps/requests/", "backend/apps/accountable/", "backend/apps/receivables/",
+                    "backend/apps/projects/selectors.py", "backend/apps/projects/tests/test_projects.py",
+                    "docs/REQUESTS_IMPLEMENTATION_NOTES.md"],
+  "tests": {"command": "cd backend && TEST_DB_SUFFIX=a03 /home/user/.venvs/fin/bin/pytest -q -n 4",
+            "modules": "requests 36, accountable 5, receivables 11 (plus projects/counterparties/expenses)",
+            "result": "see final agent report (verbatim pytest tail)"},
+  "interfaces": [
+    "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
+    "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
+    "requests.selectors: visible_requests, get_request, totals, budget_occupancy, occupancy_base, paid_from_account, refunded_to_account, direct_paid_net",
+    "accountable.services: issue, send_issue, confirm_issue, cancel_issue, return_funds, confirm_return",
+    "accountable.selectors: in_hand, must_return, available_for_payment, fund_outflow, close_blockers, employee_card, balances",
+    "receivables.services: register_receipt, accept_work, refund_customer; receivables.selectors: contract_position, receivables_report, contract_has_operations"
+  ],
+  "needs_from_documents_module": [
+    "documents.selectors.get_document(document_id) -> id, sha256, is_clean (scan result); requests stores only document_id + file_sha256",
+    "access registry: requests should grant file access to users who can see the payment request",
+    "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
   ],
   "not_done": [
-    "occupancy provider (decision 28) - registered by requests module (A3-03)",
-    "contract operations check - registered by receivables",
-    "seed_defaults is not called automatically on company creation",
-    "contract stage edit/delete endpoints",
-    "true concurrency test of budget line lock (needs requests approval flow)"
+    "PURCHASE_RETURN and refund after recognition (need adjustments module, CEO-approved)",
+    "EXPENSE_RECOGNIZE_CEO (question 38 open), reopen of closed request, assign command, request-additional-approval, submit-for-verification",
+    "customer refund in foreign currency; receivables aging / overdue by stage due dates; expected receipts",
+    "accountable overdue endpoint (overdue amount is in employee card); print form of request",
+    "notifications to CEO (module notifications not yet present) - audit events are written instead",
+    "accountable mirrors treasury transfer status only via its own endpoints; direct treasury confirm leaves mirror stale"
   ],
-  "open_points": [
-    "No approved budget or line => limit 0 => EXCEEDED (strict), needs CEO overrun approval",
-    "Document thresholds 10000/1000 TJS are WF-5 proposal defaults, not approved"
-  ],
-  "next_action": "A3-03 requests after ledger/treasury services land"
+  "next_action": "integrate with documents module after AGENT-01 merge; RBAC matrix rows for new routes (AGENT-05)"
 }

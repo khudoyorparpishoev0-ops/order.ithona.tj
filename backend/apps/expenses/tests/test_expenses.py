@@ -33,7 +33,8 @@ def cat(company, code):
 # ---- сид ----
 
 def test_seed_creates_admin_categories_and_is_idempotent(company):
-    assert services.seed_defaults(company.pk) == len(defaults.CATEGORIES)
+    # справочники создаются вместе с компанией (core.company_bootstrap); повторный сид ничего не дублирует
+    assert ExpenseCategory.unscoped.filter(company=company).count() == len(defaults.CATEGORIES)
     assert services.seed_defaults(company.pk) == 0
     assert ExpenseCategory.unscoped.filter(company=company).count() == len(defaults.CATEGORIES)
     admin = set(ExpenseCategory.unscoped.filter(company=company, kind="ADMINISTRATIVE")
@@ -50,10 +51,11 @@ def test_seed_creates_admin_categories_and_is_idempotent(company):
 
 
 def test_seed_is_per_company(company, other_company):
-    services.seed_defaults(company.pk)
-    assert ExpenseCategory.unscoped.filter(company=other_company).count() == 0
-    services.seed_defaults(other_company.pk)
-    assert ExpenseCategory.unscoped.filter(company=other_company).count() == len(defaults.CATEGORIES)
+    for one in (company, other_company):  # у каждой компании свой набор, созданный при её создании
+        assert ExpenseCategory.unscoped.filter(company=one).count() == len(defaults.CATEGORIES)
+        assert services.seed_defaults(one.pk) == 0
+    own = set(ExpenseCategory.unscoped.filter(company=company).values_list("pk", flat=True))
+    assert not own & set(ExpenseCategory.unscoped.filter(company=other_company).values_list("pk", flat=True))
 
 
 # ---- селектор обязательных документов ----

@@ -13,6 +13,10 @@ from apps.core.context import current_company_id, current_role, current_user_id
 from apps.core.numbering import next_number
 from apps.core.timeutils import business_today
 from apps.counterparties import selectors as counterparty_selectors
+from apps.documents import access as document_access
+from apps.documents import services as document_services
+from apps.documents.models import Document as StoredDocument
+from apps.documents.models import StoredFile
 from apps.expenses import selectors as expense_selectors
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger import services as ledger
@@ -403,6 +407,30 @@ def approve_additional(request_id, *, new_amount, allow_unfunded=False, allow_bu
     return req, warnings
 
 
+@transaction.atomic
+def assign(request_id, responsible_id):
+    """Назначение ответственного по заявке — только CEO; ответственный должен быть сотрудником компании."""
+    _require_ceo()
+    req = _lock(request_id)
+    if req.is_closed or req.approval_status in (ApprovalStatus.REJECTED, ApprovalStatus.CANCELLED):
+        raise err("request_closed", "Заявка закрыта", status=409)
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.filter(pk=responsible_id, company_id=req.company_id, is_active=True).first()
+    if user is None:
+        raise not_found()
+    if req.responsible_id == user.pk:
+        return req
+    if _blockers_accountable(req):
+        raise err("unreturned_accountable_funds", "Сначала закройте подотчёт прежнего ответственного", status=409)
+    before, req.responsible_id = req.responsible_id, user.pk
+    req.save(update_fields=["responsible"])
+    _event(req, "ASSIGNED")
+    audit.record("request.assigned", object_type="payment_request", object_id=req.pk,
+                 data={"from": str(before), "to": str(user.pk)})
+    return req
+
+
 def _blockers_accountable(req) -> list[str]:
     reasons = []
     for check in _close_checks:
@@ -618,17 +646,58 @@ def refund(request_id, *, money_account_id, amount, idempotency_key, received_on
 
 # ---------------------------------------------------------------- документы и признание расхода
 
-def _can_register(req) -> bool:
-    role, uid = current_role(), current_user_id()
+def _can_register(req, role=None, uid=None) -> bool:
+    role, uid = role or current_role(), uid or current_user_id()
     if role == "CEO" or uid in (req.initiator_id, req.responsible_id):
         return True
     return role == "CASHIER" and Payment.objects.filter(request=req, paid_by_id=uid).exists()
 
 
-def _find_duplicate(data, supplier_id):
+# Соответствие видов документа заявки видам хранилища documents.
+STORAGE_DOC_TYPE = {"ACCEPTANCE_ACT": "ACT", "RECEIPT_SLIP": "RECEIPT", "ACKNOWLEDGEMENT": "IOU",
+                    "PAYROLL_SHEET": "OTHER"}
+
+
+def _actor():
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.get(pk=current_user_id())
+
+
+def can_view_request_files(user, request_id) -> bool:
+    """Права на файлы заявки = права на саму заявку (documents.access)."""
+    return selectors.visible_requests_for(user.role, user.pk).filter(pk=request_id).exists()
+
+
+def can_attach_to_request(user, request_id) -> bool:
+    req = selectors.visible_requests_for(user.role, user.pk).filter(pk=request_id).first()
+    return req is not None and _can_register(req, user.role, user.pk)
+
+
+def ensure_document_access() -> None:
+    """Регистрация прав на файлы заявок в модуле documents (идемпотентно)."""
+    document_access.register("payment_request", can_view=can_view_request_files, can_attach=can_attach_to_request)
+
+
+def _server_files(user, file_ids) -> list:
+    """Файлы берутся только из хранилища: загружены этим пользователем (или видимы CEO), ещё не привязаны.
+    Чужой, несуществующий и файл другой компании неразличимы (404)."""
+    if not file_ids:
+        raise err("file_required", "Прикрепите файл документа")
+    if len(set(file_ids)) != len(file_ids):
+        raise err("validation_error", "Файл указан дважды")
+    files = [document_services.get_file(user, fid) for fid in file_ids]
+    if any(f.document_id is not None for f in files):
+        raise not_found()
+    return files
+
+
+def _find_duplicate(data, supplier_id, hashes=()):
+    """Серверный контроль дубликатов: по содержимому файла (sha256 считает хранилище) и по реквизитам.
+    Не зависит от того, видит ли пользователь первый документ; подробности совпадения не раскрываются."""
     qs = RequestDocument.objects.all()
-    sha = data.get("file_sha256") or ""
-    if sha and qs.filter(file_sha256=sha).exists():
+    if hashes and (qs.filter(file_sha256__in=hashes).exists()
+                   or StoredFile.objects.filter(sha256__in=hashes, document__isnull=False).exists()):
         return True
     number = (data.get("number") or "").strip()
     return bool(number) and qs.filter(doc_type=data["doc_type"], number__iexact=number, supplier_id=supplier_id,
@@ -637,7 +706,10 @@ def _find_duplicate(data, supplier_id):
 
 @transaction.atomic
 def register_document(request_id, data: dict, idempotency_key: str):
-    """Регистрация документа (или распределение уже зарегистрированного — source_document_id). Проводок нет."""
+    """Регистрация документа (или распределение уже зарегистрированного — source_document_id). Проводок нет.
+
+    Документ и файл живут в модуле documents: контрольную сумму, статус и остаток к распределению даёт сервер,
+    от клиента принимаются только идентификаторы загруженных файлов (file_ids)."""
     found = DocumentAllocation.objects.filter(idempotency_key=idempotency_key).first()
     if found:
         return found, PaymentRequest.objects.get(pk=found.request_id)
@@ -649,35 +721,67 @@ def register_document(request_id, data: dict, idempotency_key: str):
         raise err("request_closed", "Заявка закрыта", status=409)
     if not _can_register(req):
         raise not_found()
+    ensure_document_access()
     uid = current_user_id()
+    user = _actor()
     amount = _amount(data["amount"])
     source_id = data.get("source_document_id")
+    confirms = data.get("confirms_receipt")
     if source_id:
         doc = RequestDocument.objects.select_for_update().filter(pk=source_id).first()
         if doc is None or not (_is_ceo() or doc.registered_by_id == uid):
             raise not_found()
+        stored = StoredDocument.objects.filter(pk=doc.document_id).first()
+        if stored is None:
+            raise not_found()
+        if stored.verification_status == "REJECTED":
+            raise err("invalid_state", "Документ отклонён", status=409)
+        if confirms is None:
+            confirms = stored.confirms_receipt
     else:
         supplier_id = data.get("supplier_id") or req.supplier_id
-        if _find_duplicate(data, supplier_id):
+        files = _server_files(user, data.get("file_ids") or [])
+        if _find_duplicate(data, supplier_id, [f.sha256 for f in files]):
             raise err("duplicate_document", "Такой документ уже зарегистрирован", status=409)
+        confirms = data["doc_type"] in RECEIPT_DOC_TYPES if confirms is None else bool(confirms)
+        if confirms and data["doc_type"] not in RECEIPT_DOC_TYPES:
+            raise err("document_does_not_confirm_receipt",
+                      "Договор, счёт и платёжное поручение получение не подтверждают")
+        total = _amount(data.get("document_amount") or amount, "document_amount")
+        currency = (data.get("currency") or req.currency).upper()
+        if currency != req.currency:
+            raise err("currency_mismatch", "Валюта документа не совпадает с валютой заявки")
+        number = (data.get("number") or "").strip()
+        supplier = counterparty_selectors.get_supplier(supplier_id) if supplier_id else None
+        if supplier_id and supplier is None:
+            raise not_found()
+        stored = document_services.register_document(
+            user, doc_type=STORAGE_DOC_TYPE.get(data["doc_type"], data["doc_type"]), doc_date=data["document_date"],
+            total_amount=total, currency=currency, number=number, supplier=supplier,
+            received_on=data.get("received_on") if confirms else None, confirms_receipt=confirms,
+            files=tuple(files))
         doc = RequestDocument.objects.create(
-            document_id=data.get("document_id"), file_sha256=data.get("file_sha256") or "", doc_type=data["doc_type"],
-            number=(data.get("number") or "").strip(), document_date=data["document_date"], supplier_id=supplier_id,
-            amount=_amount(data.get("document_amount") or amount, "document_amount"),
-            currency=(data.get("currency") or req.currency).upper(), registered_by_id=uid)
+            document_id=stored.pk, file_sha256=stored.content_hash, doc_type=data["doc_type"], number=number,
+            document_date=data["document_date"], supplier_id=supplier_id, amount=total, currency=currency,
+            registered_by_id=uid)
     if doc.currency != req.currency:
         raise err("currency_mismatch", "Валюта документа не совпадает с валютой заявки")
-    used = sum((a.amount for a in doc.allocations.exclude(status=V.REJECTED)), ZERO)
-    if used + amount > doc.amount:
-        raise err("allocation_exceeds_document", "Сумма распределений превышает сумму документа")
-    if DocumentAllocation.objects.filter(document=doc, request=req).exists():
-        raise err("duplicate_document", "Документ уже привязан к этой заявке", status=409)
-    confirms = data.get("confirms_receipt")
-    confirms = doc.doc_type in RECEIPT_DOC_TYPES if confirms is None else bool(confirms)
     if confirms and doc.doc_type not in RECEIPT_DOC_TYPES:
         raise err("document_does_not_confirm_receipt",
                   "Договор, счёт и платёжное поручение получение не подтверждают")
-    alloc = DocumentAllocation.objects.create(document=doc, request=req, amount=amount, confirms_receipt=confirms,
+    if DocumentAllocation.objects.filter(document=doc, request=req).exclude(status=V.REJECTED).exists():
+        raise err("duplicate_document", "Документ уже привязан к этой заявке", status=409)
+    if DocumentAllocation.objects.filter(document=doc, request=req).exists():
+        raise err("invalid_state", "Документ по этой заявке отклонён", status=409)
+    # Остаток документа считает и удерживает хранилище (блокировка документа + триггер БД):
+    # один расход не распределяется дважды, в том числе между заявками.
+    try:
+        document_services.allocate(stored, target_type="payment_request", target_id=req.pk, amount=amount, user=user)
+    except DomainError as exc:
+        if exc.code == "allocation_exceeds_document":
+            raise err("allocation_exceeds_document", "Сумма распределений превышает сумму документа") from exc
+        raise
+    alloc = DocumentAllocation.objects.create(document=doc, request=req, amount=amount, confirms_receipt=bool(confirms),
                                               received_on=data.get("received_on"), registered_by_id=uid,
                                               idempotency_key=idempotency_key)
     _refresh_statuses(req)
@@ -685,6 +789,28 @@ def register_document(request_id, data: dict, idempotency_key: str):
     audit.record("request.document_registered", object_type="payment_request", object_id=req.pk,
                  data={"allocation_id": str(alloc.pk), "doc_type": doc.doc_type})
     return alloc, req
+
+
+def _sync_storage(alloc, result, comment):
+    """Отражает результат проверки в хранилище: проверенный документ и его файлы неизменяемы;
+    отклонённое распределение освобождает сумму документа."""
+    stored = StoredDocument.objects.filter(pk=alloc.document.document_id).first()
+    if stored is None:
+        raise err("document_missing", "Документ не найден в хранилище", status=409)
+    if result == V.VERIFIED:
+        if stored.verification_status == "REJECTED":
+            raise err("invalid_state", "Документ отклонён", status=409)
+        if stored.verification_status == "REGISTERED":
+            received = alloc.received_on if alloc.confirms_receipt else stored.received_on
+            if stored.confirms_receipt and received is None:
+                raise err("received_on_required", "Укажите подтверждённую дату получения товара или услуги")
+            document_services.mark_verified(stored, verified_by=_actor(), received_on=received)
+    elif result == V.REJECTED:
+        row = stored.allocations.filter(target_type="payment_request", target_id=alloc.request_id).first()
+        if row is not None:
+            document_services.deallocate(row)
+        if stored.verification_status == "REGISTERED" and not stored.allocations.exists():
+            document_services.mark_rejected(stored, rejected_by=_actor(), reason=comment)
 
 
 def _can_verify(req) -> bool:
@@ -783,6 +909,7 @@ def verify_document(request_id, allocation_id, *, result, received_on=None, comm
         raise err("reason_required", "Укажите причину")
     elif result == V.REJECTED and not (_is_ceo() or alloc.status == V.PENDING_VERIFICATION):
         raise not_found()  # решение по расхождению принимает директор
+    _sync_storage(alloc, result, comment)
     alloc.status, alloc.comment = result, comment or ""
     alloc.verified_by_id, alloc.verified_at = current_user_id(), timezone.now()
     alloc.save()

@@ -1,5 +1,7 @@
 """Проекты, договоры, бюджеты и бюджетный контроль. Проводок не создаёт."""
 import datetime as dt
+import functools
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -32,11 +34,35 @@ ZERO = Decimal("0.00")
 
 def _require_ceo():
     if current_role() != "CEO":
-        raise DomainError("forbidden", "Действие доступно только генеральному директору", status=403)
+        raise DomainError("not_found", "Не найдено", status=404)  # закрытое неотличимо от несуществующего
 
 
 def _existing(model, key):
     return model.objects.filter(idempotency_key=key).first() if key else None
+
+
+def _create_once(model):
+    """Идемпотентное создание: одновременный повтор с тем же ключом получает первую запись, а не ошибку БД
+    (AUDIT_FINDINGS D-06). Тело выполняется в точке сохранения: при коллизии ключа побочные действия откатываются."""
+
+    def decorator(fn):
+        signature = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            key = signature.bind(*args, **kwargs).arguments.get("idempotency_key")
+            try:
+                with transaction.atomic():
+                    return fn(*args, **kwargs)
+            except (IntegrityError, DomainError):
+                found = model.objects.filter(idempotency_key=key).first() if key else None
+                if found is None:
+                    raise
+                return found, False
+
+        return wrapper
+
+    return decorator
 
 
 # ---------- Проекты ----------
@@ -51,6 +77,7 @@ TRANSITIONS = {
 REASON_REQUIRED = {"suspend", "cancel"}
 
 
+@_create_once(Project)
 def create_project(*, name, customer_id=None, description="", idempotency_key=None):
     _require_ceo()
     found = _existing(Project, idempotency_key)
@@ -114,6 +141,7 @@ def contract_has_operations(contract_id) -> bool:
     return any(check(contract_id) for check in _contract_operation_checks)
 
 
+@_create_once(Contract)
 def create_contract(project, data, idempotency_key=None):
     _require_ceo()
     found = _existing(Contract, idempotency_key)
@@ -145,6 +173,7 @@ def update_contract(contract, data):
     return contract
 
 
+@_create_once(ContractAmendment)
 def add_amendment(contract, data, idempotency_key=None):
     _require_ceo()
     found = _existing(ContractAmendment, idempotency_key)
@@ -176,6 +205,7 @@ def stage_due_date(stage, accepted_on: dt.date | None = None) -> dt.date | None:
     return base + dt.timedelta(days=stage.due_days or 0)
 
 
+@_create_once(ContractStage)
 def add_stage(contract, data, idempotency_key=None):
     _require_ceo()
     found = _existing(ContractStage, idempotency_key)
@@ -211,6 +241,7 @@ def _validate_lines(lines):
         seen.add(line["budget_item"])
 
 
+@_create_once(Budget)
 def create_budget(project, lines, warn_threshold_pct=None, idempotency_key=None):
     """Новая версия-черновик. Одновременно допускается один черновик на проект."""
     _require_ceo()
@@ -290,15 +321,21 @@ def _zero_provider(project_id, budget_item, exclude_request_id=None) -> Decimal:
 _occupancy_provider: Callable = _zero_provider
 
 
-def register_occupancy_provider(fn: Callable) -> None:
-    """fn(project_id, budget_item, exclude_request_id=None) -> Decimal (TJS)."""
-    global _occupancy_provider
+_base_provider: Callable = _zero_provider
+
+
+def register_occupancy_provider(fn: Callable, permanent: bool = False) -> None:
+    """fn(project_id, budget_item, exclude_request_id=None) -> Decimal (TJS).
+    permanent=True — провайдер приложения (модуль заявок): к нему возвращает reset_occupancy_provider."""
+    global _occupancy_provider, _base_provider
     _occupancy_provider = fn
+    if permanent:
+        _base_provider = fn
 
 
 def reset_occupancy_provider() -> None:
     global _occupancy_provider
-    _occupancy_provider = _zero_provider
+    _occupancy_provider = _base_provider
 
 
 @dataclass(frozen=True)
@@ -331,6 +368,13 @@ def check_budget(project_id, budget_item, amount_base, exclude_request_id=None) 
         line = None
         if budget is not None:
             line = BudgetLine.objects.select_for_update().filter(budget=budget, budget_item=budget_item).first()
+        if line is None:
+            # Статьи (или бюджета) нет — блокировать нечего, а параллельные утверждения обязаны идти по очереди:
+            # на уровне «budget» канона блокируется сам бюджет, а без него — проект.
+            if budget is not None:
+                Budget.objects.select_for_update().filter(pk=budget.pk).first()
+            else:
+                Project.objects.select_for_update().filter(pk=project_id).first()
         limit = line.amount if line else ZERO
         threshold = budget.warn_threshold_pct if budget else 100
         occupied = Decimal(_occupancy_provider(project_id, budget_item, exclude_request_id))
@@ -346,6 +390,7 @@ def check_budget(project_id, budget_item, amount_base, exclude_request_id=None) 
                            requested=amount_base, overrun=overrun, warn_threshold_pct=threshold, state=state)
 
 
+@_create_once(BudgetOverrunApproval)
 def approve_overrun(*, project_id, budget_item, amount, reason, payment_request_id=None, idempotency_key=None):
     """Разрешение CEO на превышение бюджета. Причина обязательна, запись неизменяема и идёт в аудит."""
     _require_ceo()

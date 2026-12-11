@@ -96,3 +96,51 @@
 - **Строгие правила до решения директора**: документы по заявкам с собственными оплатами бухгалтера проверяет CEO (вопрос 43); признание сверх max(утверждено, оплачено) запрещено; закрытие с непогашенным долгом 2010 запрещено; возврат поставщика — только в пределах аванса.
 - **Подотчёт**: деньги выдаются по конкретной заявке ответственному; оплатить из подотчёта можно только в пределах выданного по этой заявке; возврат поставщика бухгалтеру (`SUP_REFUND_ACC`) на оплаты не расходуется и блокирует закрытие до сдачи кассиру.
 - **Поступления**: наличные — только на `CEO_ON_HAND` (1005), безналичные — на `BANK`; поступление сначала гасит 1200 по договору, остаток — аванс 2020; приёмка — Дт 1200 / Кт 4010 и автозачёт аванса в той же транзакции. Строки модуля закрыты для не-CEO политикой RLS.
+
+## 9. Маршруты API для frontend (по факту кода, префикс `/api/v1`)
+
+Все командные POST требуют заголовок `Idempotency-Key`. Суммы — строки с двумя знаками. Закрытое для роли — 404.
+
+| Маршрут | Метод | Кто | Назначение |
+|---|---|---|---|
+| `/payment-requests` | GET, POST | все роли (видимость по роли) | список (фильтры `approval_status`, `payment_status`, `document_status`, `project_id`), создание |
+| `/payment-requests/{id}` | GET, PATCH | видящие заявку; правка — автор черновика | карточка с `totals`, `items`, `history` |
+| `/payment-requests/{id}/submit` · `withdraw` | POST | автор | отправка, отзыв |
+| `/payment-requests/{id}/return` · `reject` · `approve` · `approve-additional` · `assign` | POST | CEO | решение; `approve`: `approved_amount`, `allow_unfunded`, `allow_budget_overrun`, `overrun_reason`, `responsible_id`; `assign`: `responsible_id` |
+| `/payment-requests/{id}/cancel` | POST | CEO, автор до оплаты | отмена |
+| `/payment-requests/{id}/close-check` | GET | CEO, ACCOUNTANT | что мешает закрытию |
+| `/payment-requests/{id}/close` | POST | CEO; бухгалтер в пределах лимита | закрытие |
+| `/payment-requests/{id}/print` | GET | видящие заявку | печатная форма (HTML) |
+| `/payment-requests/{id}/payments` | GET, POST | GET — видящие; POST — CEO, CASHIER, ACCOUNTANT | оплата: `source_money_account_id`, `amount`, `paid_on`, `performed_outside_platform`, `violation_reason`, `confirm_not_duplicate` |
+| `/payment-requests/{id}/supplier-refunds` | GET, POST | как оплаты | возврат поставщика: `money_account_id`, `amount` |
+| `/payment-requests/{id}/documents` | GET, POST | видящие; POST — автор, ответственный, CEO, кассир-плательщик | регистрация документа: `file_ids` (обязательно; файлы заранее загружаются `POST /documents/files`), `doc_type`, `number`, `document_date`, `amount`, `document_amount`, `received_on`, `confirms_receipt`; либо `source_document_id` + `amount` для распределения уже зарегистрированного |
+| `/payment-requests/{id}/documents/{doc}/verify` | POST | CEO; бухгалтер — кроме заявок, которые оплачивал сам | `result`: `VERIFIED` (признаёт расход) или `DISCREPANCY`; `received_on`, `comment` |
+| `/payment-requests/{id}/documents/{doc}/reject` | POST | CEO; бухгалтер — до проверки | `reason` |
+| `/payment-requests/{id}/expense-recognitions` | GET | CEO, CASHIER, ACCOUNTANT | признанные расходы |
+| `/accountable/balances` | GET | CEO — все; сотрудник — своё | остатки подотчёта |
+| `/accountable/employees/{id}` | GET | CEO, сам сотрудник | карточка сотрудника |
+| `/accountable/issues` | GET, POST | POST — CEO, CASHIER | выдача: `payment_request_id`, `from_account_id`, `amount`, `purpose`, `report_due_date` |
+| `/accountable/issues/{id}/send` · `confirm-receipt` · `cancel` | POST | кассир / получатель / создавший | движение выдачи |
+| `/accountable/returns` | GET, POST | сотрудник | сдача остатка кассиру: `payment_request_id`, `amount`, `to_account_id` |
+| `/accountable/returns/{id}/confirm-receipt` | POST | кассир-получатель | подтверждение |
+| `/customer-receipts`, `/customer-receipts/{id}` | GET, POST | только CEO | поступление от заказчика |
+| `/work-acceptances`, `/work-acceptances/{id}` | GET, POST | только CEO | приёмка работ (выручка 4010, автозачёт аванса) |
+| `/customer-refunds` | GET, POST | только CEO | возврат аванса заказчику |
+| `/receivables` | GET | только CEO | дебиторка по договорам |
+
+Файлы документа: `allocation.files[] = {id, name, size, mime}`; содержимое — `GET /documents/files/{id}/content`
+(права = права на заявку).
+
+## 10. Изменения второго пакета (после слияния `documents` и `adjustments`)
+
+- Документ заявки — настоящий `documents.Document`: контрольную сумму считает хранилище, клиентские `file_sha256` и
+  `document_id` не принимаются; остаток документа удерживает `documents.allocate` (блокировка + триггер БД).
+- Проверка документа отмечает его проверенным в хранилище (файлы закрепляются); отклонение освобождает сумму.
+- Статус выдачи и возврата подотчёта подтягивается из передачи казначейства перед любым расчётом и показом.
+- Утверждения по проекту без строки бюджета идут по очереди (блокируется бюджет, без бюджета — проект).
+- Идемпотентность создания в `projects` устойчива к одновременному повтору (D-06); команды статуса проекта и
+  утверждение бюджета хранят ключ в общем хранилище `core.idempotency` (D-07); сервисы отвечают 404 (D-08).
+- Закрытие периода: модуль заявок добавляет пункты чек-листа (расхождения документов блокируют; оплаты сверх
+  лимита, незакрытые заявки, документы на проверке, сальдо 1210 и 2010 показываются как переходящие).
+- Проводки заявок закрыты для общего сторно корректировкой: сторно признанного расхода и оплаты требует команды в
+  модуле заявок (не сделано — см. отчёт).

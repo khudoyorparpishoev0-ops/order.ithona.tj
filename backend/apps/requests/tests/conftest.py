@@ -17,7 +17,7 @@ from apps.treasury.tests.conftest import bal, fund, make_accounts
 D = Decimal
 TODAY = business_today()
 __all__ = ["D", "TODAY", "as_user", "bal", "fund", "key", "make_request", "approved_request", "pay", "add_doc",
-           "verify"]
+           "verify", "upload_file", "PDF"]
 
 
 def key():
@@ -76,7 +76,30 @@ def pay(env, user, req, amount, account=None, **kw):
     return payment, req, warnings
 
 
+PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+
+@pytest.fixture(autouse=True)
+def _documents_storage(settings, tmp_path):
+    settings.DOCUMENTS_STORAGE = "local"
+    settings.DOCUMENTS_ROOT = str(tmp_path / "documents")
+    settings.DOCUMENTS_SCANNER = "null"
+    settings.DOCUMENTS_SCAN_FAIL_CLOSED = False
+    services.ensure_document_access()
+
+
+def upload_file(user, content=None, name="doc.pdf"):
+    """Загрузка файла в хранилище от имени пользователя; содержимое по умолчанию уникально."""
+    from apps.documents import services as document_services
+
+    content = content or PDF + uuid.uuid4().bytes
+    with as_user(user):
+        return document_services.upload(user, name=name, content=content).file
+
+
 def add_doc(env, user, req, amount, doc_type="WAYBILL", number=None, **kw):
+    if "source_document_id" not in kw and "file_ids" not in kw:
+        kw["file_ids"] = [upload_file(user, kw.pop("content", None)).pk]
     data = {"doc_type": doc_type, "number": number or f"Н-{uuid.uuid4().hex[:8]}", "document_date": TODAY,
             "amount": D(amount), "received_on": TODAY, **kw}
     with as_user(user):

@@ -32,7 +32,7 @@ def seed_defaults(company_id) -> int:
 
 def _require_ceo():
     if current_role() != "CEO":
-        raise DomainError("forbidden", "Действие доступно только генеральному директору", status=403)
+        raise DomainError("not_found", "Не найдено", status=404)
 
 
 def create_category(data):

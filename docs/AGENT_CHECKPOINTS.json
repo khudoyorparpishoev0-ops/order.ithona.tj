@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-11T21:01:52+00:00",
- "integration_head": "e5fcb00",
+ "generated": "2026-12-11T21:18:19+00:00",
+ "integration_head": "cee35bd",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "3e393b6",
-   "head_subject": "A1: дефекты D-02/D-03/D-04, троттлинг анонимов, общие помощники core",
-   "ahead_of_integration": "1",
+   "head": "d08e047",
+   "head_subject": "A1-06: модуль documents — защищённое хранилище файлов и первичные документы",
+   "ahead_of_integration": "2",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
@@ -62,8 +62,8 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "0d7c4dc",
-   "head_subject": "A2-02: казначейство (treasury) — счета, передачи через 1040, резервы, обмен, сверка, API",
+   "head": "2ce63b9",
+   "head_subject": "Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
@@ -98,9 +98,9 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "e5fcb00",
-   "head_subject": "Merge remote-tracking branch 'origin/agent/02-financial-core' into claude/magical-pasteur-brkj49",
-   "ahead_of_integration": "0",
+   "head": "1d72979",
+   "head_subject": "R-01, R-02, R-03: заявки, оплаты (Дт 1210), документы и признание расхода после проверки, закрытие, подотчёт",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
@@ -152,22 +152,22 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "fa92b85",
-   "head_subject": "Integrate frontend account screens, API contract v0.3; fix root gitignore hiding frontend/src/lib",
+   "head": "2ce63b9",
+   "head_subject": "Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
     "updated": "2026-12-11",
-    "current_task": "нет — задание «контракт API v0.3 + экраны учётной записи + CSRF + общие список/форма + e2e-real» выполнено",
-    "last_completed": "API_SPECIFICATION v0.3 (9 изменений A03, fact_date, резерв по фонду, auth сверен с кодом); frontend: CSRF через GET /auth/csrf, экраны P-003…P-006 и вход по резервному коду, диалог step-up в API-клиенте, HTTP 404, общие DataList и ServerForm, scripts/e2e-real.sh",
+    "current_task": "нет — задание «frontend на фактическом API identity + e2e-real с 2FA + пользователи + справочники/проекты/бюджеты» выполнено",
+    "last_completed": "Клиент приведён к коду backend/apps/identity/api (вход, временный пароль, привязка и проверка 2FA, резервные коды, step-up, сессии); экран пользователей P-183; поставщики P-085, заказчики P-075, проекты P-065/066/070, договор и этапы P-067, бюджет P-068, контроль бюджетов P-069; словарь интерфейса по ролям; API_SPECIFICATION v0.4 (§2, §11, §12 по коду)",
     "remaining": [
-     "Экраны модулей T1 с реальными данными (кассы, заявки) на DataList/ServerForm",
-     "P-007 история входов, P-008 настройки уведомлений, P-009 экран блокировки — пока заглушки",
-     "Сверить формы 2FA/сессий/смены пароля с фактическим кодом AGENT-01 после слияния (сейчас по контракту, проверены на mock)",
-     "Обязательная смена пароля и привязка 2FA при первом входе — признак в ответе login (mfa_enrolled) уточнить у AGENT-01",
-     "Замена нейтральных токенов на утверждённый дизайн Claude Designer",
-     "Проверка доступности (axe) и визуальные снимки после получения дизайна"
+     "Карточки P-086 (поставщик), P-076 (заказчик), P-184 (пользователь: смена временного пароля set-password) — заглушки; изменение поставщика/заказчика (PATCH) в интерфейсе не сделано",
+     "Допсоглашения к договору и разрешения на превышение бюджета (API есть, экрана нет)",
+     "P-007 история входов (API /security/login-attempts есть, только CEO), P-008, P-009 — заглушки",
+     "Экраны касс, заявок, подотчёта — после API AGENT-02/03",
+     "Тексты ошибок сервера приходят только на русском: для en/tg показывается русский текст там, где нет своего перевода по коду ошибки",
+     "Замена нейтральных токенов на утверждённый дизайн Claude Designer; проверка доступности (axe)"
     ],
     "changed_files": [
      "docs/UI_PAGE_MAP.md",
@@ -192,39 +192,40 @@
      "T3": 8
     },
     "test_results": {
-     "build": "next build 15.5.29 — ✓ Compiled successfully, 11 маршрутов",
+     "build": "next build 15.5.29 — ✓ Compiled successfully",
      "lint": "✔ No ESLint warnings or errors",
      "typecheck": "tsc --noEmit — без ошибок",
-     "unit": "vitest: Test Files 7 passed (7), Tests 65 passed (65)",
-     "e2e": "playwright против mock-API: 30 passed",
-     "e2e_real": "scripts/e2e-real.sh против Django+PostgreSQL (БД fin_e2e_a04): 8 passed, 0 failed; шаг 2FA в backend отсутствует (HTTP 404) — не проверялся",
-     "npm_audit_prod": "found 0 vulnerabilities (override вложенного postcss в next до 8.5.35)"
+     "unit": "vitest: Test Files 8 passed (8), Tests 75 passed (75)",
+     "e2e": "playwright против mock-API: 33 passed",
+     "e2e_real": "scripts/e2e-real.sh против Django+PostgreSQL (БД fin_e2e_a04, MFA_FRESH_SECONDS=15): e2e-real: 19 passed, 0 failed",
+     "npm_audit_prod": "см. предыдущую сдачу: 0 (зависимости не менялись)"
     },
     "known_issues": [
      "Таджикские названия — рабочий перевод, глоссарий не утверждён",
-     "Экраны 2FA, сессий, смены пароля, настроек профиля работают по контракту и проверены только на mock: backend-маршрутов ещё нет",
-     "npm audit (с dev-зависимостями) сообщает замечания в инструментах разработки; в рабочей сборке — 0",
-     "override postcss внутри next — отступление от набора зависимостей, протестированного Next; сборка и e2e зелёные"
+     "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
+     "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
+     "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
+     "Сценарий e2e-real ждёт смены шага TOTP (код одноразовый) — прогон занимает около 2–3 минут"
     ],
     "dependencies": [
-     "AGENT-01: /auth/2fa/verify (code | recovery_code), /auth/2fa/setup, /auth/2fa/confirm, /auth/step-up, код отказа fresh_mfa_required, /auth/password/change, /auth/me/preferences, /auth/sessions и …/revoke, признак mfa_enrolled в ответе login",
-     "AGENT-02/03: эндпоинты модулей T1 (курсорная пагинация §1.5)",
-     "Директор: утверждение дизайна и фирменных цветов"
+     "AGENT-01: 404 вместо 403 для закрытых ролям маршрутов identity; локализация message",
+     "AGENT-02/03: API касс, передач, заявок, подотчёта",
+     "Директор: утверждение дизайна и фирменных цветов; открытый вопрос 35 (поставщики для бухгалтера)"
     ],
-    "next_action": "После слияния 2FA AGENT-01: прогнать scripts/e2e-real.sh до полной сессии, поправить расхождения форм; затем панели ролей P-010…P-014 и экраны касс/заявок"
+    "next_action": "Панели ролей P-010…P-014 и экраны касс/заявок по мере готовности API; карточки P-086/P-076/P-184"
    }
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "d84c6f9",
-   "head_subject": "Integrate counterparties, expenses, projects and budgets (backend 141 passed)",
+   "head": "2ce63b9",
+   "head_subject": "Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-12",
     "branch": "agent/05-ai-audit-qa",
     "current_task": null,
-    "last_completed": "A5-01 (инфраструктура tests/, контрактные тесты ledger — пропускаются до реализации), начало A5-03 (RLS, аудит, курсы, вход, deny-by-default, каркас матрицы RBAC), начало A5-10 (учения восстановления на уровне PostgreSQL)",
+    "last_completed": "Независимая приёмка модулей AGENT-03 (counterparties, expenses, projects): матрица RBAC для 38 новых пар маршрут×метод, тесты конфиденциальности, бюджетного контроля, параллельности; регистрация маркеров для совместного запуска",
     "remaining": [
      "A5-01: первый реальный прогон tests/financial после сдачи apps.ledger (подгонка имён под факт. код)",
      "A5-03: пополнять rbac_matrix.py с каждым новым маршрутом; объектный уровень; прогон под соединением fin_app",
@@ -239,20 +240,24 @@
      "docs/AUDIT_FINDINGS.md",
      "docs/checkpoints/agent-05.json"
     ],
-    "last_commit": "aee5adb (тесты) + следующий коммит документов в agent/05-ai-audit-qa",
-    "test_results": "12.12.2026 01:34: 59 passed, 3 skipped, 1 xfailed in 14.34s (pytest -q ../tests); тесты AGENT-01: 33 passed; 0 из 72 сценариев закрыто полностью, T-33/T-36/T-39 частично",
+    "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки модулей AGENT-03)",
+    "test_results": "12.12.2026 02:11: 371 passed, 3 skipped, 2 xfailed in 211.42s (pytest -q ../tests); совместно с backend: 512 passed, 3 skipped, 2 xfailed; 0 из 72 сценариев закрыто полностью, T-10/T-33/T-36/T-39 частично",
     "errors_found": [
      "D-01 rls_context маскирует исходную ошибку БД (xfail)",
      "D-02 identity_user и core_company без RLS",
      "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
      "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
-     "D-05 шаг 2FA не реализован"
+     "D-05 шаг 2FA не реализован",
+     "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
+     "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
+     "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
+     "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)"
     ],
     "dependencies": [
      "apps.ledger и apps.treasury (AGENT-02)",
      "шаг 2FA и резервный контур (AGENT-01)"
     ],
-    "next_action": "После слияния apps.ledger: cd backend && TEST_DB_SUFFIX=a05 /home/user/.venvs/fin/bin/pytest -q ../tests/financial — убедиться, что тесты перестали пропускаться, и разобрать расхождения с контрактом"
+    "next_action": "После слияния apps.ledger/treasury/requests: пополнить rbac_matrix.py (страж укажет недостающие маршруты), снять пропуск с tests/financial/test_ledger_invariants.py, проверить занятость бюджета по решению №28 на настоящих заявках; после исправления D-06 снять xfail"
    }
   }
  }

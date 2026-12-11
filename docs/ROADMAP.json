@@ -1053,14 +1053,14 @@
    "deps": [
     "A1-04"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "14.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "тесты модуля пройдены (backend 141 passed, прогон координатора); независимая матрица прав — в работе у AGENT-05",
+   "verified": true,
+   "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1073,14 +1073,14 @@
    "deps": [
     "A3-01"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "13.12",
    "planned_end": "15.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "тесты модуля пройдены (backend 141 passed, прогон координатора); независимая матрица прав — в работе у AGENT-05",
+   "verified": true,
+   "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1135,14 +1135,14 @@
    "deps": [
     "A2-01"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "13.12",
    "planned_end": "14.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "тесты модуля пройдены (backend 141 passed, прогон координатора); независимая матрица прав — в работе у AGENT-05",
+   "verified": true,
+   "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"

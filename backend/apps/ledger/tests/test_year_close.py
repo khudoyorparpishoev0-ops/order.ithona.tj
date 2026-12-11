@@ -240,3 +240,45 @@ def test_history_switch_and_reconciliation_api(company, ceo, users, acc, api_cli
                    {"reason": "x", "items": [{"account": "3090", "side": "DEBIT", "amount": "1.00"}]})
     assert bad.status_code == 422
     assert "float" not in json.dumps(ok.json())
+
+
+def test_history_summary_provisional_and_reconciliation_reading(company, ceo, users, acc, api_client_for):  # noqa: F811
+    """Чтение сводки истории и временных остатков, ввод фактических остатков для сверки на 31.12.2026."""
+    provisional(ceo, company, acc.office)
+    actuals = {"items": [
+        {"account": "1020", "amount": "1005.00", "money_account_id": str(acc.office.pk), "note": "пересчёт кассы"},
+        {"account": "2010", "amount": "150.00", "counterparty_id": str(SUPPLIER)}]}
+    for role in ("ACCOUNTANT", "CASHIER", "CHIEF_ENGINEER", "REQUESTER"):  # для остальных ролей раздела нет
+        other = api_client_for(role)
+        for url in ("history/summary", "history/provisional-balances", "history/reconciliation"):
+            assert other.get(f"/api/v1/{url}").status_code == 404
+        assert other.put("/api/v1/history/reconciliation", actuals, format="json").status_code == 404
+    c = api_client_for("CEO")
+    summary = c.get("/api/v1/history/summary").json()
+    assert (summary["mode"], summary["provisional_entries"], summary["historical_entries"], summary["year_closed"],
+            summary["invariant_ok"]) == ("PROVISIONAL", 2, 0, False, True)
+    prov = c.get("/api/v1/history/provisional-balances").json()["results"]
+    assert sorted((p["account"], p["side"], p["amount"]) for p in prov) == [
+        ("1020", "DEBIT", "1000.00"), ("2010", "CREDIT", "150.00")]
+    assert {p["counterparty_id"] for p in prov if p["account"] == "2010"} == {str(SUPPLIER)}
+    stale = api_client_for("CEO", fresh_mfa=False).put("/api/v1/history/reconciliation", actuals, format="json")
+    assert stale.status_code == 403
+    bad = c.put("/api/v1/history/reconciliation", {"items": [{"account": "6010", "amount": "1.00"}]}, format="json")
+    assert bad.status_code == 422  # сверяются только активы и обязательства
+    before = JournalEntry.unscoped.filter(company=company).count()
+    rec = c.put("/api/v1/history/reconciliation", actuals, format="json")
+    assert rec.status_code == 200, rec.content
+    items = {i["account"]: (i["calculated"], i["actual"], i["difference"]) for i in rec.json()["items"]}
+    assert items == {"1020": ("1000.00", "1005.00", "5.00"), "2010": ("150.00", "150.00", "0.00")}
+    assert (rec.json()["as_of"], rec.json()["open_differences"]) == ("2026-12-31", 1)
+    assert JournalEntry.unscoped.filter(company=company).count() == before  # ввод факта учёт не меняет
+    assert bal(acc.office) == D("1000.00")
+    fixed = {"items": [{"account": "1020", "amount": "1000.00", "money_account_id": str(acc.office.pk)}]}
+    again = c.put("/api/v1/history/reconciliation", fixed, format="json").json()  # повторный ввод заменяет значение
+    assert (len(again["items"]), again["open_differences"]) == (2, 0)
+
+    switch(ceo, company, history(acc.office))
+    summary = c.get("/api/v1/history/summary").json()
+    assert (summary["mode"], summary["confirmed_entries"], summary["unconfirmed_entries"],
+            summary["import_batches"]) == ("HISTORICAL", 1, 2, 1)
+    assert c.get("/api/v1/history/provisional-balances").json()["results"] == []

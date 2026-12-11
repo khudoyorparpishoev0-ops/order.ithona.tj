@@ -1,7 +1,8 @@
 """Корректировки: запрос → утверждение директором → сторно/корректирующая проводка (канон §1.3, ТЗ §26).
 
 Утверждение и проведение — одна транзакция: REQUESTED → APPROVED → проводки → POSTED. Ошибка проведения
-откатывает и утверждение. Порядок блокировок (канон §1.5): денежные счета → строка корректировки.
+откатывает и утверждение. Порядок блокировок (канон §1.5): блокировки владельца объекта
+(adjustments.hooks, payment_request → budget) → денежные счета → строка корректировки.
 """
 import datetime as dt
 import uuid
@@ -22,6 +23,7 @@ from apps.treasury import selectors as treasury_selectors
 from apps.treasury import services as treasury
 from apps.treasury.models import ReconciliationStatus, TransferStatus
 
+from . import hooks as owner_hooks
 from .exceptions import AdjustmentError, InvalidState, NotAdjustable, NotFound
 from .models import AdjustmentKind, AdjustmentRequest, AdjustmentStatus, TargetType
 from .policies import can_request, is_ceo
@@ -211,6 +213,7 @@ def _post_entry_adjustment(adj, actor_id, money_ids):
     reversal = ledger.reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=adj.pk,
                                     idempotency_key=f"adj:{adj.pk}:reversal", entry_date=date, reason=adj.reason)
     adj.reversal_entry_id = reversal.pk
+    correct = None
     if adj.kind == AdjustmentKind.CORRECTION:
         correct = ledger.post_entry(
             company_id=company_id, actor_id=actor_id, operation_type="CORRECTION", entry_date=date,
@@ -220,6 +223,9 @@ def _post_entry_adjustment(adj, actor_id, money_ids):
             approved_by_id=actor_id, adjustment_id=adj.pk, is_historical=entry.is_historical,
             doc_confirmation=entry.doc_confirmation, import_batch_id=entry.import_batch_id)
         adj.result_entry_id = correct.pk
+    # владелец объекта пересчитывает свои показатели в этой же транзакции; его ошибка откатывает всё
+    owner_hooks.run_after(company_id=company_id, actor_id=actor_id, adjustment=adj, entry=entry, reversal=reversal,
+                          correction=correct)
 
 
 def _post_cash_adjustment(adj, actor_id, money_ids):
@@ -258,6 +264,13 @@ def approve_adjustment(*, company_id, actor_id, adjustment_id, comment="", resol
     adj = AdjustmentRequest.unscoped.filter(company_id=company_id, pk=adjustment_id).first()
     if adj is None:
         raise NotFound("Корректировка не найдена")
+    if adj.status == AdjustmentStatus.POSTED:
+        return adj
+    if adj.target_type == TargetType.JOURNAL_ENTRY and adj.status == AdjustmentStatus.REQUESTED:
+        # блокировки владельца (payment_request → budget) — до денежных счетов, канон §1.5
+        target = JournalEntry.unscoped.filter(company_id=company_id, pk=adj.target_id).first()
+        if target is not None:
+            owner_hooks.run_before(company_id=company_id, actor_id=actor_id, adjustment=adj, entry=target)
     money_ids = _money_ids(company_id, adj)
     if money_ids:
         ledger_hooks.run_lock_hooks(company_id, money_ids)

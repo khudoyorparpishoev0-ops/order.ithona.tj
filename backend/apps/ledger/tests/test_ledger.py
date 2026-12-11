@@ -115,6 +115,7 @@ def _raw_entry(company, ceo, debit, credit):
                               side="CREDIT", currency="TJS", amount=credit, fx_rate=1, amount_base=credit,
                               entry_date=DAY))
     EntryLine.unscoped.bulk_create(rows)
+    JournalEntry.unscoped.filter(pk=entry.pk).update(lines_sealed=True)  # как делает сервис после записи строк
     return entry
 
 
@@ -129,6 +130,51 @@ def test_l02_db_trigger_accepts_balanced(company, ceo):
     with transaction.atomic():
         _raw_entry(company, ceo, D("50.00"), D("50.00"))
         sql("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+def test_d15_posted_entry_is_sealed_against_new_lines_and_fake_reversal(company, ceo):
+    """D-15: к проведённой проводке нельзя дописать строки; REVERSED — только со ссылкой на её собственное сторно;
+    незапечатанная проводка не фиксируется."""
+    entry, other = post(company, ceo), post(company, ceo)
+    assert entry.lines_sealed
+    line = EntryLine.unscoped.filter(entry=entry).first()
+    for side in ("DEBIT", "CREDIT"):  # сбалансированная пара строк — всё равно изменение проведённого
+        with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():
+            EntryLine.unscoped.create(
+                company=company, entry=entry, line_no=10 + len(side), account=line.account,
+                account_code=line.account_code, side=side, currency="TJS", amount=D("5.00"), fx_rate=1,
+                amount_base=D("5.00"), entry_date=entry.entry_date)
+    assert EntryLine.unscoped.filter(entry=entry).count() == 2
+    with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():
+        sql("UPDATE ledger_journal_entry SET status = 'REVERSED', reversed_by_id = %s WHERE id = %s",
+            [other.pk, entry.pk])
+    with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():  # «распечатать» нельзя
+        sql("UPDATE ledger_journal_entry SET lines_sealed = false WHERE id = %s", [entry.pk])
+    with pytest.raises(DatabaseError, match="unsealed_entry"), transaction.atomic():
+        raw = JournalEntry.unscoped.create(
+            company=company, number=998, fiscal_year=2026, entry_date=DAY, operation_type="CORRECTION",
+            idempotency_key=f"raw-{uid()}", fingerprint="x", created_by=ceo)
+        for i, side in enumerate(("DEBIT", "CREDIT"), start=1):
+            EntryLine.unscoped.create(
+                company=company, entry=raw, line_no=i, account=line.account, account_code=line.account_code,
+                side=side, currency="TJS", amount=D("5.00"), fx_rate=1, amount_base=D("5.00"), entry_date=DAY)
+        sql("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+def test_d10_confidential_entries_use_separate_number_series(company, ceo):
+    """D-10: скрытые проводки директора не «съедают» номера общего ряда."""
+    first = post(company, ceo)
+    for _ in range(3):
+        secret = post(company, ceo, [Line("3090", "DEBIT", D("5")), Line("2050", "CREDIT", D("5"))], op="CORRECTION")
+    second = post(company, ceo)
+    assert second.number - first.number == 1
+    assert secret.is_confidential and secret.number > 1_000_000_000
+
+
+@pytest.mark.parametrize("table", ["ledger_journal_entry", "ledger_account", "ledger_fiscal_period",
+                                   "ledger_opening_source"])
+def test_d16_app_role_has_no_delete_privilege(company, table):
+    assert sql("SELECT has_table_privilege('fin_app', %s, 'DELETE')", [table])[0][0] is False
 
 
 # ------------------------------------------------------------------ L-03

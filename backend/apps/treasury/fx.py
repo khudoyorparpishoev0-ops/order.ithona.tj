@@ -20,7 +20,14 @@ from apps.ledger.models import EntryLine, PeriodType
 from apps.ledger.services import Line, business_today
 
 from .balances import lock_accounts
-from .exceptions import Forbidden, FxLimitExceeded, FxRateRequired, NbtNotConfigured, TreasuryError
+from .exceptions import (
+    Forbidden,
+    FxLimitExceeded,
+    FxRateRequired,
+    FxRevaluationBackdated,
+    NbtNotConfigured,
+    TreasuryError,
+)
 from .models import FxRevaluation, MoneyAccount, RevaluationTrigger
 
 CENT = Decimal("0.01")
@@ -200,6 +207,18 @@ def revalue(*, company_id, actor_id, as_of: dt.date, idempotency_key: str, curre
         if any(r.as_of != as_of for r in existing):
             raise ledger.IdempotencyConflict("Ключ идемпотентности уже использован с другим содержимым")
         return existing
+    if trigger == RevaluationTrigger.MANUAL:
+        # Строгий вариант: ручная переоценка задним числом не выполняется, если после её даты валюта уже
+        # двигалась — более поздние списания посчитаны от прежней балансовой стоимости, и поправка легла бы на
+        # остаток, которого на счёте может уже не быть. Переоценка при закрытии месяца допускается: остаток
+        # стоимости без валюты снимает следующая переоценка (итог 4030 + 4031 − 6050 − 6051 остаётся верным).
+        later = EntryLine.unscoped.filter(company_id=company_id, entry_date__gt=as_of).exclude(currency=BASE).exclude(
+            amount=0)
+        if currencies:
+            later = later.filter(currency__in=currencies)
+        if later.exists():
+            raise FxRevaluationBackdated("После даты переоценки уже есть движения валюты: переоценка задним числом "
+                                         "выполняется только закрытием месяца")
     money_ids = list(MoneyAccount.unscoped.filter(company_id=company_id).exclude(currency=BASE)
                      .values_list("pk", flat=True))
     lock_accounts(company_id, money_ids)  # остатки не меняются между расчётом и проведением

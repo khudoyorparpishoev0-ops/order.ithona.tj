@@ -9,6 +9,9 @@ urlpatterns = [
     path("periods/<uuid:pk>/reopen", v.PeriodReopenView.as_view(), name="period-reopen"),
     path("history/opening-source", v.OpeningSourceView.as_view(), name="opening-source"),
     path("history/switch-opening-source", v.SwitchOpeningSourceView.as_view(), name="switch-opening-source"),
+    path("history/summary", v.HistorySummaryView.as_view(), name="history-summary"),
+    path("history/provisional-balances", v.ProvisionalBalancesView.as_view(), name="history-provisional-balances"),
+    path("history/reconciliation", v.HistoryReconciliationView.as_view(), name="history-reconciliation"),
     path("history/reconciliation/approve", v.HistoryReconciliationApproveView.as_view(),
          name="history-reconciliation-approve"),
 ]

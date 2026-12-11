@@ -2,7 +2,7 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-12",
-  "current_task": "Волна 5: итоговый прогон",
+  "current_task": "— (волна 5 сдана, ждёт приёмки координатора)",
   "last_completed_task": "D-17 (скрытая сторона передачи), события аудита казначейства и резервов, интеграционный тест копии backup.sh, запрет исторических проводок в обход после замены источника, сверка документов с кодом",
   "remaining_tasks": [
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
@@ -16,8 +16,8 @@
     "docs/LEDGER_IMPLEMENTATION_NOTES.md",
     "docs/checkpoints/agent-02.json"
   ],
-  "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
-  "test_results": "полный прогон backend на итоговом коде: 518 passed in 548.08s (0:09:08); ruff: All checks passed!; makemigrations --check: No changes detected",
+  "last_commit": "06a537f (код и заметки); см. git log agent/02-financial-core",
+  "test_results": "полный прогон backend на 06a537f: 542 passed, 1 skipped in 595.95s (0:09:55); ruff: All checks passed!; makemigrations --check: No changes detected. Тесты каталога tests/ (AGENT-05) с этими изменениями не запускались",
   "known_issues": [
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",

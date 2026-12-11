@@ -87,6 +87,24 @@ def _require_ceo():
         raise Forbidden("Действие доступно только генеральному директору")
 
 
+def _posted_before(company_id, idempotency_key) -> bool:
+    """Повтор команды с тем же ключом: проводка уже есть, второе событие аудита не пишется."""
+    return JournalEntry.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).exists()
+
+
+def _audit_entry(action, company_id, actor_id, entry, **data):
+    """Событие команды в хеш-цепочке аудита — после post_entry (единый порядок блокировок с журналом)."""
+    audit.record(action, company_id=company_id, actor_id=actor_id, object_type="journal_entry",
+                 object_id=str(entry.pk), data={"operation_type": entry.operation_type, **data})
+
+
+def _audit_reservation(action, r, actor_id, delta, reason):
+    audit.record(action, company_id=r.company_id, actor_id=actor_id, object_type="reservation", object_id=str(r.pk),
+                 data={"payment_request_id": str(r.payment_request_id), "currency": r.currency,
+                       "delta": str(delta), "amount": str(r.amount), "funding_mode": r.funding_mode,
+                       "reason": reason})
+
+
 def _positive(amount) -> Decimal:
     value = money(amount)
     if value != Decimal(str(amount)):
@@ -273,11 +291,15 @@ def set_opening_balance(*, company_id, actor_id, money_account_id, amount, entry
             raise FxRateRequired("Не задан курс валюты на дату остатка")
         base = (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
     lock_accounts(company_id, [acc.pk])
-    return ledger.post_opening_provisional(
+    replay = _posted_before(company_id, idempotency_key)
+    entry = ledger.post_opening_provisional(
         company_id=company_id, actor_id=actor_id, entry_date=entry_date, idempotency_key=idempotency_key,
         scope_id=acc.pk,
         lines=[_money_line(acc, "DEBIT", amount, base), Line("3090", "CREDIT", base)],
     )
+    if not replay:
+        _audit_entry("treasury.opening_balance_set", company_id, actor_id, entry, money_account_id=str(acc.pk))
+    return entry
 
 
 # ---------------------------------------------------------------- передачи
@@ -393,10 +415,6 @@ def send_transfer(*, company_id, actor_id, transfer_id, idempotency_key) -> Tran
         raise InvalidState("Передача уже отправлена или отменена")
     src = accounts[src_id]
     base = carrying_base(src, _balance_row(src), t.amount)
-    if t.kind == TransferKind.ADVANCE_ISSUE:
-        # Деньги покидают фонд компании — резерв заявки уменьшается в момент выдачи (ACCOUNTING_RULES §3).
-        consume_reservation(company_id=company_id, actor_id=actor_id, payment_request_id=t.payment_request_id,
-                            amount=t.amount, reason=f"Выдача под отчёт, передача №{t.number}")
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=SEND_OP[t.kind], entry_date=business_today(),
         idempotency_key=f"transfer:{t.pk}:send", source_type="transfer", source_id=t.pk,
@@ -404,6 +422,11 @@ def send_transfer(*, company_id, actor_id, transfer_id, idempotency_key) -> Tran
         lines=[_money_line(transit, "DEBIT", t.amount, base, t.payment_request_id),
                _money_line(src, "CREDIT", t.amount, base, t.payment_request_id)],
     )
+    if t.kind == TransferKind.ADVANCE_ISSUE:
+        # Деньги покидают фонд компании — резерв заявки уменьшается в момент выдачи (ACCOUNTING_RULES §3).
+        # После проводки: единый порядок «счета → журнал аудита → резерв», как у прямой оплаты заявки.
+        consume_reservation(company_id=company_id, actor_id=actor_id, payment_request_id=t.payment_request_id,
+                            amount=t.amount, reason=f"Выдача под отчёт, передача №{t.number}", entry_id=entry.pk)
     t.amount_base, t.send_entry, t.send_key = base, entry, idempotency_key
     t.sent_at = timezone.now()
     t.status = TransferStatus.AWAITING_CONFIRMATION
@@ -450,9 +473,6 @@ def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idem
     dst = accounts[dst_id]
     full = received == t.amount
     base = t.amount_base if full else (t.amount_base * received / t.amount).quantize(CENT, rounding=ROUND_HALF_UP)
-    if t.kind == TransferKind.ADVANCE_RETURN and received > 0:
-        restore_reservation(company_id=company_id, actor_id=actor_id, payment_request_id=t.payment_request_id,
-                            amount=received, reason=f"Возврат в кассу, передача №{t.number}")
     entry = None
     if received > 0:
         op = RECEIVE_OP[t.kind] if full or t.kind != TransferKind.REGULAR else "TRANSFER_RECEIVE_PART"
@@ -463,6 +483,9 @@ def confirm_transfer(*, company_id, actor_id, transfer_id, received_amount, idem
             lines=[_money_line(dst, "DEBIT", received, base, t.payment_request_id),
                    _money_line(transit, "CREDIT", received, base, t.payment_request_id)],
         )
+    if t.kind == TransferKind.ADVANCE_RETURN and received > 0:
+        restore_reservation(company_id=company_id, actor_id=actor_id, payment_request_id=t.payment_request_id,
+                            amount=received, reason=f"Возврат в кассу, передача №{t.number}")
     t.to_account, t.to_confidential = (None if dst.is_confidential else dst), dst.is_confidential
     t._pending_hidden = (None, dst.pk if dst.is_confidential else None)
     t.received_amount, t.receive_entry, t.confirm_key = received, entry, idempotency_key
@@ -616,6 +639,7 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
     if acc.kind != kind:
         raise TreasuryError("Тип операции не соответствует виду счёта")
     base = carrying_base(acc, _balance_row(acc), amount)
+    replay = _posted_before(company_id, idempotency_key)
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, source_type="payment_request" if payment_request_id else "",
@@ -628,7 +652,10 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
             _money_line(acc, "CREDIT", amount, base, payment_request_id),
         ],
     )
-    if over_limit:
+    if not replay:
+        _audit_entry("treasury.payment_made", company_id, actor_id, entry, money_account_id=str(acc.pk),
+                     payment_request_id=str(payment_request_id or ""), over_limit=bool(over_limit))
+    if over_limit and not replay:
         audit.record("treasury.payment_over_limit", company_id=company_id, actor_id=actor_id,
                      object_type="journal_entry", object_id=str(entry.pk),
                      data={"payment_request_id": str(payment_request_id or "")})
@@ -657,9 +684,13 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
                  fx_rate_date=credit_line.fx_rate_date, money_account_id=acc.pk,
                  employee_id=acc.employee_id if acc.kind == K.ACCOUNTABLE else None,
                  payment_request_id=credit_line.payment_request_id)
-    return ledger.post_entry(
+    replay = _posted_before(company_id, idempotency_key)
+    entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, lines=[debit, credit_line])
+    if not replay:
+        _audit_entry("treasury.money_received", company_id, actor_id, entry, money_account_id=str(acc.pk))
+    return entry
 
 
 # Выплаты со счёта, не являющиеся оплатой поставщику (та идёт через pay_from_account и 1210).
@@ -701,10 +732,14 @@ def pay_out_from_account(*, company_id, actor_id, money_account_id, amount, debi
                 lines.append(Line("4030", "CREDIT", diff))
             elif diff < 0:
                 lines.append(Line("6050", "DEBIT", -diff))
-    return ledger.post_entry(
+    replay = _posted_before(company_id, idempotency_key)
+    entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, approved_by_id=approved_by_id,
         source_type=source_type, source_id=source_id, lines=lines)
+    if not replay:
+        _audit_entry("treasury.money_paid_out", company_id, actor_id, entry, money_account_id=str(acc.pk))
+    return entry
 
 
 # ---------------------------------------------------------------- резервы и фонд валюты
@@ -768,6 +803,7 @@ def create_reservation(*, company_id, actor_id, payment_request_id, currency, am
                                     created_by_id=actor_id)
     ReservationEvent.unscoped.create(company_id=company_id, reservation=r, delta=amount, reason="Утверждение заявки",
                                      created_by_id=actor_id)
+    _audit_reservation("treasury.reservation_created", r, actor_id, amount, "Утверждение заявки")
     return r
 
 
@@ -785,6 +821,8 @@ def _change(r, delta, reason, actor_id, entry_id):
     r.save(update_fields=["amount"])
     ReservationEvent.unscoped.create(company_id=r.company_id, reservation=r, delta=delta, reason=reason,
                                      entry_id=entry_id, created_by_id=actor_id)
+    _audit_reservation("treasury.reservation_consumed" if delta < 0 else "treasury.reservation_restored", r,
+                       actor_id, delta, reason)
     return r
 
 
@@ -816,6 +854,7 @@ def release_reservation(*, company_id, actor_id, payment_request_id, reason):
     _change(r, -r.amount, reason, actor_id, None)
     r.status, r.released_at = ReservationStatus.RELEASED, timezone.now()
     r.save(update_fields=["status", "released_at"])
+    _audit_reservation("treasury.reservation_released", r, actor_id, 0, reason)
     return r
 
 
@@ -1069,10 +1108,17 @@ def post_cash_correction(*, company_id, actor_id, reconciliation_id, adjustment_
             raise FxRateRequired("Не задан курс валюты на дату операции")
         base = (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
         op, lines = "CASH_SURPLUS", [_money_line(acc, "DEBIT", amount, base), Line("6090", "CREDIT", base)]
-    return ledger.post_entry(
+    replay = _posted_before(company_id, f"cash-correction:{rec.pk}")
+    entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=op, entry_date=business_today(), lines=lines,
         idempotency_key=f"cash-correction:{rec.pk}", description=reason, source_type="cash_reconciliation",
         source_id=rec.pk, adjustment_id=adjustment_id, approved_by_id=actor_id)
+    if not replay:
+        audit.record("treasury.cash_correction_posted", company_id=company_id, actor_id=actor_id,
+                     object_type="cash_reconciliation", object_id=str(rec.pk),
+                     data={"operation_type": op, "entry_id": str(entry.pk), "adjustment_id": str(adjustment_id),
+                           "reason": reason})
+    return entry
 
 
 def reversal_guard(entry):

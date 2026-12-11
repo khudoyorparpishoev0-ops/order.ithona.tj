@@ -13,3 +13,8 @@ class TreasuryConfig(AppConfig):
 
         hooks.register_lock_hook(lock_accounts)
         hooks.register_money_hook(apply_money_lines)
+
+        from .services import close_checks, reversal_guard
+
+        hooks.register_reversal_guard(reversal_guard)
+        hooks.register_close_check(close_checks)

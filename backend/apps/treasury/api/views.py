@@ -1,68 +1,21 @@
 """REST API казначейства (docs/API_SPECIFICATION.md §7). Компания и роль — из сессии; права — в сервисах."""
 import datetime as dt
 import uuid
-from decimal import Decimal
-
-from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from apps.core.api_errors import DomainError
-from apps.identity.permissions import FullSession, IsCEO
+from apps.ledger.api.common import Base, ceo_or_404, ctx, idem, ok, page, step_up, valid
 from apps.treasury import selectors, services
 from apps.treasury.models import Reservation
 
 from . import serializers as s
 
-MAX_PAGE = 200
 
+class CEOOnly(Base):
+    """Раздел только для директора: остальным ролям он не существует (404, канон)."""
 
-def out(data):
-    """Деньги и курсы уходят клиенту строками: float в финансовых данных запрещён."""
-    if isinstance(data, Decimal):
-        return format(data, "f")
-    if isinstance(data, dict):
-        return {k: out(v) for k, v in data.items()}
-    if isinstance(data, list | tuple):
-        return [out(v) for v in data]
-    return data
-
-
-def ok(data, status=200):
-    return Response(out(data), status=status)
-
-
-def idem(request) -> str:
-    key = (request.headers.get("Idempotency-Key") or "").strip()
-    if not key:
-        raise DomainError("idempotency_key_required", "Требуется заголовок Idempotency-Key", status=400)
-    return key[:150]
-
-
-def valid(cls, request):
-    ser = cls(data=request.data)
-    ser.is_valid(raise_exception=True)
-    return ser.validated_data
-
-
-def page(request, qs, fn):
-    try:
-        limit = min(max(int(request.query_params.get("limit", 50)), 1), MAX_PAGE)
-        offset = max(int(request.query_params.get("offset", 0)), 0)
-    except ValueError as exc:
-        raise DomainError("validation_error", "Неверные параметры страницы", status=400) from exc
-    return ok({"results": [fn(o) for o in qs[offset:offset + limit]], "limit": limit, "offset": offset})
-
-
-def ctx(request):
-    return {"company_id": request.user.company_id, "actor_id": request.user.pk}
-
-
-class Base(APIView):
-    permission_classes = [FullSession]
-
-
-class CEOOnly(APIView):
-    permission_classes = [IsCEO]
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        ceo_or_404()
 
 
 # ---- счета
@@ -73,6 +26,8 @@ class MoneyAccountsView(Base):
         return page(request, selectors.visible_accounts(u.company_id, u.pk), s.account_out)
 
     def post(self, request):
+        ceo_or_404()
+        step_up(request, self)
         d = valid(s.MoneyAccountCreate, request)
         acc = services.create_money_account(**ctx(request), **d)
         return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, acc.pk)),
@@ -84,6 +39,23 @@ class MoneyAccountView(Base):
         return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, pk)))
 
 
+    def patch(self, request, pk):
+        ceo_or_404()
+        step_up(request, self)
+        d = valid(s.MoneyAccountPatch, request)
+        services.update_money_account(**ctx(request), money_account_id=pk, **d)
+        return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, pk)))
+
+
+class MoneyAccountActiveView(CEOOnly):
+    active = False
+
+    def post(self, request, pk):
+        step_up(request, self)
+        services.set_account_active(**ctx(request), money_account_id=pk, active=self.active)
+        return ok(s.account_out(selectors.get_account(request.user.company_id, request.user.pk, pk)))
+
+
 class MoneyAccountOperationsView(Base):
     def get(self, request, pk):
         u = request.user
@@ -92,6 +64,7 @@ class MoneyAccountOperationsView(Base):
 
 class OpeningBalanceView(CEOOnly):
     def post(self, request, pk):
+        step_up(request, self)
         d = valid(s.OpeningBalanceIn, request)
         entry = services.set_opening_balance(**ctx(request), money_account_id=pk, amount=d["amount"],
                                              entry_date=d["date"], fx_rate=d.get("fx_rate"),
@@ -179,12 +152,24 @@ class TransferDiscrepancyView(Base):
             to_account_id=d.get("to_money_account_id"))))
 
 
-class TransferResolveView(CEOOnly):
+class TransferResolveView(Base):
+    """Решение директора по расхождению = утверждение корректировки по этой передаче (одна транзакция)."""
+
     def post(self, request, pk):
-        key = idem(request)
+        from apps.adjustments import selectors as adj_selectors
+        from apps.adjustments import services as adjustments
+
+        ceo_or_404()
+        step_up(request, self)
+        idem(request)
         d = valid(s.ResolveIn, request)
-        return ok(s.transfer_out(services.resolve_discrepancy(**ctx(request), transfer_id=pk,
-                                                                    idempotency_key=key, **d)))
+        u = request.user
+        adj = adj_selectors.get_adjustment(u.company_id, u.pk, d["adjustment_id"])
+        if (adj.target_type, adj.target_id) != ("transfer", pk):
+            raise DomainError("not_found", "Корректировка не найдена", status=404)
+        adjustments.approve_adjustment(**ctx(request), adjustment_id=adj.pk, comment=d["reason"],
+                                       resolution=d["resolution"])
+        return ok(s.transfer_out(selectors.get_transfer(u.company_id, u.pk, pk)))
 
 
 class TransferCancelView(Base):
@@ -207,6 +192,27 @@ class ReconciliationsView(Base):
                                       actual=d["actual_balance"], explanation=d["explanation"],
                                       idempotency_key=f"recon:{key}")
         return ok(s.reconciliation_out(rec), status=201)
+
+
+class ReconciliationExplainView(Base):
+    def post(self, request, pk):
+        d = valid(s.ExplainIn, request)
+        note = services.explain_reconciliation(**ctx(request), reconciliation_id=pk, text=d["explanation"])
+        return ok(s.reconciliation_out(note.reconciliation), status=201)
+
+
+class ReconciliationAdjustmentView(Base):
+    """Запрос на корректировку из расхождения сверки (недостача/излишек определяется знаком расхождения)."""
+
+    def post(self, request, pk):
+        from apps.adjustments import services as adjustments
+        from apps.adjustments.api.serializers import adjustment_out
+
+        key = idem(request)
+        d = valid(s.ExplainIn, request)
+        adj = adjustments.request_adjustment(**ctx(request), target_type="cash_reconciliation", target_id=pk,
+                                             reason=d["explanation"], idempotency_key=f"adj-req:{key}")
+        return ok(adjustment_out(adj, detail=True), status=201)
 
 
 class ReconciliationPreviewView(Base):

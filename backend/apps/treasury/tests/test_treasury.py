@@ -6,9 +6,11 @@ import pytest
 from django.db import DatabaseError, connection, transaction
 from django.db.models import Sum
 
+from apps.adjustments.testing import approved_adjustment as aa
 from apps.core.rls import rls_context
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger.exceptions import (
+    AdjustmentNotApproved,
     IdempotencyConflict,
     InsufficientFunds,
     InvalidLine,
@@ -288,17 +290,26 @@ def test_t03_discrepancy_posts_received_and_keeps_difference_in_transit(company,
     assert t.receive_entry.operation_type == "TRANSFER_RECEIVE_PART"
     # проведено фактически полученное; разница осталась на 1040; автоматического исправления нет
     assert (bal(acc.home), bal(acc.office), transit(company)) == (D("1500.00"), D("450.00"), D("50.00"))
+    adj = aa(company, ceo, "transfer", t.pk)
+    with as_user(ceo), pytest.raises(AdjustmentNotApproved):  # корректировка не существует
+        services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk, resolution="RETURN",
+                                     adjustment_id=uuid.uuid4(), idempotency_key=key(), reason="нет корректировки")
+    with as_user(ceo), pytest.raises(AdjustmentNotApproved):  # утверждена, но по другому объекту
+        services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk, resolution="RETURN",
+                                     adjustment_id=aa(company, ceo, "transfer", uuid.uuid4()),
+                                     idempotency_key=key(), reason="чужая корректировка")
+    assert transit(company) == D("50.00")
     with as_user(cashier), pytest.raises(Forbidden):
         services.resolve_discrepancy(company_id=company.pk, actor_id=cashier.pk, transfer_id=t.pk,
-                                     resolution="RETURN", adjustment_id=uuid.uuid4(), idempotency_key=key(),
+                                     resolution="RETURN", adjustment_id=adj, idempotency_key=key(),
                                      reason="x")
     with as_user(ceo):
         with pytest.raises(TreasuryError):  # без причины
             services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk,
-                                         resolution="RETURN", adjustment_id=uuid.uuid4(), idempotency_key=key(),
+                                         resolution="RETURN", adjustment_id=adj, idempotency_key=key(),
                                          reason=" ")
         t = services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk,
-                                         resolution="RETURN", adjustment_id=uuid.uuid4(), idempotency_key=key(),
+                                         resolution="RETURN", adjustment_id=adj, idempotency_key=key(),
                                          reason="Пересчёт: 50 осталось в домашней кассе")
     assert (bal(acc.home), bal(acc.office), transit(company)) == (D("1550.00"), D("450.00"), D("0.00"))
     assert total_money(company) == D("2000.00")
@@ -308,13 +319,14 @@ def test_t03_discrepancy_posts_received_and_keeps_difference_in_transit(company,
 def test_t03_discrepancy_loss(company, ceo, users, acc):
     fund(ceo, acc.home, "2000.00")
     t = confirm(users["CASHIER"], send(ceo, mk_transfer(ceo, acc.home, acc.office, "500.00")), "480.00")
+    adj = aa(company, ceo, "transfer", t.pk)
     with as_user(ceo):
         services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk, resolution="LOSS",
-                                     adjustment_id=uuid.uuid4(), idempotency_key=key(), reason="Потеря при передаче")
+                                     adjustment_id=adj, idempotency_key=key(), reason="Потеря при передаче")
         assert ledger_selectors.account_balance(company.pk, "6090").amount_base == D("20.00")
         with pytest.raises(InvalidState):
             services.resolve_discrepancy(company_id=company.pk, actor_id=ceo.pk, transfer_id=t.pk,
-                                         resolution="RETURN", adjustment_id=uuid.uuid4(), idempotency_key=key(),
+                                         resolution="RETURN", adjustment_id=adj, idempotency_key=key(),
                                          reason="повторно")
     assert transit(company) == D("0.00") and total_money(company) == D("1980.00")
 

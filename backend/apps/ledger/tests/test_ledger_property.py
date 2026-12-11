@@ -6,6 +6,7 @@ from django.db.models import Sum
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from apps.adjustments.testing import approved_adjustment as aa
 from apps.core.context import company_context
 from apps.ledger import selectors
 from apps.ledger.models import EntryLine, JournalEntry
@@ -62,7 +63,8 @@ def test_l07_ledger_always_balanced(db, ops):
         entry = post(company, ceo, lines, op="CORRECTION")
         posted.append(entry)
         if do_reverse:
-            reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk, adjustment_id=uid(),
+            reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk,
+                          adjustment_id=aa(company, ceo),
                           idempotency_key=f"rev-{entry.pk}", reason="проверка", entry_date=DAY)
 
     lines_qs = EntryLine.unscoped.filter(company=company)

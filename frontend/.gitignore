@@ -7,3 +7,5 @@ test-results/
 next-env.d.ts
 .env*.local
 .e2e-real-*.log
+# Корневой .gitignore исключает lib/ (шаблон Python); исходники frontend/src/lib должны быть в репозитории.
+!/src/lib/

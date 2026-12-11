@@ -1,0 +1,58 @@
+import type { Locale } from "@/lib/nav/types";
+
+// Денежные значения приходят с сервера строками Decimal ("1234567.89").
+// Форматирование — только строковые операции: Number/parseFloat здесь запрещены,
+// чтобы большие суммы и копейки не искажались двоичной арифметикой.
+
+const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
+const NBSP = " ";
+const MINUS = "−";
+
+const SEPARATORS: Record<Locale, { group: string; decimal: string }> = {
+  ru: { group: NBSP, decimal: "," },
+  tg: { group: NBSP, decimal: "," },
+  en: { group: ",", decimal: "." },
+};
+
+export const HIDDEN_AMOUNT = "•••";
+
+export function isDecimalString(value: unknown): value is string {
+  return typeof value === "string" && DECIMAL_RE.test(value);
+}
+
+export type MoneySign = "negative" | "zero" | "positive";
+
+export function moneySign(value: string): MoneySign {
+  if (!isDecimalString(value)) throw new TypeError(`Not a decimal string: ${String(value)}`);
+  if (/^-?0+(\.0+)?$/.test(value)) return "zero";
+  return value.startsWith("-") ? "negative" : "positive";
+}
+
+/** Формат суммы с ровно двумя знаками. Третий и далее знаки не округляются, а считаются ошибкой данных. */
+export function formatAmount(value: string, locale: Locale): string {
+  if (!isDecimalString(value)) throw new TypeError(`Not a decimal string: ${String(value)}`);
+  const negative = value.startsWith("-");
+  const [intRaw = "0", fracRaw = ""] = (negative ? value.slice(1) : value).split(".");
+  if (fracRaw.length > 2 && /[1-9]/.test(fracRaw.slice(2))) {
+    throw new RangeError(`Money value has more than 2 decimal places: ${value}`);
+  }
+  const frac = (fracRaw + "00").slice(0, 2);
+  const int = intRaw.replace(/^0+(?=\d)/, "");
+  const { group, decimal } = SEPARATORS[locale];
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  const isZero = /^0+$/.test(int) && frac === "00";
+  return `${negative && !isZero ? MINUS : ""}${grouped}${decimal}${frac}`;
+}
+
+export function formatMoney(value: string, currency: string, locale: Locale, opts: { hidden?: boolean } = {}): string {
+  if (opts.hidden) return `${HIDDEN_AMOUNT}${NBSP}${currency}`;
+  return `${formatAmount(value, locale)}${NBSP}${currency}`;
+}
+
+/** Проверка ввода суммы в форме: возвращает каноническую строку Decimal или null. */
+export function parseAmountInput(input: string): string | null {
+  const cleaned = input.replace(/[\s ]/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [int = "0", frac = ""] = cleaned.split(".");
+  return `${int.replace(/^0+(?=\d)/, "")}.${(frac + "00").slice(0, 2)}`;
+}

@@ -92,23 +92,38 @@ def totals(req) -> dict:
     return data
 
 
+def active_payments(**filters):
+    """Оплаты без сторнированных по корректировке (сторно — запись OperationReversal; исходная строка неизменяема).
+    Без фильтра RLS-контекста компании: вызывающий обязан ограничить выборку заявкой или компанией."""
+    return Payment.unscoped.filter(reversal__isnull=True, **filters)
+
+
+def active_refunds(**filters):
+    return SupplierRefund.unscoped.filter(reversal__isnull=True, **filters)
+
+
+def active_recognitions(**filters):
+    from .models import ExpenseRecognition
+
+    return ExpenseRecognition.unscoped.filter(reversal__isnull=True, **filters)
+
+
 def paid_from_account(request_id, money_account_id) -> Decimal:
     """Оплачено по заявке с конкретного счёта (для расчёта подотчёта)."""
-    return Payment.unscoped.filter(request_id=request_id, money_account_id=money_account_id).aggregate(
+    return active_payments(request_id=request_id, money_account_id=money_account_id).aggregate(
         s=Sum("amount"))["s"] or ZERO
 
 
 def refunded_to_account(request_id, money_account_id) -> Decimal:
     """Возвращено поставщиком на конкретный счёт по заявке."""
-    return SupplierRefund.unscoped.filter(request_id=request_id, money_account_id=money_account_id).aggregate(
+    return active_refunds(request_id=request_id, money_account_id=money_account_id).aggregate(
         s=Sum("amount"))["s"] or ZERO
 
 
 def direct_paid_net(req) -> Decimal:
     """Оплачено напрямую из касс и банка за вычетом возвратов туда же (без подотчёта)."""
-    paid = Payment.unscoped.filter(request=req).exclude(source_kind="ACCOUNTABLE").aggregate(s=Sum("amount"))["s"]
-    back = SupplierRefund.unscoped.filter(request=req).exclude(target_kind="ACCOUNTABLE").aggregate(
-        s=Sum("amount"))["s"]
+    paid = active_payments(request=req).exclude(source_kind="ACCOUNTABLE").aggregate(s=Sum("amount"))["s"]
+    back = active_refunds(request=req).exclude(target_kind="ACCOUNTABLE").aggregate(s=Sum("amount"))["s"]
     return (paid or ZERO) - (back or ZERO)
 
 
@@ -126,8 +141,7 @@ def period_close_issues(company_id, period_type, start_date, end_date) -> list:
                                  tuple(discrepancies.values_list("request_id", flat=True)[:50])))
     if period_type == "DAY":
         return issues
-    over = Payment.unscoped.filter(company_id=company_id, over_limit=True, paid_on__gte=start_date,
-                                   paid_on__lte=end_date)
+    over = active_payments(company_id=company_id, over_limit=True, paid_on__gte=start_date, paid_on__lte=end_date)
     if over.exists():
         issues.append(CloseIssue("payments_over_limit", "Есть оплаты сверх утверждённой суммы", over.count(), False,
                                  tuple(over.values_list("request_id", flat=True)[:50])))
@@ -154,9 +168,49 @@ def period_close_issues(company_id, period_type, start_date, end_date) -> list:
     return issues
 
 
+def request_entry_kind(entry):
+    """К какой операции заявки относится проводка: PAYMENT / REFUND / RECOGNITION / OFFSET / OTHER / None."""
+    from .models import ExpenseRecognition, OperationReversal, SupplierOffset
+
+    scope = {"company_id": entry.company_id, "entry_id": entry.pk}
+    if Payment.unscoped.filter(**scope).exists():
+        return "PAYMENT"
+    if SupplierRefund.unscoped.filter(**scope).exists():
+        return "REFUND"
+    if ExpenseRecognition.unscoped.filter(**scope).exists():
+        return "RECOGNITION"
+    if (SupplierOffset.unscoped.filter(**scope).exists()
+            or OperationReversal.unscoped.filter(company_id=entry.company_id, unoffset_entry_id=entry.pk).exists()):
+        return "OFFSET"
+    return "OTHER" if entry.source_type == "payment_request" else None
+
+
+# Включается, когда модуль корректировок вызывает обработчик заявок в транзакции сторно
+# (adjustments.hooks.register_reversal_handler). До этого общее сторно операций заявки закрыто целиком.
+reversal_handler_connected = False
+
+
 def reversal_guard(entry):
     """Проводки заявок (оплата, признание расхода, зачёт, возврат) меняют показатели заявки и занятость бюджета.
-    Сторно общей корректировкой развело бы их с книгой, поэтому оно закрыто до появления команды сторно в заявках."""
-    if entry.source_type == "payment_request":
+    Сторно без пересчёта заявки развело бы их с книгой. Оплата, возврат поставщика и признание расхода
+    сторнируются только вместе с обработчиком заявок; зачёт аванса пересчитывается автоматически и отдельно
+    не сторнируется."""
+    kind = request_entry_kind(entry)
+    if kind is None:
+        return None
+    if kind in ("OFFSET", "OTHER"):
+        return "Зачёт аванса по заявке пересчитывается автоматически и отдельно не сторнируется"
+    if not reversal_handler_connected:
         return "Операция по заявке исправляется командами заявки, а не общим сторно"
+    req = PaymentRequest.unscoped.filter(company_id=entry.company_id, pk=_request_id_of(entry, kind)).first()
+    if req is not None and req.is_closed:
+        return "Заявка закрыта: сначала директор должен открыть её повторно"
     return None
+
+
+def _request_id_of(entry, kind):
+    from .models import ExpenseRecognition
+
+    model = {"PAYMENT": Payment, "REFUND": SupplierRefund, "RECOGNITION": ExpenseRecognition}[kind]
+    return model.unscoped.filter(company_id=entry.company_id, entry_id=entry.pk).values_list(
+        "request_id", flat=True).first()

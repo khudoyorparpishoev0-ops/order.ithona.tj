@@ -1,23 +1,34 @@
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { SCREENS } from "@/components/screens/registry";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/States";
 import { resolvePage } from "@/lib/nav/access";
 import { DEFAULT_LOCALE, isLocale } from "@/lib/nav/types";
+import { pendingPath } from "@/lib/api/server";
 import { currentSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// Страница-заглушка модуля. Права проверяются на сервере при каждом запросе:
+// Страница модуля: рабочий экран, если он уже есть, иначе заглушка. Права проверяются на сервере при каждом запросе:
 // адрес, недоступный роли, отвечает так же, как несуществующий.
 export default async function ModulePage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params;
   const session = await currentSession();
-  if (session.status === "unauthenticated") redirect("/login");
-  if (session.status === "two_factor_required") redirect("/login/2fa");
+  const pending = pendingPath(session);
+  if (pending) redirect(pending);
   if (session.status !== "ok") notFound();
   const page = resolvePage(`/${slug.join("/")}`, session.me.role);
   if (!page) notFound();
+  const screen = SCREENS[page.id];
+  if (screen) {
+    // Идентификатор объекта из адреса: только UUID, иначе страницы не существует.
+    const parts = page.route.split("/").filter(Boolean);
+    const at = parts.findIndex((seg) => seg.startsWith(":"));
+    const objectId = at >= 0 ? slug[at] ?? "" : "";
+    if (at >= 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(objectId)) notFound();
+    return <div data-testid="module-page" data-page-id={page.id}>{screen(objectId)}</div>;
+  }
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : DEFAULT_LOCALE;
   const t = await getTranslations();

@@ -23,9 +23,10 @@ export function LoginForm() {
     setError(null);
     try {
       // CSRF-токен клиент получает сам (GET /auth/csrf) перед отправкой.
-      const res = await apiFetch<{ mfa_required?: boolean; mfa_enrolled?: boolean }>("/auth/login", { method: "POST", body: { email: email.trim().toLowerCase(), password } });
-      // mfa_enrolled — контракт AGENT-01 (уточняется): false означает первый вход без привязанного 2FA.
-      router.replace(res?.mfa_required === false ? "/dashboard" : res?.mfa_enrolled === false ? "/setup-2fa" : "/login/2fa");
+      const res = await apiFetch<{ user?: { must_change_password?: boolean }; mfa_required?: boolean; mfa_enrolled?: boolean }>("/auth/login", { method: "POST", body: { email: email.trim().toLowerCase(), password } });
+      // Порядок шагов задаёт backend: временный пароль меняется первым, затем привязка или проверка второго фактора.
+      // Адрес здесь — только удобство: каждую страницу сервер проверяет заново по GET /auth/me.
+      router.replace(res?.user?.must_change_password === true ? "/login/change-password" : res?.mfa_required === false ? "/dashboard" : res?.mfa_enrolled === false ? "/setup-2fa" : "/login/2fa");
       router.refresh();
     } catch (err) {
       const kind = err instanceof ApiError ? err.kind : "unknown";

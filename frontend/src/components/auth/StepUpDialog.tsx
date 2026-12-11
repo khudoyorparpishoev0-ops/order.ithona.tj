@@ -47,7 +47,7 @@ export function StepUpDialog() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch("/auth/step-up", { method: "POST", body: { code }, noStepUp: true });
+      await apiFetch("/auth/2fa/step-up", { method: "POST", body: { code }, noStepUp: true });
       finish(true);
     } catch (err) {
       const kind = err instanceof ApiError ? err.kind : "unknown";

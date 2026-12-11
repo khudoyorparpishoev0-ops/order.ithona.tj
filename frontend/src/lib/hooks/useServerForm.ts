@@ -21,7 +21,7 @@ export function formErrorKind(err: unknown): FormErrorKind {
     case "rate_limited": return "rate_limited";
     case "forbidden": case "step_up_required": return "forbidden";
     case "conflict": return "conflict";
-    case "validation": case "business_rule": case "unauthenticated": case "invalid_code": return "invalid";
+    case "validation": case "business_rule": case "unauthenticated": case "invalid_code": case "invalid_credentials": return "invalid";
     default: return "unknown";
   }
 }

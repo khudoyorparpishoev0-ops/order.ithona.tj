@@ -41,7 +41,8 @@
     },
     "stepUp": {
       "title": "Confirm the action",
-      "text": "This action needs a fresh code from your authenticator app."
+      "text": "This action needs a fresh code from your authenticator app.",
+      "cancelled": "Action not performed: a confirmation code is required."
     }
   },
   "shell": {
@@ -170,7 +171,10 @@
     },
     "security": {
       "title": "Security",
-      "rebind": "Set up 2FA again"
+      "rebind": "Set up 2FA again",
+      "regenerate": "Issue new recovery codes",
+      "regenerateText": "Old recovery codes will stop working. A code from the app is required.",
+      "mfaFixed": "A bound device can be replaced only after the CEO resets the second factor."
     },
     "password": {
       "title": "Change password",
@@ -181,7 +185,9 @@
       "tooShort": "The password is shorter than {min} characters.",
       "mismatch": "The passwords do not match.",
       "submit": "Change password",
-      "done": "Password changed."
+      "done": "Password changed.",
+      "forcedTitle": "Change temporary password",
+      "forcedText": "Your password is temporary. Set your own password to continue signing in."
     },
     "sessions": {
       "title": "Active sessions",
@@ -193,6 +199,158 @@
       "current": "current",
       "needCode": "The session was not ended: a confirmation code is required.",
       "failed": "The session could not be ended."
+    }
+  },
+  "users": {
+    "title": "Users",
+    "email": "Email",
+    "fullName": "Name",
+    "role": "Role",
+    "state": "State",
+    "lastLogin": "Last sign-in",
+    "actions": "Actions",
+    "active": "Active",
+    "blocked": "Blocked",
+    "mfaOn": "2FA bound",
+    "mfaOff": "2FA not bound",
+    "tempPassword": "Temporary password",
+    "block": "Block",
+    "unblock": "Unblock",
+    "reset2fa": "Reset 2FA",
+    "terminate": "End sessions",
+    "create": "New user",
+    "createSubmit": "Create user",
+    "created": "User created. On first sign-in they will change the password and bind a second factor.",
+    "password": "Temporary password",
+    "passwordHint": "At least {min} characters. The user will change it on first sign-in.",
+    "emailInvalid": "Enter an email address."
+  },
+  "dir": {
+    "name": "Name",
+    "taxId": "Tax ID",
+    "contact": "Contact person",
+    "phone": "Phone",
+    "currency": "Currency",
+    "terms": "Payment deferral, days",
+    "termsInvalid": "Enter a number of days.",
+    "state": "State",
+    "active": "Active",
+    "inactive": "Not in use",
+    "createSubmit": "Add",
+    "created": "Record added.",
+    "suppliers": {
+      "title": "Suppliers",
+      "create": "New supplier"
+    },
+    "customers": {
+      "title": "Customers",
+      "create": "New customer"
+    }
+  },
+  "projects": {
+    "title": "Projects",
+    "new": "New project",
+    "code": "Code",
+    "name": "Name",
+    "customer": "Customer",
+    "noCustomer": "Not specified",
+    "description": "Description",
+    "statusLabel": "Status",
+    "createSubmit": "Create project",
+    "reason": "Reason",
+    "reasonHint": "Required to suspend or cancel.",
+    "commands": "Change status",
+    "back": "Back to project",
+    "contractLink": "Contract and stages",
+    "budgetLink": "Budget",
+    "contractTitle": "Contract and payment stages",
+    "contractNo": "Contract No. {number}",
+    "contractAdd": "Add contract",
+    "contractNumber": "Contract number",
+    "signedOn": "Signing date",
+    "contractAmount": "Contract value",
+    "noContract": "No contract yet.",
+    "stages": "Payment stages",
+    "noStages": "No payment stages yet.",
+    "stageAdd": "Add stage",
+    "stageName": "Stage name",
+    "stageType": "Stage type",
+    "amount": "Amount, {currency}",
+    "amountInvalid": "Enter an amount: digits, at most two decimal places.",
+    "due": "Payment due",
+    "dueDate": "Payment date",
+    "dueDays": "Number of days",
+    "status": {
+      "PLANNED": "Planned",
+      "ACTIVE": "In progress",
+      "SUSPENDED": "Suspended",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
+    },
+    "command": {
+      "activate": "Start work",
+      "suspend": "Suspend",
+      "resume": "Resume",
+      "complete": "Complete",
+      "cancel": "Cancel project"
+    },
+    "stageTypes": {
+      "ADVANCE": "Advance",
+      "MILESTONE": "Milestone",
+      "FINAL": "Final settlement"
+    },
+    "dueConditions": {
+      "FIXED_DATE": "Fixed date",
+      "AFTER_SIGNING": "Days after contract signing",
+      "AFTER_ACCEPTANCE": "Days after work acceptance"
+    }
+  },
+  "budget": {
+    "title": "Project budget",
+    "control": "Budget control",
+    "controlAll": "Budget control",
+    "item": "Item",
+    "limit": "Limit",
+    "occupied": "Committed",
+    "available": "Remaining",
+    "stateLabel": "Budget state",
+    "occupiedHint": "Committed is the largest of the approved, paid and recognised amount for each request.",
+    "noApproved": "No approved budget",
+    "approvedVersion": "Version {version} in force, warning threshold {pct}%",
+    "versions": "Budget versions",
+    "noVersions": "No budget versions yet.",
+    "version": "Version",
+    "total": "Total",
+    "approve": "Approve",
+    "newVersion": "New budget version",
+    "editDraft": "Budget draft",
+    "createDraft": "Create draft",
+    "saveDraft": "Save draft",
+    "saved": "Draft saved.",
+    "threshold": "Warning threshold, %",
+    "thresholdHint": "From 1 to 100. Empty means the default value.",
+    "thresholdInvalid": "The threshold is a whole number from 1 to 100.",
+    "state": {
+      "OK": "Within budget",
+      "WARN": "Close to limit",
+      "EXCEEDED": "Limit exceeded"
+    },
+    "status": {
+      "DRAFT": "Draft",
+      "APPROVED": "Approved",
+      "SUPERSEDED": "Replaced by a newer version"
+    },
+    "items": {
+      "LABOR": "Labour",
+      "EQUIPMENT": "Equipment",
+      "MATERIALS": "Materials",
+      "INSTALLATION": "Installation",
+      "SUBCONTRACTORS": "Subcontractors",
+      "TRANSPORT": "Transport",
+      "MEALS": "Meals",
+      "TRAVEL": "Business travel",
+      "EQUIPMENT_RENTAL": "Equipment rental",
+      "OTHER": "Other expenses"
     }
   }
 }

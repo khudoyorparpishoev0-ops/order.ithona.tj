@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ensureCsrf, setStepUpHandler } from "@/lib/api/client";
+import { apiFetch, ensureCsrf, isCsrfFailure, setStepUpHandler } from "@/lib/api/client";
 import { ApiError, classify, parseDetails, parseApiError } from "@/lib/api/errors";
 import { buildListQuery, parseListResponse } from "@/lib/hooks/list";
 import { formErrorKind, toFormState } from "@/lib/hooks/useServerForm";
@@ -66,7 +66,7 @@ describe("step-up", () => {
     cookie = "csrftoken=t";
     const handler = vi.fn(async () => true);
     setStepUpHandler(handler);
-    respond = (_c, n) => (n === 1 ? json(403, { error: { code: "fresh_mfa_required" } }) : json(200, { done: true }));
+    respond = (_c, n) => (n === 1 ? json(403, { error: { code: "mfa_step_up_required" } }) : json(200, { done: true }));
     await expect(apiFetch("/sensitive", { method: "POST" })).resolves.toEqual({ done: true });
     expect(handler).toHaveBeenCalledTimes(1);
   });
@@ -74,7 +74,7 @@ describe("step-up", () => {
     cookie = "csrftoken=t";
     const handler = vi.fn(async () => false);
     setStepUpHandler(handler);
-    respond = () => json(403, { error: { code: "fresh_mfa_required" } });
+    respond = () => json(403, { error: { code: "mfa_step_up_required" } });
     await expect(apiFetch("/sensitive", { method: "POST" })).rejects.toMatchObject({ kind: "step_up_required" });
     await expect(apiFetch("/sensitive", { method: "POST", noStepUp: true })).rejects.toBeInstanceOf(ApiError);
     expect(handler).toHaveBeenCalledTimes(1);
@@ -87,12 +87,21 @@ describe("step-up", () => {
     respond = () => json(403, { error: { code: "permission_denied" } });
     await expect(apiFetch("/x")).rejects.toMatchObject({ kind: "forbidden" });
     expect(handler).not.toHaveBeenCalled();
-    expect(classify(403, "fresh_mfa_required")).toBe("step_up_required");
+    expect(classify(403, "mfa_step_up_required")).toBe("step_up_required");
     expect(classify(401, "invalid_mfa_code")).toBe("invalid_code");
   });
 });
 
 describe("ошибки полей сервера", () => {
+  it("список строк DRF (требования к паролю) становится общей ошибкой формы", () => {
+    expect(parseDetails(["Пароль слишком короткий.", "Пароль слишком простой."])).toEqual([{ field: "", code: "", message: "Пароль слишком короткий. Пароль слишком простой." }]);
+  });
+  it("отказ CSRF распознаётся в обоих видах ответа backend", () => {
+    expect(isCsrfFailure(parseApiError(403, null))).toBe(true);
+    expect(isCsrfFailure(parseApiError(403, { error: { code: "permission_denied", message: "CSRF Failed: CSRF token missing." } }))).toBe(true);
+    expect(isCsrfFailure(parseApiError(403, { error: { code: "permission_denied", message: "Нет доступа" } }))).toBe(false);
+    expect(isCsrfFailure(parseApiError(403, { error: { code: "mfa_step_up_required", message: "x" } }))).toBe(false);
+  });
   it("словарь DRF превращается в ошибки полей", () => {
     expect(parseDetails({ amount: ["Сумма больше нуля.", "Не более двух знаков."], non_field_errors: ["Общая ошибка."], bad: 5 })).toEqual([
       { field: "amount", code: "", message: "Сумма больше нуля. Не более двух знаков." },

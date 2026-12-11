@@ -2,7 +2,7 @@
 export interface ApiFieldError { field: string; code: string; message: string }
 
 export type ApiErrorKind =
-  | "unauthenticated" | "invalid_code" | "two_factor_required" | "step_up_required" | "forbidden" | "not_found"
+  | "unauthenticated" | "invalid_code" | "invalid_credentials" | "step_up_required" | "forbidden" | "not_found"
   | "conflict" | "validation" | "business_rule" | "rate_limited" | "unavailable" | "network" | "unknown";
 
 export class ApiError extends Error {
@@ -33,8 +33,13 @@ export function classify(status: number, code: string): ApiErrorKind {
   if (status === 0) return "network";
   // Неверный код второго фактора — не потеря сессии: пользователь остаётся на шаге ввода кода.
   if (status === 401 && (code === "invalid_mfa_code" || code === "invalid_otp")) return "invalid_code";
-  if (status === 401) return code === "two_factor_required" ? "two_factor_required" : "unauthenticated";
-  if (status === 403) return code === "step_up_required" || code === "fresh_mfa_required" ? "step_up_required" : "forbidden";
+  // Неверный текущий пароль при смене пароля — тоже не потеря сессии.
+  if (status === 401 && code === "invalid_credentials") return "invalid_credentials";
+  if (status === 401) return "unauthenticated";
+  // Фактические коды backend (apps/identity/permissions.py): DRF с сессионной аутентификацией отвечает 403, а не 401.
+  if (status === 403 && code === "not_authenticated") return "unauthenticated";
+  if (status === 403 && code === "mfa_step_up_required") return "step_up_required";
+  if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409 || status === 412) return "conflict";
   if (status === 400 || status === 413 || status === 415) return "validation";
@@ -54,6 +59,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  */
 export function parseDetails(raw: unknown): ApiFieldError[] {
   if (Array.isArray(raw)) {
+    // Список строк — ответ DRF на ошибку без имени поля (например, требования к новому паролю).
+    if (raw.every((d) => typeof d === "string")) return raw.length ? [{ field: "", code: "", message: raw.join(" ") }] : [];
     return raw.filter(isRecord).map((d) => ({
       field: typeof d.field === "string" ? d.field : "",
       code: typeof d.code === "string" ? d.code : "",

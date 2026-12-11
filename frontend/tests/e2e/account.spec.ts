@@ -62,7 +62,7 @@ test("смена пароля: локальная проверка, ошибка
   await page.getByLabel("Новый пароль", { exact: true }).fill("new-long-password-1");
   await page.getByLabel("Новый пароль ещё раз").fill("new-long-password-1");
   await page.getByRole("button", { name: "Сменить пароль" }).click();
-  await expect(page.getByText("Неверный текущий пароль.")).toBeVisible();
+  await expect(page.getByTestId("form-error")).toContainText("Неверный текущий пароль");
   await page.getByLabel("Текущий пароль").fill(PASSWORD);
   await page.getByRole("button", { name: "Сменить пароль" }).click();
   await expect(page.getByTestId("form-success")).toHaveText("Пароль изменён.");
@@ -81,11 +81,20 @@ test("профиль: язык и тема", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profile");
 });
 
-test("сессии: завершение требует свежий код 2FA (диалог step-up), затем запрос повторяется", async ({ page }) => {
+test("сессии: чужая сессия завершается, текущая — без кнопки", async ({ page }) => {
   await login(page, "CEO");
   await page.goto("/profile/security");
-  await expect(page.getByRole("row")).toHaveCount(3);
+  const list = page.getByTestId("data-list");
+  await expect(list.getByRole("row")).toHaveCount(3);
+  await expect(page.getByTestId("revoke-s-1")).toHaveCount(0);
   await page.getByTestId("revoke-s-2").click();
+  await expect(list.getByRole("row")).toHaveCount(2);
+});
+
+test("step-up: чувствительная команда требует свежий код 2FA, затем запрос повторяется", async ({ page }) => {
+  await login(page, "CEO");
+  await page.goto("/profile/security");
+  await page.getByRole("button", { name: "Выпустить новые резервные коды" }).click();
   const dialog = page.getByTestId("step-up-dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Код").fill("111111");
@@ -94,16 +103,31 @@ test("сессии: завершение требует свежий код 2FA 
   await dialog.getByLabel("Код").fill("123456");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row")).toHaveCount(2);
+  await expect(page.getByTestId("recovery-codes").locator("li")).toHaveCount(2);
 });
 
-test("step-up: отмена оставляет сессию и показывает причину", async ({ page }) => {
+test("step-up: отмена не выполняет команду и показывает причину", async ({ page }) => {
   await login(page, "CEO");
   await page.goto("/profile/security");
-  await page.getByTestId("revoke-s-2").click();
+  await page.getByRole("button", { name: "Выпустить новые резервные коды" }).click();
   await page.getByTestId("step-up-dialog").getByRole("button", { name: "Отмена" }).click();
-  await expect(page.getByTestId("sessions-error")).toHaveText("Сессия не завершена: нужен код подтверждения.");
-  await expect(page.getByRole("row")).toHaveCount(3);
+  await expect(page.getByTestId("recovery-regenerate").getByRole("alert")).toHaveText("Действие не выполнено: нужен код подтверждения.");
+  await expect(page.getByTestId("recovery-codes")).toHaveCount(0);
+});
+
+test("временный пароль: сначала смена пароля, затем привязка 2FA; приложение до этого закрыто", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Электронная почта").fill("temp@demo.test");
+  await page.getByLabel("Пароль").fill(PASSWORD);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page).toHaveURL(/\/login\/change-password$/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login\/change-password$/);
+  await page.getByLabel("Текущий пароль").fill(PASSWORD);
+  await page.getByLabel("Новый пароль", { exact: true }).fill("new-long-password-1");
+  await page.getByLabel("Новый пароль ещё раз").fill("new-long-password-1");
+  await page.getByRole("button", { name: "Сменить пароль" }).click();
+  await expect(page).toHaveURL(/\/setup-2fa$/);
 });
 
 test("закрытый и несуществующий адрес отвечают одинаково: HTTP 404", async ({ page }) => {

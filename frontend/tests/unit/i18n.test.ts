@@ -4,6 +4,7 @@ import en from "../../messages/en.json";
 import tg from "../../messages/tg.json";
 import { LOCALES } from "@/lib/nav/types";
 import { PAGES } from "@/lib/nav/routes.generated";
+import { messagesForRole } from "@/lib/nav/messages";
 
 type Tree = { [k: string]: string | Tree };
 
@@ -31,5 +32,22 @@ describe("переводы", () => {
   });
   it("у каждой страницы есть название на трёх языках", () => {
     for (const page of PAGES) for (const l of LOCALES) expect(page.title[l]?.trim(), `${page.id} ${l}`).toBeTruthy();
+  });
+});
+
+describe("словарь по ролям", () => {
+  const text = (role: Parameters<typeof messagesForRole>[1]) => JSON.stringify(messagesForRole(ru as Tree, role));
+  it("названия разделов директора не попадают в словарь других ролей и страниц входа", () => {
+    for (const role of ["CASHIER", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+      for (const closed of ["Проекты", "Заказчики", "Пользователи", "Поставщики", "Контроль бюджетов", "Оплата труда"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
+    }
+  });
+  it("бухгалтер получает поставщиков, но не заказчиков и не проекты", () => {
+    expect(text("ACCOUNTANT")).toContain("Поставщики");
+    for (const closed of ["Заказчики", "Проекты", "Пользователи", "Контроль бюджетов"]) expect(text("ACCOUNTANT")).not.toContain(closed);
+  });
+  it("директор получает словарь целиком; общие разделы есть у всех", () => {
+    expect(messagesForRole(ru as Tree, "CEO")).toEqual(ru);
+    expect(text(null)).toContain("Неверный адрес или пароль.");
   });
 });

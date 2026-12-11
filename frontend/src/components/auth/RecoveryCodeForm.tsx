@@ -15,7 +15,7 @@ export function RecoveryCodeForm() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const value = code.trim();
+    const value = code.trim().toLowerCase();
     if (value.length < 8) {
       setError(t("auth.recovery.invalid"));
       return;
@@ -29,6 +29,10 @@ export function RecoveryCodeForm() {
       const kind = err instanceof ApiError ? err.kind : "unknown";
       if (kind === "unauthenticated") {
         window.location.assign("/login");
+        return;
+      }
+      if (err instanceof ApiError && err.code === "mfa_not_enrolled") {
+        window.location.assign("/setup-2fa");
         return;
       }
       setError(kind === "rate_limited" ? t("auth.login.locked") : kind === "network" ? t("states.error.network") : kind === "unavailable" ? t("states.error.unavailable") : t("auth.recovery.invalid"));

@@ -4,7 +4,7 @@ import pytest
 
 from .rbac_matrix import ALLOW, DENY, MATRIX, PUBLIC, ROLES, access_for
 from .urlwalk import api_routes
-from .world import build_world, call, path_for
+from .world import build_treasury_world, build_world, call, path_for
 
 
 def _routes_by_key():
@@ -41,22 +41,55 @@ CASES = [
 ]
 
 
+def _world_for(entry, company, users):
+    kind = entry.get("world") or ("default" if "obj" in entry else None)
+    if kind == "treasury":
+        return build_treasury_world(company, users)
+    if kind == "users":
+        return {f"user_{r.lower()}": u for r, u in users.items()}
+    if kind == "default":
+        return build_world(company, users["CEO"])
+    return None
+
+
+def _violation(entry, route, key, role, resp):
+    """Возвращает текст нарушения матрицы или None."""
+    status = resp.status_code
+    if role in entry.get("expect", {}):
+        want = entry["expect"][role]
+        return None if status in want else f"{role}: ожидался код из {want}, получен {status}"
+    if access_for(entry, role) == ALLOW:
+        ok = entry.get("ok")
+        good = (status in ok) if ok else (status < 400)
+        return None if good else f"{role}: {status} {resp.content[:300]}"
+    # Канон: закрытый ресурс для роли не существует — 404.
+    if status not in (403, 404) and role not in entry.get("empty", ()):
+        return f"{role}: ожидался отказ, получен {status}"
+    if route.pattern.startswith("api/v1/") and not key[0].startswith("auth-") and status != 404:
+        return f"{role}: отказ должен быть 404 (канон §1), получен {status}"
+    return None
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("key,role", CASES, ids=[f"{k[1]} {k[0]} as {r}" for k, r in CASES])
 def test_role_access(key, role, api_client_for, users, company):
     entry, route = MATRIX[key], _routes_by_key()[key]
-    world = build_world(company, users["CEO"]) if "obj" in entry else None
-    resp = call(api_client_for(role), key[1], path_for(route, entry, world), entry.get("body"))
-    if access_for(entry, role) == ALLOW:
-        ok = entry.get("ok")
-        assert (resp.status_code in ok) if ok else (resp.status_code < 400), (
-            f"{role}: {resp.status_code} {resp.content[:300]}"
-        )
-    else:
-        # Канон: закрытый ресурс для роли не существует — 404; 403 фиксируется как расхождение отдельно.
-        assert resp.status_code in (403, 404), f"{role}: ожидался отказ, получен {resp.status_code}"
-        if route.pattern.startswith("api/v1/") and not key[0].startswith("auth-"):
-            assert resp.status_code == 404, f"{role}: отказ должен быть 404 (канон §1), получен {resp.status_code}"
+    world = _world_for(entry, company, users)
+    body = entry.get("body")
+    if callable(body):
+        body = body(world)
+    resp = call(api_client_for(role), key[1], path_for(route, entry, world), body)
+    problem = _violation(entry, route, key, role, resp)
+    finding = entry.get("deviation", {}).get(role)
+    if role in entry.get("empty", ()):
+        # Раздел роли закрыт; допустимый сегодня ответ — пустой список (ничего не раскрывает), но не данные.
+        assert resp.status_code == 404 or resp.json().get("results") == [], f"{role}: получены данные закрытого раздела"
+        finding = "D-13"
+    if finding:
+        if problem is None:
+            pytest.fail(f"расхождение {finding} устранено — уберите пометку из tests/security/rbac_matrix.py")
+        pytest.xfail(f"AUDIT_FINDINGS {finding}: {problem}")
+    assert problem is None, problem
 
 
 @pytest.mark.django_db

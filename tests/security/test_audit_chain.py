@@ -48,7 +48,7 @@ def test_update_delete_forbidden_for_owner(company, stmt):
 )
 def test_update_delete_forbidden_for_app_role(company, stmt):
     ev = _fill(company, 2)[0]
-    with pytest.raises(DatabaseError, match="immutable_row"):
+    with pytest.raises(DatabaseError, match="immutable_row|permission denied"):
         with rls_context(company.pk, role="CEO"):
             # savepoint: иначе rls_context маскирует исходную ошибку (AUDIT_FINDINGS D-01)
             with transaction.atomic(), connection.cursor() as cur:

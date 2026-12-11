@@ -72,7 +72,9 @@ def test_logout_invalidates_session(api_client_for):
 @pytest.mark.django_db
 def test_me_does_not_leak_sensitive_fields(api_client_for):
     body = str(api_client_for("CASHIER").get(ME).json()).lower()
-    for word in ("password", "argon2", "secret", "totp"):
+    # Флаг must_change_password — не секрет; проверяется отсутствие самих секретов и их полей.
+    body = body.replace("must_change_password", "")
+    for word in ("password", "argon2", "secret", "totp", "recovery"):
         assert word not in body
 
 

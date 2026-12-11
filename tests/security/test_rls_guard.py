@@ -157,7 +157,6 @@ def test_settings_row_of_other_company_not_readable_via_orm(company, other_compa
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-01: rls_context маскирует исходную ошибку БД")
 def test_rls_context_preserves_original_db_error(company):
     """Ошибка БД внутри rls_context должна дойти до вызывающего кода в исходном виде."""
     with pytest.raises(DatabaseError, match="does not exist"):

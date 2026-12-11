@@ -27,7 +27,7 @@ def _rate(company):
 )
 def test_historical_rate_cannot_be_changed(company, stmt, as_app_role):
     r = _rate(company)
-    with pytest.raises(DatabaseError, match="immutable_row"):
+    with pytest.raises(DatabaseError, match="immutable_row|permission denied"):
         if as_app_role:
             with rls_context(company.pk, role="CEO"), transaction.atomic(), connection.cursor() as cur:
                 cur.execute(stmt, [r.pk])

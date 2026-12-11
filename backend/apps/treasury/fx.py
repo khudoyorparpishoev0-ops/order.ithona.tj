@@ -114,28 +114,32 @@ def sync_nbt_rates(*, company_id, actor_id, on_date: dt.date, currencies=None) -
 
 # ---------------------------------------------------------------- лимиты обмена
 
-LIMIT_FIELDS = ("fx_exchange_limit", "fx_exchange_limit_base", "exchange_limit")
-
-
-def exchange_limit(company_id) -> Decimal | None:
-    """Лимит одной операции обмена в TJS-эквиваленте для ролей, отличных от CEO. None — лимит не задан.
-
-    Точка подключения: поле в CompanySettings добавляет AGENT-01 (имя из LIMIT_FIELDS); пока поля нет, лимита нет.
-    """
+def exchange_limits(company_id) -> tuple[Decimal | None, Decimal | None]:
+    """(лимит одной операции, лимит за день) в TJS-эквиваленте из настроек компании; None — не задано."""
     row = CompanySettings.unscoped.filter(company_id=company_id).first()
-    for name in LIMIT_FIELDS:
-        value = getattr(row, name, None) if row is not None else None
-        if value is not None:
-            return Decimal(str(value))
-    return None
+    if row is None:
+        return None, None
+    return row.fx_exchange_limit_per_operation, row.fx_exchange_limit_per_day
 
 
-def check_exchange_limit(company_id, amount_base: Decimal) -> None:
+def check_exchange_limit(company_id, actor_id, amount_base: Decimal, day: dt.date) -> None:
+    """Лимиты обмена для ролей, отличных от CEO. Строгий вариант до решения директора: пока хотя бы один
+    лимит не задан, обмен выполняет только директор."""
     if current_role() == "CEO":
         return
-    limit = exchange_limit(company_id)
-    if limit is not None and amount_base > limit:
-        raise FxLimitExceeded("Сумма обмена превышает установленный лимит: требуется решение директора")
+    per_operation, per_day = exchange_limits(company_id)
+    if per_operation is None or per_day is None:
+        raise FxLimitExceeded("Лимиты обмена валют не заданы: обмен выполняет генеральный директор")
+    if amount_base > per_operation:
+        raise FxLimitExceeded("Сумма обмена превышает лимит одной операции: требуется решение директора")
+    from .models import FxExchange
+
+    done = ZERO
+    for x in FxExchange.unscoped.filter(company_id=company_id, responsible_id=actor_id, exchanged_at=day) \
+            .select_related("from_account"):
+        done += x.amount_from if x.from_account.currency == BASE else x.amount_to
+    if done + amount_base > per_day:
+        raise FxLimitExceeded("Сумма обменов за день превышает дневной лимит: требуется решение директора")
 
 
 # ---------------------------------------------------------------- переоценка

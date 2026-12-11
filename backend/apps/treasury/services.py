@@ -859,7 +859,7 @@ def exchange_currency(*, company_id, actor_id, from_account_id, to_account_id, a
     foreign, tjs = (amount_from, amount_to) if selling else (amount_to, amount_from)
     from .fx import check_exchange_limit
 
-    check_exchange_limit(company_id, tjs)
+    check_exchange_limit(company_id, actor_id, tjs, day)
     rate = (tjs / foreign).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     fx = {"fx_rate": rate, "fx_rate_source": "ACTUAL_DEAL", "fx_rate_date": day}
     if selling:

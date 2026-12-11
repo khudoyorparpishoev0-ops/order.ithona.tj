@@ -15,7 +15,7 @@ from apps.treasury import fx, hooks, selectors, services
 from apps.treasury.exceptions import Forbidden, FxLimitExceeded, FxRateRequired, NbtNotConfigured, TreasuryError
 from apps.treasury.models import FxRevaluation
 
-from .conftest import D, as_user, bal, fund, key
+from .conftest import D, as_user, bal, fund, key, set_fx_limits
 
 pytestmark = pytest.mark.django_db
 TODAY = business_today()
@@ -161,20 +161,31 @@ def test_revaluation_covers_debts_not_advances_and_is_ceo_only(company, ceo, use
         fx.revalue(company_id=company.pk, actor_id=ceo.pk, as_of=TODAY + dt.timedelta(days=1), idempotency_key=key())
 
 
-def test_exchange_limit_connection_point(company, ceo, users, acc, monkeypatch):
+def test_exchange_limits_strict_until_set(company, ceo, users, acc):
     fund(ceo, acc.office, "5000.00")
+    fund(ceo, acc.home, "5000.00")
     cashier = users["CASHIER"]
     args = {"company_id": company.pk, "from_account_id": acc.office.pk, "to_account_id": acc.office_usd.pk}
-    monkeypatch.setattr(fx, "exchange_limit", lambda company_id: D("1000.00"))
-    with as_user(cashier), pytest.raises(FxLimitExceeded):
-        services.exchange_currency(**args, actor_id=cashier.pk, amount_from=D("1100.00"), amount_to=D("100.00"),
-                                   idempotency_key=key())
-    with as_user(cashier):
-        services.exchange_currency(**args, actor_id=cashier.pk, amount_from=D("990.00"), amount_to=D("90.00"),
-                                   idempotency_key=key())
-    assert bal(acc.office_usd) == D("90.00")
-    monkeypatch.undo()
-    assert fx.exchange_limit(company.pk) is None  # поле лимита ещё не добавлено в настройки компании
+
+    def buy(tjs, usd, user=cashier, **over):
+        with as_user(user):
+            return services.exchange_currency(**{**args, **over}, actor_id=user.pk, amount_from=D(tjs),
+                                              amount_to=D(usd), idempotency_key=key())
+
+    for limits in ((None, None), ("1000.00", None), (None, "1500.00")):  # не задано — обмен только у директора
+        set_fx_limits(company, *limits)
+        with pytest.raises(FxLimitExceeded):
+            buy("110.00", "10.00")
+    buy("110.00", "10.00", user=ceo, from_account_id=acc.home.pk, to_account_id=acc.home_usd.pk)  # CEO без лимита
+    set_fx_limits(company, "1000.00", "1500.00")
+    with pytest.raises(FxLimitExceeded):  # лимит одной операции
+        buy("1100.00", "100.00")
+    buy("990.00", "90.00")
+    with pytest.raises(FxLimitExceeded):  # дневной лимит: 990 + 550 > 1500
+        buy("550.00", "50.00")
+    buy("440.00", "40.00")
+    assert (bal(acc.office_usd), bal(acc.office)) == (D("130.00"), D("3570.00"))
+    assert fx.exchange_limits(company.pk) == (D("1000.00"), D("1500.00"))
 
 
 # ---------------------------------------------------------------- слушатели и состояние передач

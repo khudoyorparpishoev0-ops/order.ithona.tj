@@ -51,6 +51,18 @@ def make_accounts(company, users):
         )
 
 
+def set_fx_limits(company, per_operation="1000000.00", per_day="5000000.00"):
+    """Лимиты обмена для не-директора (по умолчанию не заданы — тогда обмен выполняет только CEO)."""
+    from apps.core.models import CompanySettings
+    from apps.core.selectors import get_settings
+
+    get_settings(company.pk)
+    CompanySettings.unscoped.filter(company_id=company.pk).update(
+        fx_exchange_limit_per_operation=per_operation and D(per_operation),
+        fx_exchange_limit_per_day=per_day and D(per_day))
+
+
 @pytest.fixture
 def acc(company, users):
+    set_fx_limits(company)
     return make_accounts(company, users)

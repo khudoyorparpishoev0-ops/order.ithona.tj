@@ -1,0 +1,87 @@
+# Заметки по реализации T1: заявки, подотчёт, проекты, контрагенты, поступления (AGENT-03)
+
+Основание: `CLAUDE.md` §10–11, `ACCOUNTING_RULES.md`, `WORKFLOWS.md`, `DATABASE_SCHEMA.md`. Все модели — `CompanyScopedModel` (UUID v7, `company`), деньги — `MoneyField`. Запись в книгу — только `ledger.services.post_entry`.
+
+## 1. Порядок реализации
+
+1. `counterparties` → 2. `projects` (проекты, договоры, этапы, бюджеты) → 3. `requests` (без оплат) + бюджетный контроль + резерв → 4. `accountable` → 5. оплаты, документы, проверка и признание расхода, возвраты, закрытие → 6. `receivables`.
+Шаги 1–2 от `ledger` не зависят; шаги 3+ требуют `ledger.post_entry` и `treasury` (счета, резервы, передачи).
+
+## 2. Модели
+
+| Модуль | Модель | Ключевые поля |
+|---|---|---|
+| `counterparties` | `Customer`, `Supplier` | `name`, `tax_id?`, контакты, `default_currency`, `is_active`; уникальность `(company, lower(name))` |
+| `projects` | `Project` | `code`, `name`, `customer`, `status` (`PLANNED…CANCELLED`) |
+| | `Contract`, `ContractAmendment` | `number`, `amount`, `currency`, `signed_on`; допсоглашение — новая запись, договор после первой операции не правится |
+| | `ContractStage` | `amount`, `stage_type`, `due_condition`, `due_days`, `due_date` |
+| | `Budget` | `project`, `version`, `status` (`DRAFT/APPROVED/SUPERSEDED`), `warn_threshold_pct`, `approved_by/at`; одна `APPROVED` на проект (частичный уникальный индекс) |
+| | `BudgetLine` | `budget`, `budget_item` (включая `LABOR`), `amount`, `currency` |
+| | `BudgetOverrunApproval` | `payment_request`, `budget_line`, `amount`, `reason`, `approved_by` |
+| `requests` | `PaymentRequest` | `number`, `initiator`, `responsible`, `project?`, `budget_item?`, `expense_category`, `supplier?`, `currency`, `requested_amount`, `approved_amount`, три оси статусов, `is_closed`, `close_mode`, `version` |
+| | `PaymentRequestItem` | наименование, производитель, модель, `quantity` (20,4), `unit`, `price`, `total` |
+| | `ApprovalEvent` | история согласования: действие, кто, когда, комментарий, суммы до/после |
+| | `Payment` | `request`, `amount`, `currency`, `paid_from` (`money_account`), `paid_by`, `over_limit`, `journal_entry` |
+| | `SupplierRefund` | `request`, `amount`, `received_by`, `must_return_to_cash`, `returned_transfer?` |
+| | `RequestDocument` | ссылка на `documents.Document`, `doc_type`, `amount`, `currency`, `received_on`, `confirms_receipt`, `status` (`REGISTERED/VERIFIED/DISCREPANCY`), `verified_by/at` |
+| | `DocumentAllocation` | распределение суммы документа по заявкам; `sum(allocations) ≤ document.amount` |
+| | `ExpenseRecognition` | `request`, `allocation` (уникально), `amount`, `fact_date`, `journal_entry`, `offset_entry?` |
+| | `RequiredDocumentRule` | категория расхода → обязательные типы документов, порог суммы |
+| `accountable` | `AccountableIssue`, `AccountableReturn` | `employee`, `request?`, `amount`, `currency`, `transfer` (treasury), `report_due_on` |
+| `receivables` | `CustomerReceipt` | `customer`, `contract`, `stage?`, `kind`, `amount`, `currency`, `money_account`, `journal_entry` |
+| | `WorkAcceptance` | `contract`, `stage?`, `amount`, `accepted_on`, `document`, `journal_entry`, `offset_entry?` |
+| | `CustomerRefund` | `receipt?`, `amount`, `reason` |
+
+## 3. Команды (`services.py`), каждая — одна транзакция с `Idempotency-Key`
+
+| Команда | Кто | Что делает | Вызовы чужих сервисов |
+|---|---|---|---|
+| `submit` / `withdraw` / `return_` / `reject` | инициатор / CEO | смена `approval_status`, запись `ApprovalEvent`, аудит | `audit` |
+| `approve` | CEO | проверка бюджета (п. 4); `approved_amount`; резерв на неоплаченную утверждённую сумму; при нехватке свободных средств фонда — предупреждение, утверждение возможно с `FUTURE_FUNDING` | `treasury.services.create_reservation`, `treasury.selectors.free_funds(currency)` |
+| `approve_additional` | CEO | увеличение утверждённой суммы, до-резервирование, повторная проверка бюджета | `treasury.services.adjust_reservation` |
+| `pay` | кассир / назначенный бухгалтер / CEO | `Payment`; проводка **Дт 1210 / Кт деньги** (касса, банк или 1100 подотчёта); уменьшение резерва; при превышении утверждённого — `over_limit`, `OVERPAID`, предупреждение, уведомление CEO | `ledger.post_entry`, `treasury.services.consume_reservation` |
+| `register_document` | бухгалтер, инициатор, кассир (по своей оплате) | `RequestDocument` + `DocumentAllocation`; проверка дубликата (хеш файла, реквизиты); проводок нет; сумма — в «документы на проверке» | `documents.services` |
+| `verify_document` | CEO; бухгалтер — кроме собственных оплат (строгий вариант, вопрос 43) | `VERIFIED`: `ExpenseRecognition`, проводка **Дт расход / Кт 2010** датой `fact_date = received_on`, затем автозачёт **Дт 2010 / Кт 1210** в пределах оплаченного; закрытый период → текущий открытый с сохранением `fact_date`. `DISCREPANCY`: без проводок, блокирует закрытие | `ledger.post_entry`, `ledger.selectors.open_period_for` |
+| `refund` | бухгалтер / кассир | `SupplierRefund`; Дт деньги или 1100 / Кт 1210 (либо сторно признания, если расход уже признан); сумма помечается «вернуть в кассу»; на другую закупку не используется | `ledger.post_entry` |
+| `close` | бухгалтер в пределах лимита / CEO | условия: обязательные документы есть и проверены, нет расхождений, нет оплат без проверенных документов, подотчёт возвращён; бухгалтер — только если `0 < max(утверждено, оплачено, признано) ≤ accountant_self_close_limit` (сейчас лимит 0 → всегда CEO); освобождает остаток резерва | `treasury.services.release_reservation`, `core.selectors.setting` |
+| `cancel` | CEO; инициатор до утверждения | запрет при невозвращённых суммах; освобождение резерва | `treasury.services.release_reservation` |
+| `accountable.issue` / `confirm_receipt` / `return_` | кассир ↔ сотрудник | передача `OFFICE_CASH ↔ ACCOUNTABLE` через 1040 с подтверждением получателя | `treasury.services.create_transfer`, `confirm_transfer` |
+| `receivables.register_receipt` | CEO | Дт деньги (наличные — только 1005) / Кт 2020 | `ledger.post_entry` |
+| `receivables.accept_work` | CEO | Дт 1200 / Кт 4010; автозачёт Дт 2020 / Кт 1200 в пределах аванса по договору | `ledger.post_entry` |
+
+Момент уменьшения резерва (вопрос 13 открыт) вынесен в одну функцию `requests.services._reservation_consumed(request)`; сейчас — при оплате, по букве ТЗ п. 12.
+
+## 4. Бюджетный контроль (решение №28)
+
+- Занятость заявки: `max(approved, paid_net, recognized_net)`; `paid_net` = оплаты − возвраты; `recognized_net` = признания − сторно. Отменённая/закрытая: `max(paid_net, recognized_net)`.
+- Занятость строки бюджета = сумма по заявкам проекта и статьи (в валюте бюджета; пересчёт по курсу операции).
+- При `approve`: `занято + новая заявка > лимит строки` → отказ `budget_overrun`, если нет `allow_budget_overrun` от CEO с причиной (создаётся `BudgetOverrunApproval`). Порог `warn_threshold_pct` → предупреждение в ответе и уведомление.
+- Заявка с проектом без утверждённого бюджета → отказ `budget_not_approved` (кроме заявок без проекта — административные).
+
+## 5. Порядок блокировок (`CLAUDE.md` §1.5)
+
+`payment_request` → `budget` (строка `Budget` проекта) → `money_account` (по возрастанию id) → `reservation`. Все команды п. 3 начинают с `select_for_update()` заявки.
+
+## 6. Права (серверные, `policies.py`)
+
+- `REQUESTER`, `CHIEF_ENGINEER` — только свои заявки; `ACCOUNTANT` — свои и назначенные; `CASHIER` — утверждённые заявки, назначенные его кассе; `CEO` — все. Чужой объект → `404`.
+- Агрегаты фонда, общие остатки, поступления заказчиков, приёмки работ — только CEO. Сообщение «недостаточно средств» не раскрывает сумму.
+- Счета 1005 и 1010 не появляются в выборе «оплачено из» ни для кого, кроме CEO.
+
+## 7. Тесты (pytest, собственные; независимые — AGENT-05)
+
+1. Жизненный цикл: черновик → отправка → утверждение → резерв; возврат на доработку; отклонение; отмена с освобождением резерва.
+2. Частичные оплаты 10 000 + 12 000 + 8 000 из 30 000; показатели после каждого шага.
+3. Оплата без документа: расход 0, сальдо 1210 = оплате; документ зарегистрирован — расход всё ещё 0; документ проверен — расход признан, автозачёт.
+4. Документ проверен без оплаты: расход и 2010; последующая оплата гасит 2010 без повторного расхода.
+5. `fact_date` в закрытом периоде → проводка в открытом, `fact_date` сохранён.
+6. Превышение утверждённой суммы: `OVERPAID`, `over_limit`, закрытие запрещено.
+7. Повторная оплата с тем же ключом идемпотентности — одна проводка; повторная накладная — отказ по дубликату.
+8. Один документ на две заявки: сумма распределений ≤ суммы документа.
+9. Закрытие без документов запрещено; закрытие бухгалтером при лимите 0 запрещено; при лимите 5 000 — граница 5 000,00 / 5 000,01.
+10. Бюджет: порог предупреждения; превышение без разрешения — отказ; с разрешением — запись решения; занятость после возврата и после сторно; заявка `LABOR`.
+11. Подотчёт: выдача через 1040, подтверждение, оплата из подотчёта, возврат поставщика → обязателен возврат кассиру.
+12. Поступление наличных на 1005; аванс 2020; приёмка работ и автозачёт; возврат заказчику.
+13. Права: бухгалтер не видит чужие заявки (404), заявитель не видит оплаты чужих, кассир не видит домашнюю кассу в ответах, бухгалтер не может проверить документ по собственной оплате.
+14. Конкурентность: две одновременные оплаты одной заявки не превышают лимит без флага; два одновременных утверждения не превышают бюджет.
+15. Баланс: после каждого сценария сумма дебетов = сумме кредитов, остатки денежных счетов ≥ 0.

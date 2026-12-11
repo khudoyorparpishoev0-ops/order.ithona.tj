@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA — IT-HONA FINANCE
 
-Версия 0.1 (STAGE 0, на утверждение). Владелец: AGENT-01; таблицы модулей уточняют их владельцы (`CLAUDE.md`, раздел 3). PostgreSQL 16.
+Версия 0.2 (STAGE 0.1, на утверждение; изменения относительно 0.1 помечены «v0.2», сводка — раздел 7a). Владелец: AGENT-01; таблицы модулей уточняют их владельцы (`CLAUDE.md`, раздел 3). PostgreSQL 16.
 
 ## 1. Общие соглашения
 
@@ -57,16 +57,18 @@ erDiagram
   transfer ||--o{ journal_entry : posts
   fx_exchange ||--|| journal_entry : posts
   idempotency_record }o--|| user : by
+  company ||--|| opening_source : has
 
   ledger_account { bigint id PK  bigint company_id FK  text code  text name  text type  bool is_confidential }
-  journal_entry { bigint id PK  bigint company_id FK  bigint number  date entry_date  text operation_type  text status  text idempotency_key  text source_type  bigint source_id  bigint reversal_of_id FK  bigint reversed_by_id FK  bool is_confidential  bigint posted_by_id  timestamptz posted_at }
-  entry_line { bigint id PK  bigint company_id FK  bigint entry_id FK  bigint account_id FK  text side  char3 currency  numeric amount  numeric fx_rate  numeric amount_base  bigint money_account_id  bigint employee_id  bigint counterparty_id  bigint project_id  text budget_item  bigint expense_category_id  bigint payment_request_id  bigint loan_id }
-  money_account { bigint id PK  bigint company_id FK  text name  text kind  char3 currency  bigint ledger_account_id FK  bigint responsible_user_id  numeric opening_balance  date last_reconciled_on  bool is_confidential  bool is_active }
+  journal_entry { bigint id PK  bigint company_id FK  bigint number  date entry_date  text operation_type  text status  text idempotency_key  text source_type  bigint source_id  bigint reversal_of_id FK  bigint reversed_by_id FK  bool is_confidential  bool is_historical  text doc_confirmation  int fiscal_year  text description  bigint adjustment_id  bigint import_batch_id  bigint posted_by_id  bigint approved_by_id  timestamptz posted_at }
+  entry_line { bigint id PK  bigint company_id FK  bigint entry_id FK  bigint account_id FK  text side  char3 currency  numeric amount  numeric fx_rate  text fx_rate_source  date fx_rate_date  numeric amount_base  bool is_confidential  bigint money_account_id  bigint employee_id  bigint counterparty_id  bigint project_id  text budget_item  bigint expense_category_id  bigint payment_request_id  bigint loan_id }
+  money_account { bigint id PK  bigint company_id FK  text name  text kind  char3 currency  bigint ledger_account_id FK  bigint responsible_user_id  bigint employee_id  numeric opening_balance  date last_reconciled_on  bool is_confidential  bool is_active }
   money_account_balance { bigint money_account_id PK  numeric balance  bigint version }
   transfer { bigint id PK  bigint company_id FK  bigint from_account_id FK  bigint to_account_id FK  numeric amount  char3 currency  text status  bigint sender_id  bigint receiver_id  numeric received_amount  timestamptz sent_at  timestamptz received_at  text purpose }
-  reservation { bigint id PK  bigint company_id FK  bigint payment_request_id FK  bigint money_account_id FK  char3 currency  numeric amount  numeric released_amount  text status  bool is_funded }
+  reservation { bigint id PK  bigint company_id FK  bigint payment_request_id FK  bigint money_account_id FK  char3 currency  numeric amount  numeric released_amount  text status  text funding_mode }
   cash_reconciliation { bigint id PK  bigint company_id FK  bigint money_account_id FK  date day  numeric opening  numeric calculated  numeric actual  numeric difference  text status  text explanation }
   fx_exchange { bigint id PK  bigint company_id FK  bigint from_account_id FK  bigint to_account_id FK  numeric from_amount  numeric to_amount  numeric actual_rate  numeric fee  bigint performed_by_id }
+  opening_source { bigint company_id PK  text mode  timestamptz switched_at  bigint switched_by_id  bigint history_batch_id }
   fiscal_period { bigint id PK  bigint company_id FK  text type  date start_date  date end_date  text status  bigint closed_by_id  text reopen_reason }
 ```
 
@@ -88,11 +90,16 @@ erDiagram
   accountable_issue ||--o{ accountable_return : returns
   expense_category ||--o{ required_document_rule : requires
   adjustment_request ||--o| journal_entry : "posts reversal"
+  document_allocation ||--o| expense_recognition : recognizes
+  expense_recognition ||--o{ supplier_offset : "offset by"
+  request_payment ||--o{ supplier_offset : offsets
 
   payment_request { bigint id PK  bigint company_id FK  text number UK  date request_date  bigint initiator_id  bigint responsible_id  bigint project_id  bigint expense_category_id  text budget_item  bigint supplier_id  char3 currency  numeric requested_amount  numeric approved_amount  date due_date  text priority  text approval_status  text payment_status  text document_status  bool is_closed  bigint recurring_schedule_id }
   request_item { bigint id PK  bigint request_id FK  bigint product_id  text name  text manufacturer  text model  numeric quantity  text unit  numeric price  numeric total }
-  request_payment { bigint id PK  bigint company_id FK  bigint request_id FK  bigint journal_entry_id FK  text source_kind  bigint money_account_id  bigint accountable_issue_id  numeric amount  char3 currency  date paid_on  bool over_limit  bigint paid_by_id }
-  document { bigint id PK  bigint company_id FK  text doc_type  text number  date doc_date  bigint supplier_id  char3 currency  numeric total_amount  text content_hash  text verification_status  bigint uploaded_by_id  bool is_confidential }
+  request_payment { bigint id PK  bigint company_id FK  bigint request_id FK  bigint journal_entry_id FK  text source_kind  bigint money_account_id  bigint accountable_issue_id  bigint supplier_id  numeric amount  char3 currency  date paid_on  text payment_method  bool over_limit  bool performed_outside_platform  text violation_reason  bigint paid_by_id }
+  expense_recognition { bigint id PK  bigint company_id FK  bigint request_id FK  bigint document_allocation_id FK  bigint supplier_id  date recognized_on  numeric amount  char3 currency  numeric amount_base  text account_code  bigint project_id  text budget_item  bigint expense_category_id  bigint journal_entry_id FK }
+  supplier_offset { bigint id PK  bigint company_id FK  bigint request_payment_id FK  bigint expense_recognition_id FK  numeric amount  bigint journal_entry_id FK }
+  document { bigint id PK  bigint company_id FK  text doc_type  text number  date doc_date  date received_on  bool confirms_receipt  bigint supplier_id  char3 currency  numeric total_amount  text content_hash  text verification_status  bigint uploaded_by_id  bool is_confidential }
   stored_file { bigint id PK  bigint company_id FK  bigint document_id FK  text bucket  text object_key  text sha256  bigint size  text mime  text av_status }
   document_allocation { bigint id PK  bigint company_id FK  bigint document_id FK  bigint request_id FK  numeric amount }
   accountable_issue { bigint id PK  bigint company_id FK  bigint employee_id FK  bigint money_account_id FK  bigint journal_entry_id FK  numeric amount  char3 currency  date issued_on  date docs_due_on  text purpose }
@@ -130,7 +137,7 @@ erDiagram
   counterparty { bigint id PK  bigint company_id FK  text kind  text name  text contacts  char3 default_currency  int payment_term_days  bool is_active }
   project { bigint id PK  bigint company_id FK  text code UK  text name  bigint customer_id FK  text status  bigint created_by_id }
   contract { bigint id PK  bigint company_id FK  bigint project_id FK  text number  date signed_on  numeric amount  char3 currency  jsonb payment_terms }
-  contract_stage { bigint id PK  bigint contract_id FK  text name  numeric amount  date planned_date  text status }
+  contract_stage { bigint id PK  bigint contract_id FK  text name  text stage_type  numeric amount  date planned_date  text due_condition  int due_days  date due_date  text status }
   budget { bigint id PK  bigint company_id FK  bigint project_id FK  int version  text status  numeric warn_threshold_pct  bigint approved_by_id }
   budget_line { bigint id PK  bigint budget_id FK  text budget_item  numeric amount  char3 currency }
   customer_receipt { bigint id PK  bigint company_id FK  bigint customer_id FK  bigint project_id  bigint contract_stage_id  bigint money_account_id  text kind  numeric amount  char3 currency  date received_on  bigint journal_entry_id FK }
@@ -142,7 +149,7 @@ erDiagram
   timesheet { bigint id PK  bigint company_id FK  date period_month  text status  bigint submitted_by_id }
   timesheet_line { bigint id PK  bigint timesheet_id FK  bigint employee_id FK  bigint project_id  date work_date  numeric days }
   payroll_sheet { bigint id PK  bigint company_id FK  date period_month  text status  bigint prepared_by_id  bigint approved_by_id }
-  payroll_line { bigint id PK  bigint sheet_id FK  bigint employee_id FK  numeric accrued  numeric bonus  numeric deduction  numeric advance_offset  numeric payable }
+  payroll_line { bigint id PK  bigint sheet_id FK  bigint employee_id FK  bigint project_id  numeric accrued  numeric bonus  numeric deduction  numeric advance_offset  numeric payable }
   recurring_schedule { bigint id PK  bigint company_id FK  bigint payee_id  bigint expense_category_id  numeric amount  char3 currency  text periodicity  int pay_day  numeric approved_limit  date valid_from  date valid_to  bigint approved_by_id }
   director_operation { bigint id PK  bigint company_id FK  text kind  numeric amount  char3 currency  date op_date  bigint journal_entry_id FK }
 ```
@@ -152,9 +159,10 @@ erDiagram
 ```mermaid
 erDiagram
   ai_request_log }o--|| user : by
-  ai_finding }o--|| ai_run : from
+  ai_finding }o--|| ai_check_run : from
+  ai_check_run ||--o| ai_check_result : yields
   ai_chat_session ||--o{ ai_chat_message : has
-  daily_report ||--o{ ai_finding : includes
+  ai_report ||--o{ ai_finding : includes
   import_batch ||--|{ import_row : rows
   notification }o--|| user : to
 
@@ -170,14 +178,14 @@ erDiagram
 | Таблица | Ограничение / индекс | Назначение |
 |---|---|---|
 | `ledger_account` | `UNIQUE(company_id, code)` | план счетов из `CLAUDE.md` |
-| `ledger_journal_entry` | `UNIQUE(company_id, number)`; `UNIQUE(company_id, idempotency_key)`; `UNIQUE(company_id, source_type, source_id, operation_type)` где применимо; индекс `(company_id, entry_date)` | нет повторного проведения |
+| `ledger_journal_entry` | `UNIQUE(company_id, fiscal_year, number)` (v0.2: нумерация внутри года, как в `FINANCIAL_MODEL.md` §2.1); `UNIQUE(company_id, idempotency_key)`; `UNIQUE(company_id, source_type, source_id, operation_type)` где применимо; индекс `(company_id, entry_date)` | нет повторного проведения |
 | `ledger_journal_entry` | `UNIQUE(reversal_of_id)` | проводку можно сторнировать один раз |
-| `ledger_entry_line` | `CHECK(amount > 0 AND amount_base >= 0)`, `CHECK(side IN ('D','C'))`; индексы `(company_id, account_id, entry_id)`, `(money_account_id)`, `(project_id)`, `(payment_request_id)`, `(employee_id)`, `(counterparty_id)` | знак задаётся стороной, отрицательных сумм нет |
+| `ledger_entry_line` | `CHECK(amount >= 0 AND amount_base > 0)` (v0.2: `amount = 0` только у строк переоценки), `CHECK(side IN ('DEBIT','CREDIT'))` (v0.2: как в `FINANCIAL_MODEL.md` и API); индексы `(company_id, account_id, entry_id)`, `(money_account_id)`, `(project_id)`, `(payment_request_id)`, `(employee_id)`, `(counterparty_id)` | знак задаётся стороной, отрицательных сумм нет |
 | `ledger_fiscal_period` | `UNIQUE(company_id, type, start_date)`; `EXCLUDE` на пересечение дат внутри типа | один период на дату |
-| `treasury_money_account` | `UNIQUE(company_id, name)`; `CHECK(kind IN ('HOME_CASH','OFFICE_CASH','BANK','TRANSIT','ACCOUNTABLE'))` | |
-| `treasury_money_account_balance` | `CHECK(balance >= 0)` для `HOME_CASH`, `OFFICE_CASH`, `TRANSIT`, `ACCOUNTABLE` (для `BANK` — настраиваемый овердрафт, по умолчанию 0) | нет необоснованного минуса |
+| `treasury_money_account` | `UNIQUE(company_id, name)`; `CHECK(kind IN ('CEO_ON_HAND','HOME_CASH','OFFICE_CASH','BANK','TRANSIT','ACCOUNTABLE'))` (v0.2); `CHECK(kind NOT IN ('CEO_ON_HAND','HOME_CASH') OR is_confidential)`; частичный `UNIQUE(company_id, kind, currency) WHERE kind IN ('CEO_ON_HAND','TRANSIT')`; частичный `UNIQUE(company_id, employee_id, currency) WHERE kind='ACCOUNTABLE'` | |
+| `treasury_money_account_balance` | `CHECK(balance >= 0)` для `CEO_ON_HAND` (v0.2), `HOME_CASH`, `OFFICE_CASH`, `TRANSIT`, `ACCOUNTABLE` (для `BANK` — настраиваемый овердрафт, по умолчанию 0) | нет необоснованного минуса |
 | `treasury_transfer` | `CHECK(from_account_id <> to_account_id)`, `CHECK(amount > 0)` | |
-| `treasury_reservation` | `CHECK(released_amount <= amount)`; частичный `UNIQUE(payment_request_id, money_account_id) WHERE status='ACTIVE'` | один активный резерв на пару |
+| `treasury_reservation` | `CHECK(released_amount <= amount)`; `CHECK(status IN ('ACTIVE','RELEASED'))`, `CHECK(funding_mode IN ('FUNDED','FUTURE_FUNDING'))`; частичный `UNIQUE(payment_request_id) WHERE status='ACTIVE'` (v0.2: `money_account_id` необязателен, резерв ведётся по фонду валюты) | один активный резерв на заявку |
 | `treasury_cash_reconciliation` | `UNIQUE(company_id, money_account_id, day)` | одна сверка в день |
 | `requests_payment_request` | `UNIQUE(company_id, number)`; индексы по `initiator_id`, `responsible_id`, трём статусам | |
 | `requests_request_payment` | `UNIQUE(journal_entry_id)` | одна оплата — одна проводка |
@@ -185,7 +193,7 @@ erDiagram
 | `documents_document_allocation` | триггер: `SUM(amount) по document_id <= document.total_amount` | нет двойного использования расхода |
 | `core_fx_rate` | `UNIQUE(company_id, currency, rate_date, source)`; запрет UPDATE/DELETE | курсы не меняются задним числом |
 | `payroll_rate_history` | `EXCLUDE` на пересечение периодов одного сотрудника и вида ставки | история ставок |
-| `payroll_payroll_line` | `UNIQUE(sheet_id, employee_id)`; `payroll_sheet`: `UNIQUE(company_id, period_month, kind)` | нет повторного начисления |
+| `payroll_payroll_line` | `UNIQUE NULLS NOT DISTINCT (sheet_id, employee_id, project_id)` (v0.2: строка на сотрудника и проект для разнесения 5020; `project_id IS NULL` — офис, 6020); `payroll_sheet`: `UNIQUE(company_id, period_month, kind)` | нет повторного начисления |
 | `recurring` → `requests_payment_request` | частичный `UNIQUE(recurring_schedule_id, period_month)` | повтор задачи не создаёт вторую заявку |
 | `importer_import_batch` | `UNIQUE(company_id, file_sha256)`; `import_row`: `UNIQUE(company_id, row_hash)` | повторный импорт |
 | `identity_membership` | `UNIQUE(company_id, user_id)`; частичный `UNIQUE(company_id) WHERE role='CEO' AND is_active` | один CEO на компанию |
@@ -215,7 +223,7 @@ erDiagram
 
 ### 4.4. Конфиденциальный счёт
 
-Триггер `BEFORE INSERT` на `ledger_entry_line`: если счёт или `money_account` помечен `is_confidential`, то `journal_entry.is_confidential` обязан быть `TRUE` (флаг выставляет `post_entry`). Проводка, затрагивающая 1010 или счета 2050/2060/3010, всегда конфиденциальна целиком.
+Триггер `BEFORE INSERT` на `ledger_entry_line`: если счёт или `money_account` помечен `is_confidential`, то `journal_entry.is_confidential` обязан быть `TRUE` (флаг выставляет `post_entry`). Проводка, затрагивающая 1005 (v0.2), 1010 или счета 2050/2060/3010, всегда конфиденциальна целиком.
 
 ## 5. Row-Level Security
 
@@ -251,7 +259,7 @@ SET LOCAL app.role       = '<CEO|CASHIER|ACCOUNTANT|CHIEF_ENGINEER|REQUESTER>';
    Для `entry_line` флаг берётся из родительской проводки (денормализованная колонка `is_confidential`, заполняется триггером).
 3. **Модули только для CEO** (все таблицы `director_*`, `receivables_*`, `loans_*`, `ai_chat_*`, `ai_daily_report`, `ledger_fiscal_period` на запись):
    `current_setting('app.role') = 'CEO'`.
-4. **Передача с участием домашней кассы**: строка `transfer`, где `from_account` — `HOME_CASH`, помечается конфиденциальной; для кассира-получателя создаётся неконфиденциальная проекция `treasury_incoming_transfer` (сумма, валюта, дата, отправитель = «Генеральный директор», без указания счёта-источника).
+4. **Передача с участием конфиденциального счёта**: строка `transfer`, где `from_account` — `CEO_ON_HAND` (v0.2) или `HOME_CASH`, помечается конфиденциальной; для кассира-получателя создаётся неконфиденциальная проекция `treasury_incoming_transfer` (сумма, валюта, дата, отправитель = «Генеральный директор», без указания счёта-источника).
 
 Object-level правила «свои / назначенные» (бухгалтер, заявитель, инженер) реализуются в `policies.py` + `selectors.py` и проверяются тестами; в RLS выносятся правила 1–3 как страховка от ошибки в приложении. Полная матрица — `RBAC_MATRIX.md`.
 
@@ -266,6 +274,83 @@ Object-level правила «свои / назначенные» (бухгал�
 7. CI применяет все миграции на чистую PostgreSQL 16 и проверяет `makemigrations --check`.
 8. Начальные данные (план счетов, валюты TJS/USD, статьи бюджета, категории расходов, матрица обязательных документов) — идемпотентные data-миграции.
 
+## 7a. Сводка изменений v0.2 (канон `CLAUDE.md` §6a, §9)
+
+### 7a.1. Счёт 1005 «Деньги у генерального директора»
+
+- `ledger_account`: код `1005`, тип актив, `is_confidential = TRUE`.
+- `treasury_money_account.kind = 'CEO_ON_HAND'`: ровно один счёт на валюту в компании, всегда `is_confidential`, `responsible_user_id` = CEO.
+- RLS: действует та же `RESTRICTIVE`-политика конфиденциальных строк, что и для 1010 — для ролей, кроме `CEO`, строки счёта, его остатка, проводок, передач и сверок не существуют.
+- Триггер 4.4 распространён на 1005: проводка с такой строкой конфиденциальна целиком.
+- Передача `CEO_ON_HAND ↔ HOME_CASH`: `CHECK`/сервис допускают создание только ролью `CEO`; проводка прямая (Дт получатель / Кт источник), без 1040; `transfer` сразу получает `RECEIVED` (`sent_at = received_at`). Передача `CEO_ON_HAND → OFFICE_CASH`/`BANK` — обычная, через 1040; кассир видит её только в проекции `treasury_incoming_transfer` (отправитель «Генеральный директор»).
+- `treasury_cash_reconciliation` допускает `CEO_ON_HAND` (сверяет CEO). 1005 входит в общий денежный остаток и Cash Flow.
+- `receivables_customer_receipt.money_account_id` может указывать на `CEO_ON_HAND`.
+
+### 7a.2. Исторический учёт 2026 и временные остатки (§9.3)
+
+| Объект | Поле / ограничение | Назначение |
+|---|---|---|
+| `core_company_setting` | `accounting_start_date DATE` (01.01.2027), `history_start_date DATE` (01.01.2026) | граница текущего учёта |
+| `ledger_journal_entry` | `is_historical BOOL NOT NULL DEFAULT FALSE`; `CHECK(NOT is_historical OR entry_date < accounting_start_date)` (триггером, дата из настроек) | признак исторической проводки |
+| `ledger_journal_entry` | `doc_confirmation VARCHAR CHECK IN ('CONFIRMED','UNCONFIRMED','NOT_APPLICABLE')` | историческая операция без документов — `UNCONFIRMED`, аудит не пройден |
+| `ledger_journal_entry` | `import_batch_id` FK на `importer_import_batch` | происхождение исторических проводок |
+| `ledger_journal_entry` | триггер: `operation_type='OPENING_BALANCE'` допустим только с `entry_date = history_start_date` и `is_historical`; `OPENING_PROVISIONAL` — только с `entry_date = accounting_start_date − 1` | две разные точки входа остатков |
+| `ledger_opening_source` | одна строка на компанию: `mode CHECK IN ('PROVISIONAL','HISTORICAL')`, `switched_at`, `switched_by_id`, `history_batch_id` | единственный активный источник остатков на 01.01.2027 |
+
+Защита инварианта «ровно один источник остатков» на уровне БД:
+
+1. Триггер `BEFORE INSERT` на `ledger_journal_entry`: `OPENING_PROVISIONAL` разрешён, только если `opening_source.mode = 'PROVISIONAL'`.
+2. Отложенный constraint-триггер на `ledger_opening_source`: при `mode = 'HISTORICAL'` в компании не должно остаться ни одной проводки `OPENING_PROVISIONAL` в статусе `POSTED` (все сторнированы), и должен существовать утверждённый исторический пакет. Проверка выполняется при COMMIT — то есть сторно временных остатков и утверждение истории возможны только одной транзакцией.
+3. Обратный переход `HISTORICAL → PROVISIONAL` запрещён триггером.
+4. Исторические проводки проводятся только в периоды 2026 года; после итоговой сверки (`HISTORY_RECONCILIATION`, утверждает CEO) год 2026 закрывается (`fiscal_period` `YEAR` → `CLOSED`).
+5. Исторические проводки не изменяют `reservation` и не порождают уведомлений/заявок; `money_account_balance` пересчитывается в той же транзакции.
+
+Ежедневная сверочная задача дополнительно проверяет инвариант и поднимает критическое событие при нарушении.
+
+### 7a.3. Признание расхода по документу (§9.2)
+
+Проект структуры (детали проводок — `ACCOUNTING_RULES.md`, владелец AGENT-02):
+
+- `documents_document.confirms_receipt BOOL` — вычисляется из `doc_type` по матрице (накладная, акт, чек с товаром — да; договор, счёт, платёжное поручение — нет); `received_on DATE` — дата получения товара/услуги = дата признания.
+- `requests_expense_recognition` — факт признания расхода по распределению документа: `UNIQUE(document_allocation_id)` (одно распределение признаётся один раз — нет двойного расхода), `UNIQUE(journal_entry_id)`; проводка Дт расход / Кт 2010.
+- `requests_supplier_offset` — зачёт Дт 2010 / Кт 1210 между оплатой и признанием в пределах одной заявки/поставщика; `CHECK(amount > 0)`; триггер: Σ зачётов по оплате ≤ сумма оплаты, Σ зачётов по признанию ≤ сумма признания.
+- `requests_request_payment` без документа проводится на 1210 (расход не признаётся); поле `over_limit` — канон §6a.
+- Отчётные показатели заявки («оплачено без документов» = сальдо 1210 по заявке; «признано, но не оплачено» = сальдо 2010 по заявке) считаются из проводок по аналитике `payment_request_id`.
+
+### 7a.4. Настройка `accountant_self_close_limit` (§9.4)
+
+`core_company_setting`: `accountant_self_close_limit NUMERIC(20,2) NOT NULL DEFAULT 0 CHECK (>= 0)` (TJS-эквивалент; `0` — самостоятельное закрытие выключено до решения директора). RLS: `UPDATE` таблицы настроек — только `CEO`. Каждое изменение пишется в `audit` (было/стало). `requests_payment_request.closed_by_id` + `close_mode CHECK IN ('ACCOUNTANT_SELF','CEO')` фиксируют, как закрыта заявка.
+
+### 7a.5. Этапы договора и зарплата по проектам
+
+- `projects_contract_stage`: `stage_type CHECK IN ('ADVANCE','MILESTONE','FINAL')`; `due_condition CHECK IN ('FIXED_DATE','AFTER_SIGNING','AFTER_ACCEPTANCE')`; `due_days INT`; `due_date DATE` (расчётная; для `AFTER_ACCEPTANCE` заполняется при приёмке). Просрочка считается только при `due_date < сегодня`.
+- `payroll_payroll_line.project_id` (NULL для офиса) — аналитика 5020.
+
+### 7a.6. Перечисления канона §6a в схеме
+
+`fx_rate.source` и `entry_line.fx_rate_source`: `NBT`, `MANUAL`, `ACTUAL_DEAL`, `CARRYING`. `employee.pay_scheme`: `FIXED_MONTHLY`, `DAILY_RATE`, `PIECEWORK`, `COMBINED`. `timesheet.status`: `DRAFT`, `SUBMITTED`, `ACCEPTED`, `RETURNED`. `budget.status`: `DRAFT`, `APPROVED`, `SUPERSEDED`. `recurring_schedule.status`: `DRAFT`, `APPROVED`, `SUSPENDED`, `EXPIRED`. `project.status`: `PLANNED`, `ACTIVE`, `SUSPENDED`, `COMPLETED`, `CANCELLED`. `ai_check_result.status`: `PASSED`, `FAILED`, `WARNING`, `MANUAL_REVIEW_REQUIRED`, `ERROR`. `transfer.status = 'SENT'` — хранимое состояние.
+
+### 7a.7. Таблицы, отсутствовавшие в ER v0.1 (выявлено сверкой с `API_SPECIFICATION.md` и `AI_ARCHITECTURE.md`)
+
+| Таблица | Модуль / владелец | Назначение |
+|---|---|---|
+| `identity_user_grant` | identity / AGENT-01 | точечные разрешения (`requests.create` для инженера) |
+| `identity_security_event` | identity / AGENT-01 | попытки несанкционированного доступа (неизменяемая) |
+| `requests_assignment` | requests / AGENT-02 | явное назначение заявки/платежа бухгалтеру или кассе |
+| `treasury_incoming_transfer` | treasury / AGENT-02 | неконфиденциальная проекция входящей передачи для кассира |
+| `treasury_fx_revaluation` | treasury / AGENT-02 | переоценки валютных остатков |
+| `receivables_work_acceptance`, `receivables_advance_offset`, `receivables_customer_refund`, `receivables_expected_receipt` | receivables / AGENT-03 | приёмка работ, зачёты, возвраты, плановые поступления |
+| `payables_supplier_advance`, `payables_supplier_payment_allocation` | payables / AGENT-03 | авансы поставщикам и погашения |
+| `payroll_salary_advance`, `payroll_payroll_payout` | payroll / AGENT-03 | авансы и выплаты |
+| `expenses_fixed_asset`, `expenses_admin_budget`, `expenses_admin_allocation_method` | expenses / AGENT-03 | активы 1500, административный бюджет, методика распределения |
+| `catalog_merge_proposal`, `catalog_purchase_record` | catalog / AGENT-03 | ручное объединение дублей, история закупок |
+| `reports_export_job` | reports / AGENT-04 | задания экспорта (`owner_id`, срок жизни 24 ч) |
+| `notifications_preference`, `notifications_telegram_link` | notifications / AGENT-04 | настройки каналов, привязка Telegram CEO |
+| `ai_settings`, `ai_usage_daily`, `ai_check_run`, `ai_check_result`, `ai_extraction`, `ai_report` | ai / AGENT-05 | имена приведены к `AI_ARCHITECTURE.md` §2.1 (в v0.1 были `ai_run`, `daily_report`) |
+| `importer_import_history_*` | importer / AGENT-05 | при полном проведении истории (§9.3) архивные таблицы не формируют остатков; нужны ли они — решает AGENT-05 |
+
+`ai_finding` получает `is_confidential` (находки агентов, работающих в контексте CEO, — AI-02…AI-07 — видит только CEO).
+
 ## 7. Открытые вопросы и противоречия
 
 1. **Отрицательный остаток банка**: допускается ли овердрафт по банковским счетам? По умолчанию предложен запрет (лимит 0).
@@ -273,3 +358,6 @@ Object-level правила «свои / назначенные» (бухгал�
 3. **`receivables` и `loans` только для CEO на уровне RLS**: по ТЗ поступления от заказчиков видит только директор; про займы явного правила нет — предложено закрыть так же. Подтвердить.
 4. **Расхождение с каноном**: в `CLAUDE.md` тип счёта подотчёта — счёт 1100 с аналитикой `employee_id`, а ТЗ (раздел 8) называет «Подотчётные средства сотрудников» денежным счётом. Предложено: `money_account.kind='ACCOUNTABLE'` создаётся по одному на сотрудника и валюту и привязан к счёту 1100 — тогда выполняются оба требования. Нужна фиксация в каноне (решение ORCHESTRATOR / AGENT-02).
 5. **Хранение сумм документа для частично распределённых документов** в разных валютах — пересчёт по курсу даты документа или даты оплаты (решение AGENT-02).
+6. **v0.2. Идентификаторы API**: контракт требует UUID v7; в схеме `public_id UUID`. Предлагается генерировать `public_id` как UUID v7 на стороне приложения (PostgreSQL 16 не имеет встроенной функции).
+7. **v0.2. Кэш остатка**: `FINANCIAL_MODEL.md` называет его `money_account.balance_cached`, схема — отдельной таблицей `money_account_balance` (меньше конфликтов блокировок). Нужна единая формулировка (AGENT-02).
+8. **v0.2. Подотчёт**: канон §6a требует `money_account.kind='ACCOUNTABLE'` на сотрудника и валюту; `FINANCIAL_MODEL.md` §2.3 для 1100 требует только `employee_id`. Схема хранит обе аналитики; обязательность `money_account_id` для 1100 должен зафиксировать AGENT-02.

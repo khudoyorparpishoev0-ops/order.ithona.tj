@@ -130,6 +130,13 @@ if DEBUG:
 else:
     MFA_ENCRYPTION_KEY = env("MFA_ENCRYPTION_KEY")
 
+# Прежние ключи (через запятую) — только на время ротации: manage.py rotate_mfa_key --apply.
+MFA_ENCRYPTION_KEYS_OLD = [k.strip() for k in env("MFA_ENCRYPTION_KEYS_OLD", "").split(",") if k.strip()]
+
+# Каталог резервных копий (infra/backup/backup.sh). Пусто — копий на этом узле нет: проверки,
+# требующие свежей копии (замена источника остатков), отказывают.
+BACKUP_DIR = env("BACKUP_DIR", "")
+
 # --- Ограничение частоты ----------------------------------------------------------------------
 LOGIN_RATE_WINDOW = 900  # секунд
 LOGIN_RATE_PER_IP = 20  # неудачных входов с одного адреса за окно

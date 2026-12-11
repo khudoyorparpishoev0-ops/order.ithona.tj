@@ -1,47 +1,63 @@
 {
- "generated": "2026-12-11T20:41:28+00:00",
- "integration_head": "29e6c1d",
+ "generated": "2026-12-11T20:43:14+00:00",
+ "integration_head": "ee5d607",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "bd713df",
-   "head_subject": "AGENT-01 A1-03/A1-04/A1-08: 2FA, user management, sessions, rate limiting, RLS hardening",
-   "ahead_of_integration": "1",
+   "head": "151d015",
+   "head_subject": "AGENT-01: schema and RBAC notes for decisions 6, 8, 37; ownership of requests/accountable; checkpoint",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
     "updated": "2026-12-11",
     "current_task": null,
-    "last_completed_task": "A1-FOUNDATION: каркас backend, core, identity (вход, роли, права), audit, основа RLS, инфраструктурные файлы, CI",
+    "last_completed_task": "A1-03/A1-04/A1-08: 2FA (TOTP, резервные коды, step-up), управление пользователями (CEO), журнал входов, сессии, ограничение частоты, события безопасности вне транзакции, усиление RLS, восстановление доступа директора, production-настройки",
     "remaining_tasks": [
-     "A1-03: 2FA TOTP (регистрация, проверка, резервные коды), управление пользователями (только CEO), журнал входов, rate limiting, политика сессий",
-     "A1-04: политики конфиденциальности (1005/1010/director) — применяются модулями через core.rls.ceo_only_policy_sql; матричный тест роль × endpoint",
+     "A1-04 (остаток): матричный тест роль × endpoint по всем модулям — после появления API модулей",
      "A1-06: documents — защищённое хранилище, проверка файлов, выдача по правам",
      "A1-07: резервное копирование, шифрование, тестовое восстановление",
-     "A1-08: восстановление доступа директора",
      "A1-09: production-контур (Nginx, HTTPS, secret scanning, аудит зависимостей)"
     ],
     "changed_files": [
-     "backend/**",
-     "infra/**",
-     ".github/workflows/ci.yml",
+     "backend/apps/core/**",
+     "backend/apps/identity/**",
+     "backend/apps/audit/services.py",
+     "backend/config/**",
+     "backend/conftest.py",
+     "backend/pyproject.toml",
+     "backend/.env.example",
+     "docs/DATABASE_SCHEMA.md",
+     "docs/RBAC_MATRIX.md",
      "docs/checkpoints/agent-01.json"
     ],
-    "last_commit": "см. git log ветки agent/01-architecture-security",
+    "last_commit": "bd713df (код) + следующий коммит (документы и контрольная точка); см. git log ветки",
     "test_results": {
      "command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q",
-     "result": "33 passed",
+     "result": "97 passed",
      "ruff": "All checks passed!",
      "makemigrations_check": "No changes detected"
     },
+    "notes_for_other_agents": [
+     "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
+     "Любой запрос (и анонимный) выполняется под ролью fin_app в транзакции; анонимный — с пустым контекстом RLS",
+     "Для чувствительных команд: permission_classes = [IsCEO, RequiresFreshMFA]",
+     "Перед ответом 404 на чужой объект: audit.security_event(request, 'security.foreign_object', ...); события, которые должны пережить откат, — audit.record_deferred",
+     "core.rls: confidential_policy_sql == ceo_only_policy_sql; set_db_context — смена контекста внутри транзакции; у таблиц с триггером <table>_immutable (на DELETE) роль fin_app автоматически теряет DELETE/TRUNCATE",
+     "rls_context больше не выполняет запросы при выходе по исключению (исходная ошибка SQL не маскируется)",
+     "conftest: enroll_totp(user), totp_code(secret, step=0); autouse-очистка кеша счётчиков",
+     "Добавлена зависимость cryptography>=43 (шифрование секрета TOTP) — координатору: учесть в общем окружении и образе"
+    ],
     "known_issues": [
-     "События аудита, записанные внутри запроса, откатываются вместе с транзакцией запроса при ошибке: для событий безопасности (отказ в доступе) нужен отдельный механизм записи вне транзакции",
-     "Вход по паролю не даёт полноценной сессии, а шаг проверки второго фактора ещё не реализован: при MFA_REQUIRED=1 войти полностью пока нельзя (в тестах — фикстура api_client_for)",
-     "infra/docker-compose.yml и CI-конфигурация не проверены запуском (нет Docker-демона и доступа к GitHub Actions из сессии)",
-     "Таблицы identity_user и core_company без RLS (нужны до аутентификации); изоляция — проверками приложения"
+     "DRF проверяет права раньше ограничения частоты: анонимные запросы к закрытым ресурсам получают 403 без троттлинга (ограничение действует на открытых /auth/login, /auth/csrf и на аутентифицированных запросах)",
+     "Счётчики ограничения частоты в разработке — в памяти процесса; в production обязателен Redis (CACHE_BACKEND=redis), с реальным Redis не проверено",
+     "Ротация ключа MFA_ENCRYPTION_KEY (перешифрование секретов) не реализована",
+     "Таблицы identity_* и core_company без RLS (нужны до аутентификации); изоляция — фильтрами приложения, покрыто тестами",
+     "infra/docker-compose.yml и CI не проверены запуском (нет Docker-демона)",
+     "Проверка OpenAPI-схемы исключена из check --deploy (ENABLE_DJANGO_DEPLOY_CHECK=False); отдельная валидация схемы не настроена"
     ],
     "dependencies": [],
-    "next_action": "A1-03: реализовать второй фактор (TOTP) и управление пользователями"
+    "next_action": "A1-06: модуль documents (защищённое хранилище и выдача по правам)"
    }
   },
   "AGENT-02": {
@@ -190,8 +206,8 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "758c341",
-   "head_subject": "A5: реальные результаты прогона, дефекты фундамента D-01…D-05, контрольная точка",
+   "head": "d84c6f9",
+   "head_subject": "Integrate counterparties, expenses, projects and budgets (backend 141 passed)",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",

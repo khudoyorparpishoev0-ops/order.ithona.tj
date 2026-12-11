@@ -698,15 +698,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "13.12",
-   "actual_start": "",
-   "actual_end": "",
+   "actual_start": "11.12",
+   "actual_end": "11.12",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend 205 passed, ruff чисто (прогон координатора)",
+   "commits": [
+    "ee5d6077d6bfed0266a3660deae91744fd919cf2"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -718,15 +720,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "14.12",
-   "actual_start": "",
-   "actual_end": "",
+   "actual_start": "11.12",
+   "actual_end": "11.12",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend 205 passed, ruff чисто (прогон координатора)",
+   "commits": [
+    "ee5d6077d6bfed0266a3660deae91744fd919cf2"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -739,14 +743,14 @@
     "A1-02",
     "A1-03"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "12.12",
    "planned_end": "14.12",
-   "actual_start": "",
+   "actual_start": "11.12",
    "actual_end": "",
    "critical": true,
    "verified": false,
-   "tests": "",
+   "tests": "RLS по компаниям и политики конфиденциальности работают; таблицы пользователей и компаний ещё без RLS (дефект D-02)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -759,15 +763,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "13.12",
-   "actual_start": "",
-   "actual_end": "",
+   "actual_start": "11.12",
+   "actual_end": "11.12",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend 205 passed, ruff чисто (прогон координатора)",
+   "commits": [
+    "ee5d6077d6bfed0266a3660deae91744fd919cf2"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -819,15 +825,17 @@
    "deps": [
     "A1-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "15.12",
    "planned_end": "17.12",
-   "actual_start": "",
-   "actual_end": "",
+   "actual_start": "11.12",
+   "actual_end": "11.12",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend 205 passed, ruff чисто (прогон координатора)",
+   "commits": [
+    "ee5d6077d6bfed0266a3660deae91744fd919cf2"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

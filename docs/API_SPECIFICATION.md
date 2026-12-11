@@ -347,11 +347,11 @@ UI строит навигацию по `permissions`, но это только 
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/reservations?status=ACTIVE` | резервы по заявкам: сумма, валюта, счёт/фонд, остаток резерва, `is_funded` | CEO |
+| GET | `/reservations?status=ACTIVE` | резервы по заявкам: сумма, валюта, счёт/фонд, остаток резерва, `funding_mode` (`FUNDED` / `FUTURE_FUNDING`) | CEO |
 | GET | `/reservations/summary` | остаток / резерв / свободно по валютам и счетам | CEO |
 
 Резервы создаются и освобождаются только командами заявок (утверждение, оплата, отмена). Ручного API нет.
-`is_funded: false` — обязательство с будущим финансированием (не обеспечено наличными).
+`funding_mode: "FUTURE_FUNDING"` — обязательство с будущим финансированием (не обеспечено наличными).
 
 ---
 
@@ -413,7 +413,7 @@ UI строит навигацию по `permissions`, но это только 
 
 Ответ `approve` при нехватке свободных средств без `allow_unfunded`: `422 insufficient_free_funds` с расчётом
 (`balance`, `reserved`, `available`, `shortfall`). С `allow_unfunded: true` — успех + `warnings: free_funds_insufficient_future_funding`,
-резерв получает `is_funded: false`.
+резерв получает `funding_mode: "FUTURE_FUNDING"`.
 Превышение бюджета без `allow_budget_overrun` → `422 budget_exceeded`.
 
 AI **не имеет** доступа к командам этого раздела.

@@ -1110,14 +1110,14 @@
     "A3-02",
     "R-01"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "17.12",
    "planned_end": "20.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "сервис бюджетного контроля с тестами; расчёт занятости подключится с модулем заявок",
+   "verified": true,
+   "tests": "backend: 518 passed, 1 skipped (прогон координатора)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"

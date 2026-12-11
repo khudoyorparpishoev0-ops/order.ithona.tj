@@ -185,9 +185,9 @@ def request_entry_kind(entry):
     return "OTHER" if entry.source_type == "payment_request" else None
 
 
-# Включается, когда модуль корректировок вызывает обработчик заявок в транзакции сторно
-# (adjustments.hooks.register_reversal_handler). До этого общее сторно операций заявки закрыто целиком.
-reversal_handler_connected = False
+# Обработчик заявок подключён к корректировкам (adjustments.hooks.register_reversal_handler, apps.py):
+# сторно операции заявки и пересчёт её показателей идут одной транзакцией. False — аварийный запрет.
+reversal_handler_connected = True
 
 
 def reversal_guard(entry):
@@ -201,6 +201,9 @@ def reversal_guard(entry):
     if kind in ("OFFSET", "OTHER"):
         return "Зачёт аванса по заявке пересчитывается автоматически и отдельно не сторнируется"
     if not reversal_handler_connected:
+        return "Операция по заявке исправляется командами заявки, а не общим сторно"
+    if entry.source_type != "payment_request":
+        # обработчик заявок вызывается по source_type проводки; без него книга разошлась бы с заявкой
         return "Операция по заявке исправляется командами заявки, а не общим сторно"
     req = PaymentRequest.unscoped.filter(company_id=entry.company_id, pk=_request_id_of(entry, kind)).first()
     if req is not None and req.is_closed:

@@ -146,10 +146,12 @@ def test_period_close_checklist_and_reversal_guard(env):
         codes = {i.code: i for i in ledger.close_check(company_id=env.company.pk, period_type="MONTH",
                                                        start_date=start)}
         assert codes["request_document_discrepancies"].blocking
-        # общее сторно проводки оплаты заявки закрыто: показатели заявки разошлись бы с книгой
+        # сторно оплаты заявки доступно только через корректировку с обработчиком заявок; запрос принимается
         entry_id = Payment.unscoped.get(pk=payment.pk).entry_id
-        with pytest.raises(Exception) as e:  # noqa: PT011 — NotAdjustable модуля adjustments
-            adjustments.request_adjustment(company_id=env.company.pk, actor_id=env.ceo.pk,
-                                           target_type="journal_entry", target_id=entry_id,
-                                           reason="проверка запрета", idempotency_key=key())
-        assert "заявк" in str(e.value)
+        adj = adjustments.request_adjustment(company_id=env.company.pk, actor_id=env.ceo.pk,
+                                             target_type="journal_entry", target_id=entry_id,
+                                             reason="проверка подключения", idempotency_key=key())
+        assert adj.status == "REQUESTED" and adj.kind == "REVERSAL"
+        # замена проводки по операции заявки отклоняется обработчиком заявок при утверждении
+        from apps.requests import selectors as request_selectors
+        assert request_selectors.reversal_handler_connected is True

@@ -1,0 +1,123 @@
+{
+  "app": {
+    "name": "IT-HONA FINANCE",
+    "tagline": "Management finance"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "username": "Username",
+      "password": "Password",
+      "submit": "Sign in",
+      "invalid": "Incorrect username or password.",
+      "locked": "Too many attempts. Try again later."
+    },
+    "twoFactor": {
+      "title": "Verification code",
+      "hint": "Enter the 6-digit code from your authenticator app.",
+      "code": "Code",
+      "submit": "Verify",
+      "invalid": "Invalid or expired code.",
+      "back": "Back to sign in"
+    },
+    "logout": "Sign out",
+    "required": "This field is required."
+  },
+  "shell": {
+    "menu": "Menu",
+    "more": "More",
+    "close": "Close",
+    "skipToContent": "Skip to content",
+    "language": "Language",
+    "themeLabel": "Theme",
+    "theme": {
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "hideAmounts": "Hide amounts",
+    "showAmounts": "Show amounts",
+    "role": {
+      "CEO": "Chief executive",
+      "CASHIER": "Cashier",
+      "ACCOUNTANT": "Accountant",
+      "CHIEF_ENGINEER": "Chief engineer",
+      "REQUESTER": "Requester"
+    }
+  },
+  "lang": {
+    "ru": "Русский",
+    "en": "English",
+    "tg": "Тоҷикӣ"
+  },
+  "states": {
+    "loading": "Loading…",
+    "empty": {
+      "title": "Nothing here yet",
+      "module": "This section becomes available once its server module is ready."
+    },
+    "emptyFiltered": {
+      "title": "No results",
+      "reset": "Reset filters"
+    },
+    "error": {
+      "title": "Could not load data",
+      "retry": "Retry",
+      "requestId": "Request ID: {id}",
+      "network": "No connection to the server.",
+      "unavailable": "The service is temporarily unavailable. Try again later."
+    },
+    "notFound": {
+      "title": "Not found",
+      "text": "This page does not exist or is not available.",
+      "home": "Go to home"
+    },
+    "periodClosed": "Period closed",
+    "offline": "You are offline. Your input is kept.",
+    "items": "{count, plural, =0 {No records} one {# record} other {# records}}"
+  },
+  "status": {
+    "approval": {
+      "DRAFT": "Draft",
+      "SUBMITTED": "Submitted",
+      "RETURNED": "Returned",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "CANCELLED": "Cancelled"
+    },
+    "payment": {
+      "UNPAID": "Unpaid",
+      "PARTIALLY_PAID": "Partially paid",
+      "PAID": "Paid",
+      "OVERPAID": "Paid over limit"
+    },
+    "document": {
+      "NONE": "No documents",
+      "PARTIAL": "Documents partial",
+      "COMPLETE": "Documents awaiting verification",
+      "VERIFIED": "Documents verified",
+      "DISCREPANCY": "Discrepancy"
+    }
+  },
+  "label": {
+    "confidential": "Confidential",
+    "historical": "Historical",
+    "pendingVerification": "Awaiting verification",
+    "forecast": "Forecast",
+    "overLimit": "Over limit"
+  },
+  "metric": {
+    "approved": "Approved",
+    "paid": "Paid",
+    "recognized": "Expense recognised",
+    "pendingDocs": "Documents awaiting verification",
+    "paidUnverified": "Paid without verified documents",
+    "recognizedUnpaid": "Recognised, not paid",
+    "balance": "Balance",
+    "reserved": "Reserved",
+    "free": "Available"
+  },
+  "page": {
+    "wave": "Release {wave}",
+    "id": "Page {id}"
+  }
+}

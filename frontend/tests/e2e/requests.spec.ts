@@ -113,6 +113,13 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "400.00");
   await ceo.getByTestId("close-request").click();
   await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "true");
+  // повторное открытие — только с причиной
+  const reopen = ceo.getByTestId("reopen-form");
+  await reopen.getByRole("button", { name: "Открыть повторно" }).click();
+  await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "true");
+  await reopen.getByLabel("Причина").fill("Найден ещё один документ");
+  await reopen.getByRole("button", { name: "Открыть повторно" }).click();
+  await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "false");
 });
 
 test("панели ролей: кассир и бухгалтер видят свои очереди; карточка заявки на 390 px без горизонтальной прокрутки", async ({ browser }) => {

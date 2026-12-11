@@ -319,7 +319,7 @@ function SettingsForm({ current, onSaved }: { current: CompanySettings; onSaved:
     }
     return { out, errors };
   }, [values, initial, t]);
-  const send = useCallback((_key: string) => apiFetch<CompanySettings>("/settings/company", { method: "PATCH", body: changes().out }), [changes]);
+  const send = useCallback(() => apiFetch<CompanySettings>("/settings/company", { method: "PATCH", body: changes().out }), [changes]);
   const form = useServerForm(send, onSaved);
   function onSubmit() {
     const { out, errors } = changes();

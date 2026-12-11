@@ -516,7 +516,10 @@ export const PAGES: readonly PageDef[] = [
       "tg": "Таҳрири дархост"
     },
     "roles": [
-      "CEO"
+      "CEO",
+      "ACCOUNTANT",
+      "CHIEF_ENGINEER",
+      "REQUESTER"
     ],
     "wave": "T1",
     "anonymous": false

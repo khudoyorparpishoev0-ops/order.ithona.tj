@@ -71,7 +71,7 @@ export function CounterpartyScreen({ kind }: { kind: "suppliers" | "customers" }
       ...(supplier ? [{ key: "cur", header: t("dir.currency"), cell: (r: Row) => r.default_currency || "—" }, { key: "terms", header: t("dir.terms"), numeric: true, cell: (r: Row) => (r.payment_terms_days ?? "—") }] : []),
       { key: "state", header: t("dir.state"), cell: (r) => <Badge tone={r.is_active ? "success" : "neutral"}>{t(r.is_active ? "dir.active" : "dir.inactive")}</Badge> },
     ],
-    [t, supplier],
+    [t, supplier, kind],
   );
 
   return (

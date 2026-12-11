@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MENU_IDS, RELEASED_WAVES, menuFor, resolvePage } from "@/lib/nav/access";
+import { EARLY_RELEASED, MENU_IDS, RELEASED_WAVES, menuFor, resolvePage } from "@/lib/nav/access";
 import { PAGES } from "@/lib/nav/routes.generated";
 import { ROLES, type Role } from "@/lib/nav/types";
 
@@ -37,7 +37,7 @@ describe("resolvePage — серверная проверка доступа п�
     expect(resolvePage("/transfers/42", "CASHIER")).toBeNull();
   });
   it("страницы будущих волн не существуют даже для директора", () => {
-    const future = PAGES.filter((p) => p.wave !== "T1" && !p.route.includes(":"));
+    const future = PAGES.filter((p) => p.wave !== "T1" && !p.route.includes(":") && !EARLY_RELEASED.includes(p.id));
     expect(future.length).toBeGreaterThan(0);
     for (const p of future) {
       const hit = resolvePage(p.route, "CEO");
@@ -57,8 +57,19 @@ describe("меню ролей", () => {
     for (const item of menu) {
       const page = resolvePage(item.href, role);
       expect(page?.id, item.href).toBe(item.id);
-      expect(page?.wave).toBe("T1");
+      expect(page?.wave === "T1" || EARLY_RELEASED.includes(item.id), item.href).toBe(true);
     }
+  });
+  it("досрочно выпущенные страницы истории и переоценки существуют только для директора", () => {
+    for (const id of EARLY_RELEASED) {
+      const pg = PAGES.find((p) => p.id === id)!;
+      expect(resolvePage(pg.route, "CEO")?.id, id).toBe(id);
+      for (const role of NON_CEO) expect(resolvePage(pg.route, role), `${id} ${role}`).toBeNull();
+    }
+  });
+  it("правка заявки доступна ролям-инициаторам, но не кассиру", () => {
+    for (const role of ["CEO", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"] as const) expect(resolvePage("/requests/42/edit", role)?.id).toBe("P-042");
+    expect(resolvePage("/requests/42/edit", "CASHIER")).toBeNull();
   });
   it.each(NON_CEO)("%s: в меню нет домашней кассы и денег у директора", (role) => {
     for (const locale of ["ru", "en", "tg"] as const) {

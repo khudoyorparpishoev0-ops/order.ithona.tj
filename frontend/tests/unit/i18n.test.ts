@@ -48,7 +48,7 @@ describe("словарь по ролям", () => {
       for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
         const out = JSON.stringify(messagesForRole(dict as Tree, role));
         for (const closed of ceoOnly) expect(out, `${role}: ${closed}`).not.toContain(closed);
-        expect(out, `${role}`).not.toMatch(/"reqCeo"|"recv"|"dashCeo"/);
+        expect(out, `${role}`).not.toMatch(/"reqCeo"|"recv"|"dashCeo"|"hist"|"fxReval"|"refCeo"/);
       }
     }
     for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) {

@@ -29,7 +29,7 @@ function initialOf(fields: readonly Field[]): Values {
  * один ключ идемпотентности на форму, ошибки полей и формы — от сервера. Отказ сервера передаётся в onError
  * (например, чтобы показать предупреждение о бюджете и запросить явное разрешение).
  */
-export function CommandForm({ title, testId, submitLabel, successText, fields, submit, onDone, onError, children }: {
+export function CommandForm({ title, testId, submitLabel, successText, fields, submit, onDone, onError, onChange, children }: {
   title?: string;
   testId: string;
   submitLabel: string;
@@ -38,6 +38,8 @@ export function CommandForm({ title, testId, submitLabel, successText, fields, s
   submit: (values: Values, idempotencyKey: string, file: File | null) => Promise<unknown>;
   onDone?: (result: unknown) => void;
   onError?: (err: ApiError) => void;
+  /** Изменение поля (например, чтобы подгрузить зависимый список). */
+  onChange?: (name: string, value: string | boolean) => void;
   children?: ReactNode;
 }) {
   const t = useTranslations();
@@ -84,7 +86,10 @@ export function CommandForm({ title, testId, submitLabel, successText, fields, s
     setLocal(errors);
     if (Object.keys(errors).length === 0) void form.run();
   }
-  const set = (name: string, v: string | boolean) => setValues((s) => ({ ...s, [name]: v }));
+  const set = (name: string, v: string | boolean) => {
+    setValues((s) => ({ ...s, [name]: v }));
+    onChange?.(name, v);
+  };
   const body = (
     <ServerForm state={form} onSubmit={onSubmit} submitLabel={submitLabel} successText={successText} testId={testId}>
       {fields.map((f) => {

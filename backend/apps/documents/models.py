@@ -138,7 +138,7 @@ class DocumentAllocation(CompanyScopedModel):
     class Meta:
         db_table = "documents_document_allocation"
         constraints = [
-            models.CheckConstraint(condition=models.Q(amount__gt=0), name="allocation_amount_positive"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="documents_allocation_amount_positive"),
             models.UniqueConstraint(fields=["document", "target_type", "target_id"], name="allocation_target_unique"),
         ]
         indexes = [models.Index(fields=["company", "target_type", "target_id"])]

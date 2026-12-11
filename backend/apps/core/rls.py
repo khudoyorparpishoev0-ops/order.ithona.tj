@@ -116,10 +116,12 @@ def db_role_problems(using: str = "default") -> list[str]:
             "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
         )
         problems += [f"таблица {r[0]}: RLS не включена полностью" for r in cur.fetchall()]
-        cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'core_company'")
-        row = cur.fetchone()
-        if not row or not row[0]:
-            problems.append("таблица core_company: RLS не включена полностью")
+        for table in ("core_company", "identity_totp_device", "identity_recovery_code", "identity_user_session",
+                      "identity_login_attempt"):
+            cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table])
+            row = cur.fetchone()
+            if not row or not row[0]:
+                problems.append(f"таблица {table}: RLS не включена полностью")
     return problems
 
 

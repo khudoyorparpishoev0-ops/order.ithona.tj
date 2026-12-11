@@ -1,0 +1,75 @@
+# Production-контур (эскиз для сервера компании). В среде разработки Docker-демона нет: НЕ проверен запуском.
+# Промышленный запуск — только с разрешения генерального директора.
+# Секреты (.env.prod, сертификаты, ключ age для копий) лежат на сервере и в Git не попадают.
+# Требуется зависимость gunicorn в backend/pyproject.toml (добавляет ORCHESTRATOR).
+services:
+  postgres:
+    image: postgres:16
+    env_file: ./.env.prod            # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_USER: fin_owner
+      POSTGRES_DB: fin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    networks: [internal]             # наружу порт БД не публикуется
+    restart: unless-stopped
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    networks: [internal]
+    restart: unless-stopped
+  migrate:
+    build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
+    env_file: ./.env.prod
+    environment: {DJANGO_DEBUG: "0", DB_HOST: postgres, DB_APP_ROLE_LOGIN: "1"}
+    # Миграции — ролью-владельцем; затем проверка, что приложение соединено ролью без обхода RLS.
+    command: ["sh", "-c", "python manage.py migrate --database owner && python manage.py check_db_security"]
+    depends_on: [postgres]
+    networks: [internal]
+    restart: "no"
+  backend: &backend
+    build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
+    env_file: ./.env.prod
+    environment:
+      DJANGO_DEBUG: "0"
+      DB_HOST: postgres
+      DB_APP_ROLE_LOGIN: "1"         # соединение ролью fin_app: без SUPERUSER и BYPASSRLS
+      REDIS_URL: redis://redis:6379/0
+      TRUSTED_PROXY_COUNT: "1"
+    command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    volumes: ["documents:/app/var/documents"]
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "config", "worker", "-l", "info"]
+  frontend:
+    build: {context: ../frontend}
+    environment: {API_BASE_URL: "http://backend:8000"}
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  nginx:
+    image: nginx:1.27
+    ports: ["80:80", "443:443"]      # единственные опубликованные порты
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/fin/tls:/etc/nginx/tls:ro
+    depends_on: [backend, frontend]
+    networks: [internal]
+    restart: unless-stopped
+networks:
+  internal: {}
+volumes:
+  pgdata: {}
+  documents: {}

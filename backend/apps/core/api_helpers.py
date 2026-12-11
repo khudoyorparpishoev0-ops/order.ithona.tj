@@ -3,10 +3,12 @@
 Канон: ресурс, закрытый для роли, для неё не существует — ответ 404, а не 403.
 Командные POST обязаны нести заголовок Idempotency-Key (см. apps.core.idempotency).
 """
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import NotAuthenticated, NotFound
 from rest_framework.permissions import BasePermission
 
 from .api_errors import DomainError
+from .hidden import HiddenFromRole
 
 ALL_ROLES = ("CEO", "CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER")
 
@@ -31,7 +33,7 @@ def roles_or_404(*roles):
             if not _full_session(request):
                 raise NotAuthenticated()
             if request.user.role not in allowed:
-                raise NotFound()
+                raise HiddenFromRole()
             return True
 
     return _RolesOr404
@@ -48,7 +50,7 @@ def method_roles(mapping):
             if not _full_session(request):
                 raise NotAuthenticated()
             if request.user.role not in frozen.get(request.method, ()):
-                raise NotFound()
+                raise HiddenFromRole()
             return True
 
     return _MethodRoles
@@ -65,7 +67,7 @@ def get_or_404(queryset, pk):
     """Объект из набора, уже ограниченного правами; чужой и несуществующий неразличимы."""
     try:
         obj = queryset.filter(pk=pk).first()
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, DjangoValidationError):
         obj = None
     if obj is None:
         raise NotFound()

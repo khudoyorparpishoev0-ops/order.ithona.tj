@@ -2,6 +2,7 @@
 import datetime as dt
 
 from django.conf import settings
+from django.db import connection
 from django.utils import timezone
 
 from apps.core.http import client_ip, user_agent
@@ -35,7 +36,15 @@ def current(request) -> UserSession | None:
     key = request.session.session_key
     if not key:
         return None
-    return UserSession.objects.filter(key_hash=_hash(key)).first()
+    # Узкий путь (SECURITY DEFINER): работает и до установки контекста компании, когда RLS скрывает таблицу.
+    rows = list(UserSession.objects.raw("SELECT * FROM fin_auth_session_by_hash(%s)", [_hash(key)]))
+    return rows[0] if rows else None
+
+
+def _mark(row: UserSession, end_reason: str = "") -> None:
+    """Продление или завершение сессии по хешу ключа — до контекста компании (проверка в middleware)."""
+    with connection.cursor() as cur:
+        cur.execute("SELECT fin_auth_session_mark(%s, %s)", [row.key_hash, end_reason])
 
 
 def rotate(request, *, mfa_passed: bool = False) -> None:
@@ -77,8 +86,8 @@ def validate(request) -> bool:
     if row is None or row.ended_at is not None:
         return False
     if now - row.last_seen_at > dt.timedelta(seconds=settings.SESSION_IDLE_TIMEOUT):
-        end(row, "idle_timeout")
+        _mark(row, "idle_timeout")
         return False
     if now - row.last_seen_at > TOUCH_INTERVAL:
-        UserSession.objects.filter(pk=row.pk).update(last_seen_at=now)
+        _mark(row)
     return True

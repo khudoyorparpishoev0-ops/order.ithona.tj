@@ -25,6 +25,9 @@ services:
     environment:
       DB_HOST: postgres
       REDIS_URL: redis://redis:6379/0
+      # 1 — приложение соединяется ролью fin_app (как в production), миграции: migrate --database owner.
+      # По умолчанию 0: соединение владельцем, роль приложения включается внутри каждой транзакции.
+      DB_APP_ROLE_LOGIN: ${DB_APP_ROLE_LOGIN:-0}
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_started}

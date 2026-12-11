@@ -109,7 +109,7 @@ def test_confidential_policy_hides_rows_from_non_ceo(company):
 
 def test_denied_request_is_audited_although_request_transaction_rolls_back(api_client_for, users, company):
     resp = api_client_for(Role.REQUESTER).post("/api/v1/users", {})
-    assert resp.status_code == 403
+    assert resp.status_code == 404  # для роли ресурс «не существует», но попытка журналируется
     ev = AuditEvent.objects.get(action="security.access_denied")
     assert ev.company_id == company.pk and ev.actor_id == users[Role.REQUESTER].pk and ev.actor_role == "REQUESTER"
     assert ev.data["path"] == "/api/v1/users" and ev.data["method"] == "POST"

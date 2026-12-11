@@ -114,13 +114,25 @@ class CompanySettings(CompanyScopedModel):
     transfer_confirm_hours = models.PositiveIntegerField(default=24)
     accountable_report_days = models.PositiveIntegerField(default=5)
     budget_warn_threshold_pct = models.PositiveIntegerField(default=80)
+    # Лимиты обмена валют в TJS-эквиваленте. NULL — «не задано»: значение устанавливает только CEO.
+    # Как трактовать «не задано» (без ограничения или обмен только CEO), решает модуль treasury по канону.
+    fx_exchange_limit_per_operation = MoneyField(null=True, blank=True, default=None)
+    fx_exchange_limit_per_day = MoneyField(null=True, blank=True, default=None)
 
     class Meta:
         db_table = "core_company_settings"
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(accountant_self_close_limit__gte=0), name="self_close_limit_non_negative"
-            )
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(fx_exchange_limit_per_operation__isnull=True)
+                     | models.Q(fx_exchange_limit_per_operation__gte=0))
+                    & (models.Q(fx_exchange_limit_per_day__isnull=True) | models.Q(fx_exchange_limit_per_day__gte=0))
+                ),
+                name="fx_exchange_limits_non_negative",
+            ),
         ]
 
     def __str__(self):

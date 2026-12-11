@@ -13,6 +13,7 @@ dependencies = [
   "redis>=5.0",
   "drf-spectacular>=0.28",
   "openpyxl>=3.1",
+  "gunicorn>=23",
 ]
 
 [dependency-groups]

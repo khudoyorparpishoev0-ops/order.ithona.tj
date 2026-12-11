@@ -1174,15 +1174,17 @@
     "A4-01",
     "A1-03"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "13.12",
    "planned_end": "15.12",
-   "actual_start": "",
+   "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
-   "commits": [],
+   "tests": "unit 65, e2e 30 (mock), вход паролем против настоящего backend — 8 проверок; шаг 2FA против настоящего backend ещё не проверен",
+   "commits": [
+    "7a9e4a51d77cfc80871c5fc0aeaa9627c78ae03b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

@@ -2,13 +2,11 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-12",
-  "current_task": "— (волна 4 сдана, ждёт приёмки координатора)",
-  "last_completed_task": "Обработчик владельца при сторно (adjustments.hooks), сквозной сценарий пилот→история→закрытие 2026, D-15/D-16/D-10/D-11/D-13, API сверки истории, Idempotency-Key на создание счёта, запрет ручной переоценки задним числом",
+  "current_task": "Волна 5: итоговый прогон",
+  "last_completed_task": "D-17 (скрытая сторона передачи), события аудита казначейства и резервов, интеграционный тест копии backup.sh, запрет исторических проводок в обход после замены источника, сверка документов с кодом",
   "remaining_tasks": [
-    "D-17: вынести id конфиденциального счёта из строки treasury_transfer в таблицу «только CEO»",
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
-    "YEAR_CLOSE 2026 в одной транзакции с заменой источника остатков (сейчас отдельной командой после замены)",
     "D-12, D-18 — вопросы директору, варианты в LEDGER_IMPLEMENTATION_NOTES §10.8"
   ],
   "changed_files": [
@@ -34,8 +32,11 @@
     "AGENT-05: снять xfail(strict) с тестов D-10, D-11, D-13, D-15, D-16; внести /history/summary, /history/provisional-balances, /history/reconciliation (GET, PUT) в rbac_matrix",
     "AGENT-04: e2e-real ждёт 200 с пустым списком на /cash-reconciliations для бухгалтера и на разделы казначейства для инженера/заявителя — теперь 404",
     "AGENT-03: зарегистрировать adjustments.hooks.register_reversal_handler('payment_request', …) и снять запрет reversal_guard",
-    "AGENT-01: BACKUP_DIR в настройках и compose, manifest.json формата fin-backup/1 (LEDGER_IMPLEMENTATION_NOTES §10.7)"
+    "AGENT-05: снять xfail(strict) с теста D-17 в tests/security/test_confidentiality_treasury.py; учесть таблицу treasury_transfer_hidden_side в проверках RLS",
+    "AGENT-03: accountable хранит from_account_id выдачи — проверить, что id счёта 1005/1010 не виден сотруднику на уровне БД",
+    "Закрытие 2026 остаётся отдельной командой после замены источника (LEDGER_IMPLEMENTATION_NOTES §11.4)",
+    "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
   ],
   "dependencies": [],
-  "next_action": "После приёмки: D-17; AGENT-03 подключает обработчик сторно заявок"
+  "next_action": "Приёмка координатора; AGENT-05 снимает xfail D-17"
 }

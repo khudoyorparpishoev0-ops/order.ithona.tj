@@ -198,3 +198,64 @@ def test_db_level_receipts_hidden_from_non_ceo_and_immutable(deal):
         assert CustomerReceipt.unscoped.count() == 1
     with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
         cur.execute("UPDATE receivables_customer_receipt SET amount = 1 WHERE id = %s", [row.pk])
+
+
+def test_customer_refund_in_foreign_currency_keeps_advance_cost(deal):
+    """Возврат аванса в USD: 2020 списывается по стоимости получения, разница с балансовой стоимостью валюты —
+    реализованная курсовая; сальдо аванса в TJS после полного возврата равно нулю."""
+    from apps.treasury import services as treasury
+
+    with as_ceo(deal):
+        usd = treasury.create_money_account(company_id=deal.company.pk, actor_id=deal.ceo.pk, kind="CEO_ON_HAND",
+                                            name="Деньги у директора USD", currency="USD",
+                                            responsible_user_id=None)
+    contract = Contract.unscoped.create(company=deal.company, project=deal.project, number="Д-USD",
+                                        amount=D("5000.00"), currency_id="USD")
+    with as_ceo(deal):
+        services.register_receipt({"contract_id": contract.pk, "kind": "ADVANCE", "amount": D("1000.00"),
+                                   "money_account_id": usd.pk, "fx_rate": "10.00000000"}, key())
+        services.register_receipt({"contract_id": contract.pk, "kind": "ADVANCE", "amount": D("1000.00"),
+                                   "money_account_id": usd.pk, "fx_rate": "12.00000000"}, key())
+        pos = selectors.contract_position(contract.pk)
+        assert (pos.advance_balance, pos.advance_base) == (D("2000.00"), D("22000.00"))
+        part, _ = services.refund_customer({"contract_id": contract.pk, "amount": D("500.00"),
+                                            "money_account_id": usd.pk, "reason": "Частичный возврат"}, key())
+        assert part.amount_base == D("5500.00") and part.entry.operation_type == "CUST_REFUND_ADV"
+        services.refund_customer({"contract_id": contract.pk, "amount": D("1500.00"),
+                                  "money_account_id": usd.pk, "reason": "Расторжение"}, key())
+        pos = selectors.contract_position(contract.pk)
+    assert (pos.advance_balance, pos.advance_base) == (D("0.00"), D("0.00"))
+    assert bal(usd) == D("0.00") and balance(deal, "2020") == D("0.00")
+
+
+def test_overdue_only_for_accepted_work_past_stage_due_date(deal):
+    """ТЗ п. 19: просрочка — принятые и не оплаченные в срок работы, а не вся неоплаченная стоимость договора."""
+    import datetime as dt
+
+    from apps.core.timeutils import business_today
+    from apps.projects.models import ContractStage
+
+    today = business_today()
+
+    def stage(pos, amount, **kw):
+        return ContractStage.unscoped.create(company=deal.company, contract=deal.contract, position=pos,
+                                             name=f"Этап {pos}", stage_type="MILESTONE", amount=D(amount), **kw)
+
+    late = stage(1, "30000.00", due_condition="FIXED_DATE", due_date=today - dt.timedelta(days=10))
+    soon = stage(2, "30000.00", due_condition="AFTER_ACCEPTANCE", due_days=15)
+    report = selectors.receivables_report([deal.contract])[0]
+    assert (report["overdue"], report["receivable"]) == (D("0.00"), D("0.00"))  # ничего не принято — долга нет
+    receipt(deal, "10000.00")                                  # аванс
+    accept(deal, "30000.00", stage_id=late.pk, accepted_on=today - dt.timedelta(days=20))
+    accept(deal, "20000.00", stage_id=soon.pk, accepted_on=today)
+    accept(deal, "5000.00")                                    # без этапа: срок договором не определён
+    report = selectors.receivables_report([deal.contract])[0]
+    assert report["receivable"] == D("45000.00")
+    # аванс 10 000 зачтён в самую раннюю по сроку приёмку
+    assert (report["overdue"], report["receivable_not_due"], report["receivable_due_date_undefined"]) == (
+        D("20000.00"), D("20000.00"), D("5000.00"))
+    assert report["oldest_overdue_due_date"] == late.due_date and report["days_overdue"] == 10
+    assert report["remaining_contract_value"] == D("45000.00")  # остаток договора в просрочку не входит
+    receipt(deal, "20000.00", kind="PARTIAL")                   # оплата принятых работ гасит просрочку первой
+    report = selectors.receivables_report([deal.contract])[0]
+    assert (report["overdue"], report["receivable"], report["days_overdue"]) == (D("0.00"), D("25000.00"), 0)

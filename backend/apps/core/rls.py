@@ -58,6 +58,57 @@ def forbid_mutation_sql(table: str, events: str = "UPDATE OR DELETE") -> tuple[s
     )
 
 
+TRUNCATE_FN = r"""
+CREATE OR REPLACE FUNCTION fin_forbid_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  -- Единственное исключение — очистка тестовой базы между тестами (имя базы test_* и явный флаг сеанса).
+  IF current_database() LIKE 'test\_%' AND current_setting('fin.test_flush', true) = 'on' THEN
+    RETURN NULL;
+  END IF;
+  RAISE EXCEPTION 'immutable_row: TRUNCATE on % is forbidden', TG_TABLE_NAME
+    USING ERRCODE = 'restrict_violation';
+END $$;
+"""
+
+
+def forbid_truncate_sql(table: str) -> tuple[str, str]:
+    """Запрет TRUNCATE на уровне оператора (действует и для владельца таблицы, D-14).
+
+    Вызывать в миграции модуля не обязательно: после каждой миграции grant_app_role ставит этот триггер
+    на все таблицы с триггером `<таблица>_immutable` и на таблицы из register_no_delete().
+    """
+    name = f"{table}_no_truncate"
+    return (
+        f"DROP TRIGGER IF EXISTS {name} ON {table}; "
+        f"CREATE TRIGGER {name} BEFORE TRUNCATE ON {table} "
+        f"FOR EACH STATEMENT EXECUTE FUNCTION fin_forbid_truncate();",
+        f"DROP TRIGGER IF EXISTS {name} ON {table};",
+    )
+
+
+_NO_DELETE: set[str] = set()
+
+
+def register_no_delete(*tables: str) -> None:
+    """Таблицы, строки которых приложение никогда не удаляет (D-16): у роли приложения отзывается DELETE,
+    а TRUNCATE запрещается всем. Вызывается из AppConfig.ready() модуля-владельца таблиц."""
+    _NO_DELETE.update(tables)
+
+
+def protect_tables(cur, role: str | None) -> None:
+    """Отзыв DELETE у роли приложения и запрет TRUNCATE для журнальных и зарегистрированных таблиц."""
+    cur.execute("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind = 'r'")
+    existing = {r[0] for r in cur.fetchall()}
+    cur.execute("SELECT 1 FROM pg_proc WHERE proname = 'fin_forbid_truncate'")
+    has_fn = cur.fetchone() is not None
+    for table in sorted((set(append_only_tables(cur)) | _NO_DELETE) & existing):
+        if role:
+            cur.execute(f'REVOKE DELETE, TRUNCATE ON "{table}" FROM "{role}"')
+        if has_fn:
+            cur.execute(forbid_truncate_sql(table)[0])
+
+
 def grant_app_role(sender=None, **kwargs):
     """После миграций выдаёт роли приложения права на таблицы.
 
@@ -79,8 +130,7 @@ def grant_app_role(sender=None, **kwargs):
         cur.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{role}"')
         cur.execute(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
         cur.execute(f'REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM "{role}"')
-        for table in append_only_tables(cur):
-            cur.execute(f'REVOKE DELETE, TRUNCATE ON "{table}" FROM "{role}"')
+        protect_tables(cur, role)
         # Полностью неизменяемые таблицы: у роли приложения нет и права UPDATE (D-04).
         for table in append_only_tables(cur, event_bit=16):
             cur.execute(f'REVOKE UPDATE ON "{table}" FROM "{role}"')

@@ -37,6 +37,8 @@ def _documents_env(settings, tmp_path):
     settings.DOCUMENTS_ROOT = str(tmp_path / "documents")
     settings.DOCUMENTS_SCANNER = "null"
     settings.DOCUMENTS_SCAN_FAIL_CLOSED = False
+    before = dict(access._registry)
     yield
-    for owner_type in ("probe", "payment_request"):
-        access.unregister(owner_type)
+    # Снимаются только регистрации, сделанные самим тестом; регистрации модулей (payment_request) остаются.
+    access._registry.clear()
+    access._registry.update(before)

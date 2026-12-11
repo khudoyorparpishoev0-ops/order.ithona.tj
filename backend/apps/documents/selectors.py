@@ -106,3 +106,17 @@ def documents_with_hash(sha256: str, *, exclude_document_id=None) -> list[uuid.U
     ids = set(by_doc) | set(by_file)
     ids.discard(exclude_document_id)
     return sorted(ids)
+
+
+def content_registered(sha256: str, *, exclude_document_id=None) -> bool:
+    """Зарегистрировано ли уже содержимое с такой контрольной суммой как документ компании."""
+    return bool(documents_with_hash(sha256, exclude_document_id=exclude_document_id))
+
+
+def files_of_document(document_id) -> tuple[FileInfo, ...]:
+    """Файлы документа с серверными sha256 и av_status — для сервисов, уже проверивших права на владельца.
+
+    Компания ограничена контекстом запроса и RLS; документа нет — пустой кортеж.
+    """
+    info = system_document_info(document_id)
+    return info.files if info else ()

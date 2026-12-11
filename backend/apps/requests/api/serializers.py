@@ -93,6 +93,15 @@ class DocumentIn(serializers.Serializer):
         return attrs
 
 
+class AdditionalRequestIn(serializers.Serializer):
+    new_amount = serializers.DecimalField(max_digits=20, decimal_places=2)
+    reason = serializers.CharField()
+
+
+class ReasonIn(serializers.Serializer):
+    reason = serializers.CharField()
+
+
 class AssignIn(serializers.Serializer):
     responsible_id = serializers.UUIDField()
 
@@ -117,6 +126,10 @@ def request_out(req, detail=False) -> dict:
         "close_mode": req.close_mode,
         "totals": {k: money(v) for k, v in selectors.totals(req).items()},
     }
+    data["additional_approval_request"] = None if req.additional_requested_amount is None else {
+        "new_amount": money(req.additional_requested_amount), "reason": req.additional_request_reason,
+        "requested_by": str(req.additional_requested_by_id), "requested_at": req.additional_requested_at}
+    data["verification_requested_at"] = req.verification_requested_at
     if role in ("CEO", "ACCOUNTANT"):
         data["has_over_limit"] = req.has_over_limit
     if role == "CEO":
@@ -138,7 +151,7 @@ def request_out(req, detail=False) -> dict:
 def payment_out(p) -> dict:
     data = {"id": str(p.pk), "amount": money(p.amount), "currency": p.currency, "paid_on": p.paid_on,
             "paid_by": str(p.paid_by_id), "over_limit": p.over_limit, "comment": p.comment,
-            "supplier_id": str(p.supplier_id)}
+            "supplier_id": str(p.supplier_id), "is_reversed": _reversed(p)}
     # Счёт-источник конфиденциальной оплаты (1005/1010) существует только для директора.
     if current_role() == "CEO" or not p.is_confidential:
         data["source_kind"] = p.source_kind
@@ -152,7 +165,12 @@ def payment_out(p) -> dict:
 def refund_out(r) -> dict:
     return {"id": str(r.pk), "amount": money(r.amount), "currency": r.currency, "received_on": r.received_on,
             "received_by": str(r.received_by_id), "must_return_to_cash": r.must_return_to_cash,
-            "comment": r.comment}
+            "comment": r.comment, "is_reversed": _reversed(r)}
+
+
+def _reversed(row) -> bool:
+    """Операция сторнирована утверждённой корректировкой (исходная строка неизменяема)."""
+    return getattr(row, "reversal", None) is not None
 
 
 def allocation_out(a) -> dict:
@@ -162,6 +180,7 @@ def allocation_out(a) -> dict:
             "doc_type": d.doc_type, "number": d.number, "document_date": d.document_date,
             "document_amount": money(d.amount), "amount": money(a.amount), "currency": d.currency,
             "received_on": a.received_on, "fact_date": rec.fact_date if rec else None,
+            "recognition_reversed": bool(rec) and _reversed(rec),
             "confirms_receipt": a.confirms_receipt, "verification_status": a.status,
             "verified_by": a.verified_by_id and str(a.verified_by_id), "verified_at": a.verified_at,
             "registered_by": str(a.registered_by_id), "comment": a.comment,
@@ -172,7 +191,7 @@ def allocation_out(a) -> dict:
 def recognition_out(r) -> dict:
     data = {"id": str(r.pk), "allocation_id": str(r.allocation_id), "amount": money(r.amount),
             "currency": r.currency, "fact_date": r.fact_date, "entry_date": r.entry_date,
-            "recognized_by": str(r.recognized_by_id), "created_at": r.created_at}
+            "recognized_by": str(r.recognized_by_id), "created_at": r.created_at, "is_reversed": _reversed(r)}
     if current_role() == "CEO":
         data["journal_entry_id"] = str(r.entry_id)
     return data

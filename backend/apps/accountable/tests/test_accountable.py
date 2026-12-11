@@ -181,7 +181,37 @@ def test_status_follows_transfer_confirmed_directly_in_treasury(env):
     with as_user(env.accountant):
         treasury.confirm_transfer(company_id=env.company.pk, actor_id=env.accountant.pk, transfer_id=row.transfer_id,
                                   received_amount=D("5000.00"), idempotency_key=key())
+    # слушатель передач обновил строку в транзакции казначейства — без какого-либо чтения подотчёта
+    from apps.accountable.models import AccountableIssue
+    assert AccountableIssue.unscoped.get(pk=row.pk).status == "RECEIVED"
+    with as_user(env.accountant):
         assert selectors.visible_issues().get(pk=row.pk).status == "RECEIVED"
         assert selectors.available_for_payment(req, row.money_account_id) == D("5000.00")
     payment, _, _ = pay(env, env.accountant, req, "5000.00", account=type("A", (), {"pk": row.money_account_id}))
     assert payment.amount == D("5000.00")
+
+
+def test_reversed_payment_from_accountable_returns_money_to_employee_balance(env):
+    """Сторно оплаты из подотчёта по утверждённой корректировке: деньги снова числятся за сотрудником
+    и подлежат отчёту или сдаче кассиру; резерв повторно не уменьшается."""
+    from apps.adjustments.testing import approved_adjustment
+
+    req = approved_request(env, amount="5000.00")
+    row = confirm(env, issue(env, req, "5000.00"))
+    account = type("A", (), {"pk": row.money_account_id})
+    payment, req, _ = pay(env, env.accountant, req, "5000.00", account=account)
+    assert selectors.in_hand(req.pk, account.pk) == D("0.00")
+    with as_user(env.ceo):
+        adj = approved_adjustment(env.company, env.ceo, target_id=payment.entry_id)
+        _, req = request_services.reverse_operation(req.pk, kind="PAYMENT", operation_id=payment.pk,
+                                                    adjustment_id=adj, reason="Оплата не состоялась")
+        assert "unreturned_accountable_funds" in request_services.close_blockers(req)
+    assert req.payment_status == "UNPAID"
+    assert selectors.in_hand(req.pk, account.pk) == D("5000.00")
+    assert selectors.available_for_payment(req, account.pk) == D("5000.00")
+    assert not Reservation.unscoped.filter(payment_request_id=req.pk, status="ACTIVE", amount__gt=0).exists()
+    with as_user(env.accountant):
+        back = services.return_funds(req.pk, amount=D("5000.00"), idempotency_key=key())
+    with as_user(env.cashier):
+        services.confirm_return(back.pk, key())
+    assert reserve(req) == D("5000.00") and bal(env.acc.office) == D("100000.00")

@@ -37,10 +37,11 @@ services:
       DB_APP_ROLE_LOGIN: "1"         # соединение ролью fin_app: без SUPERUSER и BYPASSRLS
       REDIS_URL: redis://redis:6379/0
       TRUSTED_PROXY_COUNT: "1"
+      BACKUP_DIR: /backups           # каталог копий infra/backup/backup.sh (том подключается только на чтение)
     command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]
     depends_on:
       migrate: {condition: service_completed_successfully}
-    volumes: ["documents:/app/var/documents"]
+    volumes: ["documents:/app/var/documents", "${BACKUP_HOST_DIR:-./backups}:/backups:ro"]
     networks: [internal]
     read_only: true
     tmpfs: ["/tmp"]

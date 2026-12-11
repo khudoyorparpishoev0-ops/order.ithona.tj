@@ -19,7 +19,7 @@
     "docs/checkpoints/agent-02.json"
   ],
   "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
-  "test_results": "см. отчёт координатору; запуск: cd backend && TEST_DB_SUFFIX=a02 pytest -q -n 4",
+  "test_results": "полный прогон backend на итоговом коде: 518 passed in 548.08s (0:09:08); ruff: All checks passed!; makemigrations --check: No changes detected",
   "known_issues": [
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",

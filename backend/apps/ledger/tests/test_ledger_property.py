@@ -10,7 +10,7 @@ from apps.adjustments.testing import approved_adjustment as aa
 from apps.core.context import company_context
 from apps.ledger import selectors
 from apps.ledger.models import EntryLine, JournalEntry
-from apps.ledger.services import Line, reverse_entry
+from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, reverse_entry
 from conftest import make_company, make_user
 
 from .helpers import DAY, post, uid
@@ -81,6 +81,9 @@ def test_l07_ledger_always_balanced(db, ops):
     right = sum((r["balance"] for r in tb if r["type"] in ("LIABILITY", "EQUITY", "INCOME")), Decimal("0"))
     assert left == right
     assert sum((r["debit"] for r in tb), Decimal("0")) == sum((r["credit"] for r in tb), Decimal("0"))
-    # номера проводок уникальны и без пропусков
+    # номера уникальны и без пропусков в каждом ряду: общий — с 1, конфиденциальный — отдельно (D-10)
     numbers = sorted(JournalEntry.unscoped.filter(company=company).values_list("number", flat=True))
-    assert numbers == list(range(1, len(numbers) + 1))
+    public = [n for n in numbers if n < CONFIDENTIAL_NUMBER_BASE]
+    hidden = [n - CONFIDENTIAL_NUMBER_BASE for n in numbers if n >= CONFIDENTIAL_NUMBER_BASE]
+    assert public == list(range(1, len(public) + 1))
+    assert hidden == list(range(1, len(hidden) + 1))

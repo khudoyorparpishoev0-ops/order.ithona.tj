@@ -1,11 +1,12 @@
-# API_SPECIFICATION — контракты API v1 (проект, STAGE 0)
+# API_SPECIFICATION — контракты API v1 (проект, STAGE 0.1, v0.2)
 
 Владелец документа: AGENT-04 (как потребитель API). Статус: **проект контракта на утверждение ORCHESTRATOR**.
 Реализуют контракт владельцы backend-модулей согласно `CLAUDE.md` §3. Изменять утверждённый контракт
 в одностороннем порядке запрещено: изменение = запрос ORCHESTRATOR + запись в `DECISION_LOG.md`.
 Машиночитаемая версия (OpenAPI 3.1, drf-spectacular) генерируется из кода и сверяется с этим документом в CI.
 
-Имена модулей, ролей, статусов и счетов — строго по канону `CLAUDE.md`.
+Имена модулей, ролей, статусов и счетов — строго по канону `CLAUDE.md` (включая §6a и §9 — канон v0.2).
+Первичный источник прав — `docs/RBAC_MATRIX.md`: где матрица строже, контракт следует матрице. Разделы, изменённые в STAGE 0.1, помечены **v0.2**; сводка изменений — §27.
 
 ---
 
@@ -43,7 +44,7 @@
 }
 ```
 
-`fx_rate_source`: `NBT` (Национальный банк Таджикистана), `MANUAL`, `ACTUAL` (фактический курс обмена).
+`fx_rate_source` (**v0.2**, канон §6a): `NBT` (Национальный банк Таджикистана), `MANUAL` (ручной ввод), `ACTUAL_DEAL` (фактический курс сделки обмена), `CARRYING` (балансовый курс при выбытии валюты).
 `amount_base` всегда в TJS и рассчитывается сервером; клиент его не присылает.
 
 ### 1.3. Аутентификация и сессия
@@ -104,11 +105,11 @@
 | 409 | конфликт состояния (`invalid_state_transition`, `already_posted`, `period_closed`, `idempotency_key_conflict`, `duplicate_suspected`) |
 | 412 | `version_mismatch` |
 | 413 / 415 | файл слишком большой / недопустимый тип |
-| 422 | нарушение бизнес-правила (`insufficient_free_funds`, `exceeds_approved_amount`, `budget_exceeded`, `missing_required_documents`, `unbalanced_entry`) |
+| 422 | нарушение бизнес-правила (`insufficient_free_funds`, `exceeds_approved_amount`, `budget_exceeded`, `missing_required_documents`, `unbalanced_entry`, `self_close_limit_exceeded`, `recognition_exceeds_document`, `opening_source_conflict`) |
 | 429 | rate limit (`Retry-After`) |
 | 503 | недоступен внешний сервис (AI, курсы НБТ) — `code: external_service_unavailable`; финансовые операции при этом работают |
 
-Правило: обращение к конфиденциальному ресурсу без прав (домашняя касса, модуль `director`, чужая компания) всегда даёт
+Правило: обращение к конфиденциальному ресурсу без прав (счёт «Деньги у генерального директора» 1005, домашняя касса, модуль `director`, чужая компания) всегда даёт
 `404`, а попытка фиксируется в `audit` как событие безопасности.
 
 ### 1.8. Предупреждения (не ошибки)
@@ -120,7 +121,7 @@
 ```
 
 Коды: `budget_threshold_reached`, `free_funds_insufficient_future_funding`, `price_deviation`, `duplicate_suspected`,
-`limit_violation_recorded`, `ai_check_unavailable_manual_review_required`.
+`limit_violation_recorded`, `ai_check_unavailable_manual_review_required`, `paid_without_document` (**v0.2**: оплата учтена как аванс поставщику, расход не признан), `historical_unconfirmed`.
 
 ### 1.9. Командные эндпоинты
 
@@ -203,13 +204,18 @@ UI строит навигацию по `permissions`, но это только 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/company` | реквизиты компании (без банковских — для не-CEO) | все |
-| GET, PATCH | `/settings` | настройки: время закрытия дня, порог бюджета (%), сроки отчёта по подотчёту, лимиты обмена, время AI-отчёта | GET: CEO; PATCH: CEO ⚑ |
+| GET, PATCH | `/settings` | настройки: время закрытия дня, порог бюджета (%), сроки отчёта по подотчёту, лимиты обмена, время AI-отчёта, **`accountant_self_close_limit`** (v0.2) | GET: CEO; PATCH: CEO ⚑ |
+| GET | `/settings/history?key=accountant_self_close_limit` | **v0.2**: история изменений настройки (кто, когда, было / стало) | CEO |
 | GET | `/settings/public` | настройки, нужные UI всех ролей (формат, язык, время закрытия дня) | все |
 | GET | `/currencies` | справочник валют, признак `is_active` | все |
 | POST | `/currencies/{code}/activate` , `/deactivate` | управление активными валютами | CEO |
 | GET | `/fx-rates?currency=USD&date=…` | курсы на дату (история не изменяется) | все |
-| POST | `/fx-rates` | ручной ввод курса на дату (`source: MANUAL`); на уже использованную дату — только новая запись, старая не меняется | CEO, ACC |
+| POST | `/fx-rates` | ручной ввод курса на дату (`source: MANUAL`); на уже использованную дату — только новая запись, старая не меняется | **CEO** (v0.2: по `RBAC_MATRIX.md`; бухгалтеру — вопрос §26) |
 | POST | `/fx-rates/sync` | запросить загрузку курса НБТ (фоновая задача) | CEO |
+
+**v0.2. Настройка `accountant_self_close_limit`** (канон §9.4): строка-десятичная в TJS-эквиваленте, `"0.00"` — бухгалтер самостоятельно не закрывает ничего.
+Изменяет только `CEO` со step-up 2FA; изменение журналируется в `audit`. Значение по умолчанию задаёт директор (до решения — `"0.00"`).
+В `GET /settings/public` для `ACC` возвращается только признак `can_self_close: true|false`; само значение лимита бухгалтеру не раскрывается (вопрос §26).
 
 ---
 
@@ -218,7 +224,7 @@ UI строит навигацию по `permissions`, но это только 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/audit/events` | журнал: `actor`, `action`, `object_type`, `object_id`, `at`, `ip`, `diff`, `hash` | CEO |
-| GET | `/audit/objects/{type}/{id}` | история конкретного объекта (в карточках — вкладка «История») | CEO *; остальные — только по своим объектам и без скрытых полей |
+| GET | `/audit/objects/{type}/{id}` | история конкретного объекта (в карточках — вкладка «История») | CEO * (v0.2: в `RBAC_MATRIX.md` доступа для остальных ролей нет; историю своей заявки они видят через `/payment-requests/{id}/timeline`) |
 | POST | `/audit/verify-integrity` | проверка хеш-цепочки (фоновая задача) | CEO |
 | GET | `/audit/security-events` | попытки несанкционированного доступа | CEO |
 
@@ -261,11 +267,11 @@ UI строит навигацию по `permissions`, но это только 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/ledger/accounts` | план счетов (канон §5) | CEO |
-| GET | `/ledger/entries` | журнал проводок; фильтры: `account`, `date_from/to`, `project_id`, `counterparty_id`, `employee_id`, `payment_request_id`, `source_type` | CEO |
+| GET | `/ledger/entries` | журнал проводок; фильтры: `account`, `date_from/to`, `project_id`, `counterparty_id`, `employee_id`, `payment_request_id`, `operation_type`, `is_historical`, `doc_confirmation`, `fiscal_year` (v0.2) | CEO |
 | GET | `/ledger/entries/{id}` | проводка со строками, ссылка на исходный объект и на сторно | CEO |
 | GET | `/ledger/accounts/{code}/turnover` | обороты и сальдо по счёту с аналитиками | CEO |
 | GET | `/ledger/trial-balance?date=…` | оборотно-сальдовая ведомость, контроль сбалансированности | CEO |
-| GET | `/periods?type=DAY|MONTH|YEAR` | периоды и статусы (`OPEN`, `CLOSED`, `REOPENED`) | CEO; CSH/ACC — только статус текущего дня/месяца |
+| GET | `/periods?type=DAY|MONTH|YEAR` | периоды и статусы (`OPEN`, `CLOSED`, `REOPENED`) | CEO (v0.2: остальным ролям статус периода приходит признаком `period_open` в `/settings/public`) |
 | GET | `/periods/{id}/close-check` | проверки перед закрытием: кассы, банки, подотчёт, незакрытые заявки, неподтверждённые операции, расхождения, корректировки | CEO |
 | POST | `/periods/{id}/close` **$ ⚑** | закрыть период (блокирующие проверки → `422` с перечнем; незакрытые обязательства переносятся и показываются) | CEO |
 | POST | `/periods/{id}/reopen` **⚑** | повторно открыть; `reason` обязателен | CEO |
@@ -279,46 +285,82 @@ UI строит навигацию по `permissions`, но это только 
 
 Операция в закрытом периоде → `409 period_closed`.
 
+**v0.2.** Проводка в ответе содержит `operation_type` (код из `ACCOUNTING_RULES.md`), `is_confidential`, `is_historical`,
+`doc_confirmation` (`CONFIRMED`, `UNCONFIRMED`, `NOT_APPLICABLE`), `fiscal_year`, `status` (`POSTED`, `REVERSED`), `reversed_by_id`.
+Проводки с `is_confidential: true` (затрагивают 1005, 1010, 2050, 2060, 3010) возвращаются только `CEO`.
+
 ---
 
 ## 7. `treasury` — счета, передачи, сверка, обмен, резервы (AGENT-02)
 
-### 7.1. Денежные счета
+### 7.1. Денежные счета (v0.2)
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/money-accounts` | список счетов, **видимых пользователю** | CEO *; CSH — своя офисная касса; ACC — только назначенные банковские счета **без баланса** |
+| GET | `/money-accounts` | список счетов, **видимых пользователю** | CEO *; CSH — своя офисная касса; ACC — свой подотчётный счёт и назначенные банковские счета **без баланса** |
 | GET | `/money-accounts/{id}` | карточка | то же |
 | POST | `/money-accounts` ; PATCH `/{id}` | создание / изменение (название, ответственный) | CEO ⚑ |
 | POST | `/money-accounts/{id}/deactivate` | деактивация при нулевом остатке | CEO |
 | GET | `/money-accounts/{id}/operations` | история операций счёта | CEO *; CSH — своя касса |
-| POST | `/money-accounts/{id}/opening-balance` **$ ⚑** | ввод начального остатка (Дт счёт Кт 3090) | CEO |
+| POST | `/money-accounts/{id}/opening-balance` **$ ⚑** | **v0.2**: ввод **временного** начального остатка на 31.12.2026 (`operation_type: OPENING_PROVISIONAL`, Дт счёт Кт 3090). Запрещён, если источник остатков — историческая цепочка: `422 opening_source_conflict` (см. §24.2) | CEO |
 | GET | `/treasury/summary` | общий остаток, свободно, резервы, в пути, по валютам | **только CEO** |
 
-`money_account`: `id`, `name`, `type` (`HOME_CASH`, `OFFICE_CASH`, `BANK`), `currency`, `responsible_user_id`,
-`opening_balance`, `balance`, `reserved`, `available` (= `balance − reserved`), `last_reconciled_at`, `is_active`.
-Счета типа `HOME_CASH` возвращаются только `CEO`; для остальных ролей они не существуют (`404`, отсутствуют в списках,
-фильтрах, автодополнении и в полях `from/to` чужих передач — вместо этого контрагентом передачи показывается «Генеральный директор»).
-Для `ACC` поля `balance`, `reserved`, `available`, `opening_balance` отсутствуют.
+`money_account`: `id`, `name`, `kind`, `currency`, `responsible_user_id`, `employee_id?` (для `ACCOUNTABLE`),
+`opening_balance`, `balance`, `last_reconciled_at`, `is_confidential`, `is_active`.
 
-### 7.2. Передачи денег
+`kind` (канон §6a, §9.1):
+
+| `kind` | Счёт канона | Кто видит |
+|---|---|---|
+| `CEO_ON_HAND` | 1005 «Деньги у генерального директора», по одному на валюту | **только CEO** |
+| `HOME_CASH` | 1010 домашняя касса | **только CEO** |
+| `OFFICE_CASH` | 1020 | CEO; CSH — своя |
+| `BANK` | 1030 | CEO; ACC — назначенные, без остатка |
+| `TRANSIT` | 1040, системный; создаётся и изменяется только сервером | CEO (чтение) |
+| `ACCOUNTABLE` | 1100, по одному на сотрудника и валюту | CEO; сам сотрудник — свой |
+
+Счета видов `CEO_ON_HAND` и `HOME_CASH` для остальных ролей не существуют: `404`, отсутствуют в списках, фильтрах,
+автодополнении, поиске, отчётах, уведомлениях и в полях `from/to` передач — контрагентом передачи показывается
+`{ "display": "Генеральный директор" }` без `id` и без `kind`.
+Для `ACC` у банковских счетов поля `balance`, `opening_balance` отсутствуют.
+
+**Резерв ведётся по фонду валюты компании, а не по счёту**: полей `reserved` / `available` у `money_account` нет.
+Они возвращаются только в `/treasury/summary` и `/reservations/summary` в разрезе валюты.
+`/treasury/summary` (только CEO): по каждой валюте — `balance_total` (1005 + 1010 + 1020 + 1030), разбивка по видам счетов,
+`in_transit` (1040), `accountable` (1100), `reserved_funded`, `reserved_future_funding`, `free` (= `balance_total − reserved_funded`).
+
+### 7.2. Передачи денег (v0.2)
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/transfers` | список (свои: как отправитель или получатель) | CEO *; CSH own; ACC own |
 | GET | `/transfers/{id}` | карточка | участники, CEO |
 | POST | `/transfers` | создать (`CREATED`): `from`, `to`, `amount`, `currency`, `purpose`, `payment_request_id?`, `comment` | CEO, CSH, ACC (в рамках полномочий) |
-| POST | `/transfers/{id}/send` **$** | отправитель подтверждает выдачу → `AWAITING_CONFIRMATION`; Дт 1040 Кт счёт-источник | отправитель |
+| POST | `/transfers/{id}/send` **$** | отправитель подтверждает выдачу: `CREATED → SENT → AWAITING_CONFIRMATION` одной командой; Дт 1040 Кт счёт-источник | отправитель |
+| POST | `/transfers/instant` **$** | **v0.2**: передача между счетами `CEO_ON_HAND` и `HOME_CASH` одним действием директора (обе стороны — он): сразу `RECEIVED`, без 1040. Другие пары счетов → `422 instant_transfer_not_allowed` | **CEO** |
 | POST | `/transfers/{id}/confirm-receipt` **$** | получатель подтверждает сумму `received_amount` → `RECEIVED`; Дт получатель Кт 1040 | получатель |
 | POST | `/transfers/{id}/report-discrepancy` **$** | получатель указывает иную сумму → `DISCREPANCY`, уведомление CEO; автоматического исправления нет | получатель |
 | POST | `/transfers/{id}/resolve-discrepancy` **$ ⚑** | решение директора (через корректировку) | CEO |
 | POST | `/transfers/{id}/cancel` | отмена до отправки (`CREATED` → `CANCELLED`) | создатель, CEO |
 
-Стороны передачи (`from`, `to`) — объект `{ "kind": "MONEY_ACCOUNT" | "EMPLOYEE_ACCOUNTABLE", "id": "…" }`.
-Допустимые направления (контракт): `HOME_CASH ↔ OFFICE_CASH`, `HOME_CASH/OFFICE_CASH ↔ BANK`, `OFFICE_CASH → EMPLOYEE_ACCOUNTABLE`
-(выдача под отчёт, см. §9), `EMPLOYEE_ACCOUNTABLE → OFFICE_CASH` (возврат). Со стороны `HOME_CASH` обе команды выполняет `CEO`.
-Статус `SENT` канона используется как мгновенное промежуточное состояние внутри команды `send`; клиенту возвращается `AWAITING_CONFIRMATION`
-(см. «Расхождения с каноном» в отчёте агента).
+Стороны передачи: `from_money_account_id`, `to_money_account_id`. Подотчёт сотрудника — обычный `money_account` вида `ACCOUNTABLE`;
+отдельного вида стороны нет.
+
+Допустимые направления (по `kind`):
+
+| Откуда → куда | Как проходит | Кто подтверждает |
+|---|---|---|
+| `CEO_ON_HAND ↔ HOME_CASH` | `/transfers/instant`, без 1040 | CEO, одно действие |
+| `CEO_ON_HAND → OFFICE_CASH`, `HOME_CASH → OFFICE_CASH` | через 1040 | отправляет CEO, получает CSH (отправитель для него — «Генеральный директор») |
+| `OFFICE_CASH → HOME_CASH`, `OFFICE_CASH → CEO_ON_HAND` | через 1040 | отправляет CSH, получает CEO |
+| `CEO_ON_HAND / HOME_CASH / OFFICE_CASH ↔ BANK` | через 1040 | сторона банка — CEO либо назначенный ACC |
+| `BANK ↔ BANK` | через 1040 | CEO |
+| `OFFICE_CASH → ACCOUNTABLE` | выдача под отчёт (§9), через 1040 | CSH отправляет, сотрудник получает |
+| `ACCOUNTABLE → OFFICE_CASH` | возврат (§9), через 1040 | сотрудник отправляет, CSH получает |
+
+Прочие направления → `422 transfer_direction_not_allowed`. Со стороны `CEO_ON_HAND` и `HOME_CASH` обе команды выполняет `CEO`.
+`SENT` — хранимое состояние канона (деньги физически переданы, проводка на 1040 сделана); команда `send` сразу после него
+выставляет `AWAITING_CONFIRMATION`, оба перехода видны в истории передачи.
 
 ### 7.3. Ежедневная сверка кассы
 
@@ -326,7 +368,7 @@ UI строит навигацию по `permissions`, но это только 
 |---|---|---|---|
 | GET | `/cash-reconciliations?money_account_id=…` | история сверок | CEO *; CSH — своя касса |
 | GET | `/cash-reconciliations/preview?money_account_id=…&date=…` | расчётные данные дня: остаток на начало, получено, выдано, оплаты, возвраты, обмен, расчётный остаток | CEO; CSH — своя касса |
-| POST | `/cash-reconciliations` **$** | фиксация: `money_account_id`, `date`, `actual_balance` (по каждой валюте), `explanation?` | CSH (офисная), CEO (домашняя и любая) |
+| POST | `/cash-reconciliations` **$** | фиксация: `money_account_id`, `date`, `actual_balance` (по каждой валюте), `explanation?` | CSH (офисная), CEO (1005, домашняя и любая) |
 | POST | `/cash-reconciliations/{id}/explain` | объяснение расхождения | CSH |
 | POST | `/cash-reconciliations/{id}/request-adjustment` | создать запрос на корректировку из расхождения | CSH, CEO |
 
@@ -347,8 +389,8 @@ UI строит навигацию по `permissions`, но это только 
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/reservations?status=ACTIVE` | резервы по заявкам: сумма, валюта, счёт/фонд, остаток резерва, `funding_mode` (`FUNDED` / `FUTURE_FUNDING`) | CEO |
-| GET | `/reservations/summary` | остаток / резерв / свободно по валютам и счетам | CEO |
+| GET | `/reservations?status=ACTIVE` | резервы по заявкам: сумма, валюта, остаток резерва, `status` (`ACTIVE`, `RELEASED`), `funding_mode` (`FUNDED` / `FUTURE_FUNDING`) | CEO |
+| GET | `/reservations/summary` | **v0.2**: остаток / резерв обеспеченный / необеспеченные обязательства / свободно — **по валютам** (фонд компании); по счетам резерв не ведётся | CEO |
 
 Резервы создаются и освобождаются только командами заявок (утверждение, оплата, отмена). Ручного API нет.
 `funding_mode: "FUTURE_FUNDING"` — обязательство с будущим финансированием (не обеспечено наличными).
@@ -381,13 +423,28 @@ UI строит навигацию по `permissions`, но это только 
 ```json
 "totals": {
   "approved": "30000.00", "issued_accountable": "22000.00", "paid": "22000.00",
-  "documented": "18000.00", "undocumented": "4000.00",
+  "expense_recognized": "24000.00",
+  "paid_without_documents": "4000.00",
+  "recognized_unpaid": "6000.00",
   "remaining_to_pay": "8000.00", "to_return": "0.00", "returned": "0.00",
   "reserved": "8000.00", "over_limit": "0.00"
 }
 ```
 
+**v0.2** (канон §9.2 — расход признаётся по документу, а не по оплате). Показатели расхода:
+
+| Поле | Смысл | Счёт |
+|---|---|---|
+| `expense_recognized` | расход признан: есть документ о получении товара или услуги | обороты 5010 / 6010 / 1500 |
+| `paid` | деньги ушли по заявке | — |
+| `paid_without_documents` | оплачено, документа нет — аванс поставщику, **не расход** | сальдо 1210 |
+| `recognized_unpaid` | документ есть, не оплачено — долг поставщику | сальдо 2010 |
+
+Тождество, проверяемое сервером: `expense_recognized = paid − paid_without_documents + recognized_unpaid` (в примере: 22 000 − 4 000 + 6 000 = 24 000).
+Прежние поля `documented` / `undocumented` из контракта исключены.
+
 Для `REQ` и `ENG` из `totals` возвращаются только `approved`, `paid`, `remaining_to_pay`; поля `reserved`, сведения о кассах-источниках и бюджете отсутствуют.
+Заявка также возвращает `close_mode` (`ACCOUNTANT_SELF`, `CEO`) после закрытия и `can_self_close` (для `ACC`) — может ли бухгалтер закрыть её сам (§8.2).
 
 ### 8.2. Команды
 
@@ -405,10 +462,11 @@ UI строит навигацию по `permissions`, но это только 
 | `payments` **$** | зарегистрировать оплату (см. 8.3) | CSH, ACC (назначенные), CEO |
 | `supplier-refunds` **$** | возврат от поставщика: `amount`, `received_by` — деньги попадают подотчётному лицу и подлежат возврату кассиру; автоматическое использование на другую закупку запрещено | ACC, CSH, CEO |
 | `submit-for-verification` | документы собраны → очередь проверки | ACC |
-| `verify` | итог проверки документов: `VERIFIED` / `DISCREPANCY` | ACC (не по собственным оплатам — правило из RBAC), CEO |
+| `verify` | итог проверки документов: `VERIFIED` / `DISCREPANCY` | ACC (свои и назначенные), CEO. **v0.2**: запрета на проверку собственных оплат в `RBAC_MATRIX.md` нет — разделение обязанностей обеспечивается лимитом самостоятельного закрытия и вопросом директору (§26) |
 | `resolve-discrepancy` | решение по расхождению | CEO |
-| `close-check` (GET) | что мешает закрытию: недостающие документы, непогашенный подотчёт, расхождения, AI-проверка недоступна | ACC, CEO |
-| `close` **$** | закрытие; блокируется при `missing_required_documents`, `unreturned_accountable_funds`, `unresolved_discrepancy` | ACC (документально подтверждённые), CEO |
+| `recognize-expense` **$** | **v0.2**: признать расход по подтверждающему документу (см. 8.4) | ACC (свои и назначенные), CEO |
+| `close-check` (GET) | что мешает закрытию: недостающие документы, непогашенный подотчёт, расхождения, оплата без документов (сальдо 1210), AI-проверка недоступна, **заявка выше лимита самостоятельного закрытия** (`requires_ceo: true`) | ACC, CEO |
+| `close` **$** | закрытие; блокируется при `missing_required_documents`, `unreturned_accountable_funds`, `unresolved_discrepancy`, `paid_without_documents_outstanding`. **v0.2**: для `ACC` дополнительно — сумма заявки в TJS-эквиваленте ≤ `accountant_self_close_limit`, `document_status = VERIFIED`, нет `over_limit` и превышения бюджета; иначе `422 self_close_limit_exceeded` (в ответе нет значения лимита, только «закрывает генеральный директор») | ACC (в пределах лимита, OL-10), CEO |
 | `reopen` **⚑** | повторное открытие закрытой заявки, `reason` | CEO |
 
 Ответ `approve` при нехватке свободных средств без `allow_unfunded`: `422 insufficient_free_funds` с расчётом
@@ -425,7 +483,7 @@ AI **не имеет** доступа к командам этого разде�
 ```json
 {
   "paid_at": "2027-01-15T09:10:00Z",
-  "source": { "kind": "EMPLOYEE_ACCOUNTABLE", "id": "…" },
+  "source_money_account_id": "…",
   "amount": "10000.00", "currency": "TJS",
   "payment_method": "CASH",
   "recipient_supplier_id": "…",
@@ -434,7 +492,8 @@ AI **не имеет** доступа к командам этого разде�
 }
 ```
 
-- `source.kind`: `MONEY_ACCOUNT` (кассир из офисной кассы, банк) или `EMPLOYEE_ACCOUNTABLE` (бухгалтер из подотчёта).
+- **v0.2**: `source_money_account_id` — счёт вида `OFFICE_CASH`, `BANK` (кассир, назначенный бухгалтер), `ACCOUNTABLE` (бухгалтер из своего подотчёта), `CEO_ON_HAND` / `HOME_CASH` (только CEO).
+- **v0.2**: оплата сама по себе расход не признаёт. Если к оплате не привязан подтверждающий документ, она учитывается как аванс поставщику (Дт 1210) и ответ содержит `warnings: paid_without_document`. Необязательное поле `document_id` позволяет одной операцией зарегистрировать оплату и признать расход (покупка за наличные с чеком).
 - Сумма сверх `approved_amount` без дополнительного утверждения → `422 exceeds_approved_amount`.
 - Если оплата фактически уже произведена вне платформы с нарушением лимита: `performed_outside_platform: true` +
   `violation_reason` — операция регистрируется, `payment_status: OVERPAID`, `warnings: limit_violation_recorded`, немедленное уведомление CEO.
@@ -448,6 +507,33 @@ AI **не имеет** доступа к командам этого разде�
 
 `PATCH`/`DELETE` оплаты отсутствуют.
 
+### 8.4. Признание расхода по документу (v0.2, канон §9.2)
+
+`POST /payment-requests/{id}/recognize-expense` **$**:
+
+```json
+{
+  "document_id": "…",
+  "allocation_id": "…",
+  "amount": "6000.00", "currency": "TJS",
+  "received_on": "2027-01-16",
+  "expense_category_id": "…", "budget_item": "MATERIALS"
+}
+```
+
+- Документ должен подтверждать получение товара или услуги (`confirms_receipt: true`: накладная, акт, чек с товаром). Договор и счёт расход не признают → `422 document_does_not_confirm_receipt`.
+- Одно распределение документа признаётся один раз (`409 already_recognized`); сумма признания ≤ суммы распределения (`422 recognition_exceeds_document`).
+- Дата признания — `received_on` (дата документа), а не дата оплаты; закрытый период → `409 period_closed` (исправление — через корректировку).
+- Сервер создаёт проводку Дт расход (5010 / 6010 / 1500) Кт 2010 и автоматически зачитывает аванс в пределах заявки и поставщика (Дт 2010 Кт 1210).
+- Ответ: обновлённая заявка с `totals` и список созданных признаний.
+
+| Метод | Путь | Назначение | Роли |
+|---|---|---|---|
+| GET | `/payment-requests/{id}/expense-recognitions` | признания расхода по заявке: документ, сумма, дата, зачтённый аванс | по правам на заявку |
+| GET | `/expense-recognition/summary?project_id=…&supplier_id=…` | четыре показателя (§8.1) в разрезе проекта, категории, поставщика, ответственного; давность оплат без документов | CEO; ACC — по своим заявкам |
+
+Точные имена таблиц и проводки — `DATABASE_SCHEMA.md` §7a и `ACCOUNTING_RULES.md` (владельцы AGENT-01, AGENT-02); здесь — контракт для интерфейса.
+
 ---
 
 ## 9. `accountable` — подотчётные средства (AGENT-02)
@@ -455,9 +541,9 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/accountable/balances` | остатки по сотрудникам и валютам | CEO *; ACC — только свой; CSH — выданное им и возвращённое ему |
-| GET | `/accountable/employees/{id}` | карточка: получено, оплачено, подтверждено, не подтверждено, возвращено, остаток, сроки | CEO; сам сотрудник |
+| GET | `/accountable/employees/{id}` | карточка: получено, оплачено, расход признан, оплачено без документов, возвращено, к обязательной сдаче кассиру, остаток, сроки (v0.2) | CEO; сам сотрудник |
 | GET | `/accountable/employees/{id}/operations` | движение | CEO; сам сотрудник |
-| POST | `/accountable/issues` **$** | выдача под отчёт (создаёт передачу `OFFICE_CASH → EMPLOYEE_ACCOUNTABLE`): `employee_id`, `amount`, `currency`, `payment_request_ids[]`, `purpose`, `report_due_date` | CSH, CEO |
+| POST | `/accountable/issues` **$** | выдача под отчёт (создаёт передачу `OFFICE_CASH → ACCOUNTABLE` через 1040; счёт `ACCOUNTABLE` сотрудника в нужной валюте создаётся сервером при первой выдаче): `employee_id`, `amount`, `currency`, `payment_request_ids[]`, `purpose`, `report_due_date` | CSH, CEO |
 | POST | `/accountable/issues/{id}/confirm-receipt` **$** | сотрудник подтверждает получение (Дт 1100 Кт 1040) | получатель |
 | POST | `/accountable/returns` **$** | возврат остатка кассиру (передача в обратную сторону) | ACC (сам), CEO |
 | POST | `/accountable/returns/{id}/confirm-receipt` **$** | кассир подтверждает | CSH |
@@ -489,14 +575,20 @@ AI **не имеет** доступа к командам этого разде�
 | GET | `/projects/{id}/finance` | договор, план/факт поступлений, бюджет, расходы, резервы, задолженность, себестоимость, результат, рентабельность | CEO |
 | POST | `/projects/{id}/archive` | закрытие проекта | CEO |
 | GET, POST, PATCH | `/projects/{id}/contracts[/{cid}]` | договоры: стоимость, валюта, условия оплаты | CEO |
-| GET, POST, PATCH | `/contracts/{cid}/stages[/{sid}]` | этапы: сумма, плановая дата, условие оплаты | CEO |
+| GET, POST, PATCH | `/contracts/{cid}/stages[/{sid}]` | этапы: `amount`, `stage_type`, `due_condition`, `due_days`, `due_date` (v0.2; `stage_type`: `ADVANCE`, `MILESTONE`, `FINAL`; `due_condition`: `FIXED_DATE`, `AFTER_SIGNING`, `AFTER_ACCEPTANCE` — нужны для расчёта просрочки) | CEO |
 | POST | `/contracts/{cid}/stages/{sid}/accept` **$** | приёмка работ этапа (Дт 1200 Кт 4010; зачёт аванса 2020) | CEO |
-| GET | `/projects/{id}/budget` | версии бюджета, строки по `budget_item`: план, факт, резерв, остаток, % | CEO |
+| GET | `/projects/{id}/budget` | версии бюджета (`DRAFT`, `APPROVED`, `SUPERSEDED`), строки по `budget_item`: `planned`, `expense_recognized`, `paid_without_documents`, `reserved`, `committed_total`, `remaining`, `used_percent` (v0.2) | CEO |
 | POST | `/projects/{id}/budget/versions` | новая версия (черновик) | CEO |
 | POST | `/projects/{id}/budget/versions/{vid}/approve` **⚑** | утверждение бюджета | CEO |
-| GET, POST | `/project-funding-allocations` **$** | межпроектное финансирование: `source_project_id?`, `target_project_id?` / `target: ADMIN`, `amount`, `basis`, `decision_note` — управленческая аналитика источника денег, **доходы/расходы проектов не меняет** | CEO |
+| GET, POST | `/project-funding-allocations` **$** | межпроектное финансирование: `source_project_id?`, `target_project_id?` / `target: ADMINISTRATIVE`, `amount`, `basis`, `decision_note` — управленческая аналитика источника денег, **доходы/расходы проектов не меняет** | CEO |
 
 `budget_item`: `EQUIPMENT`, `MATERIALS`, `INSTALLATION`, `SUBCONTRACTORS`, `TRANSPORT`, `MEALS`, `TRAVEL`, `EQUIPMENT_RENTAL`, `OTHER`.
+Статья `LABOR` в канон не внесена — ждёт решения директора.
+
+**v0.2.** Статус проекта: `PLANNED`, `ACTIVE`, `SUSPENDED`, `COMPLETED`, `CANCELLED`. Проекты, договоры, этапы, бюджет и бюджетный контроль
+входят в волну T1 (канон §9.5); `/projects/{id}/finance` в T1 возвращает расходы, резервы и бюджет, а себестоимость, результат и рентабельность — с T2.
+Что считается «занято по бюджету» (`committed_total`): признанный расход + резерв + оплачено без документов — предложение AGENT-02, утверждается вместе с `FINANCIAL_MODEL.md`.
+Выручка (4010) возникает только из команды приёмки работ `…/stages/{sid}/accept`.
 
 ---
 
@@ -508,7 +600,7 @@ AI **не имеет** доступа к командам этого разде�
 | POST | `/customers` ; PATCH `/customers/{id}` | создание / изменение | CEO |
 | GET | `/suppliers` | поставщики | CEO — полностью; ACC — карточки без общей задолженности (кроме назначенных к оплате); REQ, ENG, CSH — справочник (`id`, `name`) |
 | POST | `/suppliers` | создание (с проверкой дубликатов по названию/ИНН) | CEO, ACC |
-| PATCH | `/suppliers/{id}` | изменение | CEO, ACC |
+| PATCH | `/suppliers/{id}` | изменение | **CEO** (v0.2: по `RBAC_MATRIX.md` бухгалтер только читает и создаёт; вопрос §26) |
 | GET | `/suppliers/{id}/statement` | закупки, накладные, авансы, оплаты, задолженность, просрочка, проекты | CEO |
 | POST | `/…/{id}/deactivate` | деактивация | CEO |
 
@@ -521,7 +613,7 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/customer-receipts` ; `/customer-receipts/{id}` | список / карточка |
-| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `STAGE_PAYMENT`, `PARTIAL`, `FINAL`), `amount`, `currency`, `fx_rate?`, `money_account_id` (в т. ч. `HOME_CASH`), `method` (`CASH`, `BANK`), `received_at` |
+| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `STAGE_PAYMENT`, `PARTIAL`, `FINAL`), `amount`, `currency`, `fx_rate?`, `money_account_id` — счёт зачисления вида `CEO_ON_HAND` (наличные получил директор — v0.2, канон §9.1), `HOME_CASH`, `OFFICE_CASH` или `BANK`; `method` (`CASH`, `BANK`), `received_at`. Аванс: Дт деньги Кт 2020 — обязательство, не доход |
 | POST | `/customer-refunds` **$ ⚑** | возврат заказчику |
 | POST | `/customer-advances/{id}/offset` **$** | зачёт аванса в счёт принятых работ (Дт 2020 Кт 1200) |
 | GET | `/receivables` | по заказчикам/договорам: стоимость договора, авансы получены, принято работ, зачтено, к оплате, **просрочено**, остаток договора |
@@ -537,10 +629,11 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
 | GET | `/supplier-invoices` | накладные/счета поставщиков | CEO *; ACC — свои и назначенные |
-| POST | `/supplier-invoices` **$** | закупка в долг: `supplier_id`, `project_id?`, `expense_category_id`, `budget_item?`, `items[]`, `amount`, `currency`, `due_date`, `document_id`, `payment_request_id?` → Дт 5010/6010/1500 Кт 2010 | ACC, CEO |
+| POST | `/supplier-invoices` **$** | накладная поставщика (закупка в долг): `supplier_id`, `project_id?`, `expense_category_id`, `budget_item?`, `items[]`, `amount`, `currency`, `due_date`, `document_id`, `received_on`, `payment_request_id?` → признание расхода по документу: Дт 5010/6010/1500 Кт 2010 (v0.2: тот же механизм, что §8.4; ранее выданный аванс зачитывается Дт 2010 Кт 1210) | ACC (назначенные), CEO |
 | GET | `/supplier-invoices/{id}` | карточка с погашениями | по правам |
 | POST | `/supplier-invoices/{id}/payments` **$** | погашение (частичное) через утверждённую заявку: Дт 2010 Кт деньги — **расход повторно не признаётся** | ACC (назначенные), CSH, CEO |
-| POST | `/supplier-advances` **$** | аванс поставщику по утверждённой заявке (Дт 1210) | ACC, CSH, CEO |
+| POST | `/supplier-advances` **$** | аванс поставщику по утверждённой заявке (Дт 1210); v0.2: любая оплата без подтверждающего документа учитывается так же | ACC, CSH, CEO |
+| GET | `/supplier-advances` | оплачено без документов (сальдо 1210) по поставщикам и заявкам, давность | CEO; ACC — свои |
 | POST | `/supplier-advances/{id}/offset` **$** | зачёт аванса по накладной | ACC, CEO |
 | GET | `/payables` | задолженность по поставщикам, валютам, срокам | CEO |
 | GET | `/payables/aging` | просрочка | CEO |
@@ -614,7 +707,7 @@ AI **не имеет** доступа к командам этого разде�
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/expense-categories` | дерево категорий (`kind`: `PROJECT`, `ADMIN`, `ASSET`, `PERSONAL`) | все (без `PERSONAL` для не-CEO) |
+| GET | `/expense-categories` | дерево категорий (`kind`: `PROJECT`, `ADMINISTRATIVE`, `ASSET`, `PERSONAL`) | все (без `PERSONAL` для не-CEO) |
 | POST, PATCH | `/expense-categories[/{id}]` | управление | CEO |
 | GET | `/admin-budget?year=…` | административный бюджет: план/факт по категориям и месяцам | CEO |
 | POST | `/admin-budget/versions` ; POST `/admin-budget/versions/{id}/approve` **⚑** | версии бюджета | CEO |
@@ -643,12 +736,12 @@ AI **не имеет** доступа к командам этого разде�
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/products?q=…` | поиск по производителю/модели/артикулу/альтернативным написаниям | CEO, ACC, REQ, ENG |
+| GET | `/products?q=…` | поиск по производителю/модели/артикулу/альтернативным написаниям | CEO, ACC — карточки; REQ — только наименования без цен. **v0.2**: `ENG` в `RBAC_MATRIX.md` доступа не имеет (вопрос §26) |
 | POST, PATCH | `/products[/{id}]` | карточка: `manufacturer`, `full_name`, `model` (точная), `sku`, `specs`, `unit`, `category`, `aliases[]` | CEO, ACC |
 | POST | `/products/merge-proposals` ; POST `/…/{id}/approve` | объединение дублей — **только вручную**, утверждает CEO; автоматического слияния моделей нет | ACC предлагает / CEO утверждает |
 | GET | `/products/{id}/purchases` | история закупок (поставщик, дата, количество, цена, валюта, курс, проект) | CEO; ACC — только свои закупки |
 | GET | `/products/{id}/price-stats` | последняя, мин., макс., средневзвешенная цена; поставщики | CEO |
-| POST | `/price-analysis/compare` | сравнение позиции/заявки с историей: отклонение в % и деньгах, признаки несопоставимости (налоги, доставка, курс, партия, условия оплаты) | CEO; ACC — по своим заявкам, без чужих поставщиков |
+| POST | `/price-analysis/compare` | сравнение позиции/заявки с историей: отклонение в % и деньгах, признаки несопоставимости (налоги, доставка, курс, партия, условия оплаты) | **CEO** (v0.2: по `RBAC_MATRIX.md` анализ цен — только директор; вопрос §26) |
 
 Ответ сравнения содержит `comparable: true|false` и `caveats[]`; формулировка «переплата» в API не используется — только `deviation`.
 
@@ -668,10 +761,12 @@ AI **не имеет** доступа к командам этого разде�
 | GET | `/exports/{id}` | статус: `PENDING`, `READY`, `FAILED`, `EXPIRED` | автор |
 | GET | `/exports/{id}/download-url` | одноразовая ссылка (≤ 60 с), файл хранится ≤ 24 ч | автор |
 | GET | `/payment-calendar?horizon=7|15|30` или `date_from/date_to`, `currency` | платёжный календарь | CEO |
+| GET | `/payment-calendar/assigned` | **v0.2**: список назначенных бухгалтеру платежей по срокам — без остатков, поступлений и прогноза (по `RBAC_MATRIX.md`: «свои назначенные платежи») | ACC |
 | GET | `/search?q=…` | глобальный поиск по доступным объектам | все (с фильтрацией прав) |
 
 `report_code`: `cash-flow`, `pnl`, `balance-sheet`, `cash-accounts`, `bank-operations`, `projects`, `budgets`, `accountable`,
-`customers`, `suppliers`, `payroll`, `admin-expenses`, `purchase-prices`, `fx-operations`, `adjustments`, `ai-audit`.
+`customers`, `suppliers`, `payroll`, `admin-expenses`, `purchase-prices`, `fx-operations`, `adjustments`, `ai-audit`;
+**v0.2**: дополнительный отчёт `expense-recognition` («Расходы: признано и оплачено», `REPORTS_SPEC.md` §2.17). Параметр `include_historical=true|false` — включать ли исторические данные 2026.
 
 Параметр периода: `period=day|week|month|quarter|year|custom` + `date` либо `date_from`/`date_to`.
 Экспорт формируется **теми же сервисами и с теми же правами**, что и экранная версия; обойти права через экспорт нельзя.
@@ -708,22 +803,25 @@ AI **не имеет** доступа к командам этого разде�
 |---|---|---|---|
 | GET | `/ai/status` | доступность провайдера, включён ли внешний AI, расход бюджета | CEO |
 | GET, PATCH | `/ai/settings` **⚑** | провайдер, включение/отключение внешнего AI, лимит расходов, маскирование | CEO |
-| GET | `/ai/findings` | находки AI-01…AI-06: `agent`, `severity`, `object`, `evidence[]`, `confidence`, `status` | CEO *; ACC — по своим заявкам/документам (только AI-01, AI-05) |
-| POST | `/ai/findings/{id}/acknowledge` , `/dismiss` , `/escalate` | обработка находки человеком | CEO; ACC — свои |
-| POST | `/ai/checks` | запросить проверку объекта (`object_type`, `object_id`) → `202` | CEO, ACC (свои) |
-| GET | `/ai/checks/{id}` | статус: `PENDING`, `DONE`, `FAILED`, `MANUAL_REVIEW_REQUIRED` | автор, CEO |
+| GET | `/ai/findings` | находки AI-01…AI-06: `agent`, `severity`, `object`, `evidence[]`, `confidence`, `status`, `is_confidential` | CEO *; ACC — по своим заявкам/документам (только AI-01, AI-05, только `is_confidential: false`); REQ — замечания по своим заявкам |
+| POST | `/ai/findings/{id}/acknowledge` , `/dismiss` , `/escalate` | обработка находки человеком | **CEO** (v0.2: в `RBAC_MATRIX.md` у бухгалтера только чтение результатов по своим заявкам; вопрос §26) |
+| POST | `/ai/checks` | запросить проверку объекта (`object_type`, `object_id`) → `202` | **CEO** (v0.2: проверка документов запускается автоматически при загрузке; ручной запуск бухгалтером — вопрос §26) |
+| GET | `/ai/checks/{id}` | **v0.2**: `run_status` — состояние запуска (`QUEUED`, `RUNNING`, `COMPLETED`); `result` — итог по канону §6a (`PASSED`, `FAILED`, `WARNING`, `MANUAL_REVIEW_REQUIRED`, `ERROR`), заполняется при `COMPLETED` | CEO; ACC — по своим заявкам |
 | GET, POST | `/ai/chat/sessions` | сессии персонального чата | **CEO** |
 | POST | `/ai/chat/sessions/{id}/messages` | вопрос → ответ (SSE-стрим); в ответе `sources[]` — ссылки на отчёты/операции платформы | **CEO** |
 | GET | `/ai/daily-reports` ; `/ai/daily-reports/{date}` | ежедневные отчёты 10:00; также `weekly`, `monthly` | **CEO** |
 | GET | `/ai/request-log` | журнал AI-запросов и расходов | CEO |
 
 Контрактные гарантии: у AI нет эндпоинтов записи в финансовые модули; при недоступности AI проверки получают
-`MANUAL_REVIEW_REQUIRED` (а не «пройдено»), ответ `503 external_service_unavailable` затрагивает только раздел `/ai`.
+`result: MANUAL_REVIEW_REQUIRED` (отказ AI никогда не даёт `PASSED`), ответ `503 external_service_unavailable` затрагивает только раздел `/ai`.
 Каждый числовой показатель в ответе чата получен детерминированным инструментом и снабжён `source`.
+**v0.2**: `/ai/chat/*` для не-CEO — `404`; данные счетов 1005 и 1010 доступны инструментам только в контексте `CEO`; исторические неподтверждённые операции в ответах помечаются `historical_unconfirmed` и не выдаются за проверенные.
 
 ---
 
-## 24. `importer` — мастер импорта истории 2026 (AGENT-05)
+## 24. `importer` — мастер импорта и исторический учёт 2026 (AGENT-05) — v0.2
+
+### 24.1. Пакеты импорта
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
@@ -743,20 +841,77 @@ AI **не имеет** доступа к командам этого разде�
 Шаги (`step`): `UPLOADED`, `ANALYZED`, `MAPPED`, `VALIDATED`, `DEDUPLICATED`, `PREVIEWED`, `CONFIRMED`, `IMPORTED`, `REPORTED`.
 `data_kind` по ролям: `ACC` — расходы, заявки, накладные, чеки, договоры, ведомости, разрешённая задолженность;
 `CSH` — выдачи, передачи бухгалтеру, возвраты, остатки офисной кассы; `CEO` — всё, включая поступления, домашнюю кассу, банк, личные расчёты, начальные остатки.
-Исторические операции без документов импортируются с признаком `is_unverified_history: true`.
+**v0.2** (канон §9.3). Операции 2026 проводятся в главной книге: `is_historical: true`, финансовый год 2026, `doc_confirmation`
+(`CONFIRMED` — есть подтверждающий документ; `UNCONFIRMED` — нет, «аудит не пройден»). Прежний признак `is_unverified_history` из контракта исключён.
+`data_kind` дополнен: `OPENING_2026` (остатки на 01.01.2026 через 3090), `OPENING_PROVISIONAL` (временные остатки на 31.12.2026).
+`GET …/preview` возвращает влияние пакета на остатки по счетам и на расчётные остатки на 31.12.2026.
+
+### 24.2. Источник остатков на 01.01.2027 и сверка (только `CEO`)
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/history/summary` | загружено по видам данных и месяцам, доля `CONFIRMED`, пакеты, статус сверки |
+| GET | `/history/opening-source` | текущий источник остатков: `PROVISIONAL` (временная проводка) или `HISTORICAL` (историческая цепочка) — **активен ровно один** |
+| GET | `/history/provisional-balances` | временные начальные остатки по счетам (включая 1005) |
+| GET | `/history/reconciliation?date=2026-12-31` | расчётные остатки против фактических: кассы, 1005, банк, подотчёт, дебиторка, кредиторка; расхождения |
+| PUT | `/history/reconciliation/actuals` | ввод фактических остатков на 31.12.2026 |
+| POST | `/history/reconciliation/approve` **$ ⚑** | утвердить сверку: проводка `HISTORY_RECONCILIATION` (корреспонденция 3090) на сумму расхождений |
+| POST | `/history/switch-opening-source` **$ ⚑** | одной транзакцией: утверждение исторического пакета + сторно `OPENING_PROVISIONAL`; тело содержит ожидаемые остатки для контроля; при несовпадении → `422 opening_source_conflict`, ничего не меняется |
+
+Инвариант контракта: не существует состояния, в котором активны оба источника или ни одного (после первого ввода остатков).
+Бухгалтер и кассир видят только строки своих пакетов; исторические проводки, остатки и сверку — только `CEO` (OL-11).
+Перед `switch-opening-source` сервер требует свежую резервную копию (`BACKUP_RESTORE_GUIDE.md` §8a) → иначе `409 backup_required`.
 
 ---
 
 ## 25. Сквозные гарантии контракта (проверяются тестами AGENT-05)
 
 1. Ни один эндпоинт не принимает `company_id` от клиента; данные другой компании → `404`.
-2. `HOME_CASH`, `director`, `receivables`, `/treasury/summary`, `/dashboard/ceo`, `/ai/chat` — только `CEO`.
+2. `CEO_ON_HAND`, `HOME_CASH`, `director`, `receivables`, `loans`, `/treasury/summary`, `/dashboard/ceo`, `/ai/chat`, `/history/*` — только `CEO`.
 3. Ни один ответ для `ACC`/`CSH`/`ENG`/`REQ` не содержит общих балансов, прибыли и поступлений от заказчиков — ни в полях, ни в агрегатах, ни в `warnings`, ни в текстах ошибок.
 4. Для проведённых операций нет `PUT`/`PATCH`/`DELETE`.
 5. Все эндпоинты с **$** отклоняют запрос без `Idempotency-Key` и безопасно переживают повтор.
 6. Экспорт, поиск, уведомления и AI используют те же проверки прав, что и основной API.
+7. **v0.2.** Оплата без подтверждающего документа не увеличивает ни один расходный счёт; `expense_recognized = paid − paid_without_documents + recognized_unpaid` для каждой заявки.
+8. **v0.2.** Активен ровно один источник остатков на 01.01.2027.
+9. **v0.2.** `ACC` не может закрыть заявку выше `accountant_self_close_limit`; при лимите `0.00` — ни одну.
 
-## 26. Открытые вопросы к контракту
+## 26. Открытые вопросы к контракту (v0.2)
 
-См. финальный отчёт AGENT-04 и `docs/UI_CONCEPT.md` §16. Ключевые: проверка документов бухгалтером по собственным оплатам;
-видимость карточек поставщиков для бухгалтера; список команд, требующих step-up 2FA; статус `SENT` передачи.
+Спорные места прав: контракт приведён к `RBAC_MATRIX.md` (более строгий вариант); ослабление — только решением директора.
+
+| № | Вопрос | Сейчас в контракте | Последствие иного решения |
+|---|---|---|---|
+| 1 | Может ли бухгалтер вводить ручной курс валюты? | только CEO | если да — бухгалтер влияет на TJS-эквивалент собственных операций; нужен контроль отклонения от курса НБТ |
+| 2 | Может ли бухгалтер изменять карточку поставщика? | только создание | если да — возможна подмена реквизитов получателя; нужна история изменений и уведомление CEO |
+| 3 | Может ли бухгалтер проверять документы по оплатам, которые сам провёл? | да, запрета нет; закрытие ограничено лимитом | если запретить — нужен второй проверяющий (кроме CEO его нет), все такие заявки проверяет директор |
+| 4 | Показывать ли бухгалтеру значение лимита самостоятельного закрытия? | нет, только признак «могу закрыть» | если да — проще работать, но лимит становится известен и допускает дробление заявок под лимит |
+| 5 | Нужен ли бухгалтеру вид платёжного календаря? | да, только список назначенных ему платежей без остатков | если нет — сроки он видит лишь в списке заявок |
+| 6 | Нужен ли главному инженеру справочник товаров при создании заявок? | нет доступа | если да — только наименования без цен, как у заявителя |
+| 7 | Может ли бухгалтер сравнивать цены по своим заявкам? | нет, анализ цен — только CEO | если да — бухгалтер видит историю цен, в том числе по чужим закупкам; потребуется фильтр |
+| 8 | Может ли бухгалтер обрабатывать находки AI и запускать проверки вручную? | нет, только чтение по своим заявкам | если да — бухгалтер может отклонить находку по собственной операции |
+| 9 | Видят ли кассир и бухгалтер историю изменений объекта и статус периода? | история — через ленту заявки; период — признаком «открыт / закрыт» | — |
+
+Вопросы к владельцам модулей (не к директору):
+- Маршруты `/history/*`, `/expense-recognition/summary`, `/payment-calendar/assigned`, `/transfers/instant`, `/settings/history` — предложение AGENT-04; утверждают AGENT-02, AGENT-05, AGENT-01.
+- Значения `close_mode` — по `DATABASE_SCHEMA.md` §7a; поле способа оплаты труда в схеме называется `pay_scheme`, в контракте — `pay_type`: привести к одному имени.
+- Список команд со step-up 2FA (**⚑**) сверить с `SECURITY_POLICY.md` §2a.
+- Состав `committed_total` бюджета — по `FINANCIAL_MODEL.md` v0.2.
+
+## 27. Сводка изменений v0.2
+
+| Раздел | Изменение |
+|---|---|
+| §1.2 | источники курса: `NBT`, `MANUAL`, `ACTUAL_DEAL`, `CARRYING` |
+| §1.7, §1.8 | новые коды ошибок и предупреждений |
+| §3 | настройка `accountant_self_close_limit`, история настроек; ручной курс — только CEO |
+| §6 | фильтры и поля исторических проводок; статус периода и история объекта — только CEO |
+| §7.1 | `kind` вместо `type`, полный перечень включая `CEO_ON_HAND`, `TRANSIT`, `ACCOUNTABLE`; резерв — по валюте, не по счёту |
+| §7.2 | стороны передачи — денежные счета; направления с 1005; `/transfers/instant` |
+| §8.1–8.4 | показатели признания расхода; команда `recognize-expense`; закрытие с лимитом бухгалтера |
+| §9 | подотчёт — счёт вида `ACCOUNTABLE` |
+| §11 | поля этапа, статусы, состав бюджета, `ADMINISTRATIVE`; проекты и бюджеты в T1 |
+| §12, §20, §21, §23 | права приведены к `RBAC_MATRIX.md` |
+| §13, §14 | поступление на 1005; накладная как признание расхода; авансы без документов |
+| §23 | статус запуска и результат проверки AI раздельно |
+| §24 | исторический учёт 2026, источник остатков, сверка на 31.12.2026 |

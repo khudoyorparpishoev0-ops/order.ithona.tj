@@ -1,26 +1,95 @@
 {
- "generated": "2026-12-11T20:22:24+00:00",
- "integration_head": "6f0edbc",
+ "generated": "2026-12-11T20:26:46+00:00",
+ "integration_head": "bb00977",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "6f0edbc",
-   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "head": "c9ecb28",
+   "head_subject": "Backend foundation: settings, core, identity, audit, RLS base, infra and CI",
    "ahead_of_integration": "0",
-   "checkpoint": {}
+   "checkpoint": {
+    "agent": "AGENT-01",
+    "branch": "agent/01-architecture-security",
+    "updated": "2026-12-11",
+    "current_task": null,
+    "last_completed_task": "A1-FOUNDATION: каркас backend, core, identity (вход, роли, права), audit, основа RLS, инфраструктурные файлы, CI",
+    "remaining_tasks": [
+     "A1-03: 2FA TOTP (регистрация, проверка, резервные коды), управление пользователями (только CEO), журнал входов, rate limiting, политика сессий",
+     "A1-04: политики конфиденциальности (1005/1010/director) — применяются модулями через core.rls.ceo_only_policy_sql; матричный тест роль × endpoint",
+     "A1-06: documents — защищённое хранилище, проверка файлов, выдача по правам",
+     "A1-07: резервное копирование, шифрование, тестовое восстановление",
+     "A1-08: восстановление доступа директора",
+     "A1-09: production-контур (Nginx, HTTPS, secret scanning, аудит зависимостей)"
+    ],
+    "changed_files": [
+     "backend/**",
+     "infra/**",
+     ".github/workflows/ci.yml",
+     "docs/checkpoints/agent-01.json"
+    ],
+    "last_commit": "см. git log ветки agent/01-architecture-security",
+    "test_results": {
+     "command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q",
+     "result": "33 passed",
+     "ruff": "All checks passed!",
+     "makemigrations_check": "No changes detected"
+    },
+    "known_issues": [
+     "События аудита, записанные внутри запроса, откатываются вместе с транзакцией запроса при ошибке: для событий безопасности (отказ в доступе) нужен отдельный механизм записи вне транзакции",
+     "Вход по паролю не даёт полноценной сессии, а шаг проверки второго фактора ещё не реализован: при MFA_REQUIRED=1 войти полностью пока нельзя (в тестах — фикстура api_client_for)",
+     "infra/docker-compose.yml и CI-конфигурация не проверены запуском (нет Docker-демона и доступа к GitHub Actions из сессии)",
+     "Таблицы identity_user и core_company без RLS (нужны до аутентификации); изоляция — проверками приложения"
+    ],
+    "dependencies": [],
+    "next_action": "A1-03: реализовать второй фактор (TOTP) и управление пользователями"
+   }
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "6f0edbc",
-   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "head": "a1bbdf2",
+   "head_subject": "A2-SYNC: align financial core docs with director decisions; ledger implementation contract",
    "ahead_of_integration": "0",
-   "checkpoint": {}
+   "checkpoint": {
+    "agent": "AGENT-02",
+    "branch": "agent/02-financial-core",
+    "updated": "2026-12-11",
+    "current_task": "A2-01 ledger — ждёт фундамент AGENT-01 (core, identity, RLS-контекст, audit)",
+    "last_completed_task": "A2-SYNC: FINANCIAL_MODEL, ACCOUNTING_RULES, WORKFLOWS приведены к решениям директора №2, 3, 6, 7, 8, 27, 28, 37; создан контракт LEDGER_IMPLEMENTATION_NOTES",
+    "remaining_tasks": [
+     "A2-01 ledger",
+     "A2-02 treasury (счета, 1005, передачи, 1040)",
+     "A2-02r резервы по фонду валюты",
+     "A2-06 сверка кассы",
+     "A2-07 обмен валют",
+     "A2-08 adjustments",
+     "A2-10 временные начальные остатки",
+     "A2-09 периоды (T2)"
+    ],
+    "changed_files": [
+     "docs/FINANCIAL_MODEL.md",
+     "docs/ACCOUNTING_RULES.md",
+     "docs/WORKFLOWS.md",
+     "docs/LEDGER_IMPLEMENTATION_NOTES.md",
+     "docs/checkpoints/agent-02.json"
+    ],
+    "last_commit": "см. git log agent/02-financial-core",
+    "test_results": "кода нет; документы: правки внесены скриптом с проверкой единственности каждой замены, диаграммы не менялись",
+    "known_issues": [
+     "Числовые примеры после правок пересчитаны вручную, скриптом не проверялись",
+     "WF-12 (с чем сравнивать лимит бухгалтера) и WF-13 не утверждены — действует строгий вариант",
+     "DATABASE_SCHEMA, API_SPECIFICATION, TEST_PLAN, BUSINESS_PROCESSES, REPORTS_SPEC ещё содержат «расход датой документа / при регистрации» — их владельцам нужно привести к №37"
+    ],
+    "dependencies": [
+     "AGENT-01: core.UUIDModel, CompanyScopedModel, MoneyField, Company, Currency, FxRate, нумератор, RLS-контекст, audit.services.record, фикстуры ролей"
+    ],
+    "next_action": "После слияния фундамента в develop: git merge develop в agent/02-financial-core, реализовать ledger по LEDGER_IMPLEMENTATION_NOTES §1–2, тесты L-01…L-10"
+   }
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
    "head": "a13f5a7",
    "head_subject": "A3-SYNC: director decisions in business docs, API route confirmation, requests implementation notes",
-   "ahead_of_integration": "1",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
     "updated": "2026-12-11",
@@ -61,17 +130,51 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "6f0edbc",
-   "head_subject": "STAGE 1: record director decisions and development rules in canon",
-   "ahead_of_integration": "0",
+   "head": "8b94cee",
+   "head_subject": "Design track: final design prompt, page map counts, design system and UI acceptance checklist",
+   "ahead_of_integration": "1",
    "checkpoint": {}
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "6f0edbc",
-   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "head": "5b56c6c",
+   "head_subject": "A5-AUDIT: risk register for STAGE 1 and agent checkpoint",
    "ahead_of_integration": "0",
-   "checkpoint": {}
+   "checkpoint": {
+    "agent": "AGENT-05",
+    "updated": "2026-12-11",
+    "branch": "agent/05-ai-audit-qa",
+    "current_task": null,
+    "last_completed": "A5-AUDIT: адресная перепроверка находок, TEST_PLAN (72 сценария), TEST_RESULTS, TEST_INFRA_NOTES, RISK_REGISTER",
+    "remaining": [
+     "A5-01 тестовая инфраструктура и property-тесты ledger (ждёт фундамент AGENT-01 и ledger AGENT-02)",
+     "A5-03 security-тесты",
+     "A5-02a независимые тесты сценариев T1",
+     "A5-10 учения по восстановлению",
+     "A5-09a e2e"
+    ],
+    "changed_files": [
+     "docs/AUDIT_FINDINGS.md",
+     "docs/TEST_PLAN.md",
+     "docs/TEST_RESULTS.md",
+     "docs/TEST_INFRA_NOTES.md",
+     "docs/RISK_REGISTER.md",
+     "docs/checkpoints/agent-05.json"
+    ],
+    "last_commit": "6e93041 и следующий коммит ветки agent/05-ai-audit-qa",
+    "test_results": "прогонов кода нет; 0 из 72 сценариев автоматизировано",
+    "errors_found": [
+     "S-01: документы AGENT-02/04/01 описывают признание расхода при регистрации, а не после проверки (№37)",
+     "S-04: LABOR отсутствует в четырёх артефактах",
+     "S-03: п. 7.3 помечен как предложение; закрытые заявки считаются иначе, чем в каноне §10",
+     "S-08: кто проверяет документ — вопрос 43 не утверждён"
+    ],
+    "dependencies": [
+     "фундамент backend (AGENT-01)",
+     "ledger (AGENT-02)"
+    ],
+    "next_action": "После слияния фундамента: tests/conftest.py, фабрики, RLS-тест (TEST_INFRA_NOTES §9 п. 1)"
+   }
   }
  }
 }

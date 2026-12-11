@@ -460,7 +460,7 @@
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
-   "actual_end": "",
+   "actual_end": "11.12",
    "critical": false,
    "verified": true,
    "tests": "",
@@ -616,13 +616,13 @@
    "deps": [
     "GATE-A"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "11.12",
    "planned_end": "11.12",
    "actual_start": "11.12",
-   "actual_end": "",
+   "actual_end": "11.12",
    "critical": false,
-   "verified": false,
+   "verified": true,
    "tests": "",
    "commits": [],
    "blocked_reason": "",
@@ -636,13 +636,13 @@
    "deps": [
     "GATE-A"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "11.12",
    "planned_end": "12.12",
    "actual_start": "11.12",
-   "actual_end": "",
+   "actual_end": "11.12",
    "critical": false,
-   "verified": false,
+   "verified": true,
    "tests": "",
    "commits": [],
    "blocked_reason": "",
@@ -676,15 +676,17 @@
    "deps": [
     "GATE-A"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "11.12",
    "planned_end": "12.12",
    "actual_start": "11.12",
-   "actual_end": "",
+   "actual_end": "11.12",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "pytest: 33 passed; ruff чисто (прогон координатора)",
+   "commits": [
+    "bb0097751cf5b009bf8784cf3ca2e8950b39c584"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

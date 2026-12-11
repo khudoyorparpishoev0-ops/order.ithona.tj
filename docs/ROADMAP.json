@@ -1293,14 +1293,14 @@
    "deps": [
     "A2-01"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "13.12",
    "planned_end": "15.12",
-   "actual_start": "",
+   "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "независимые тесты: 59 passed, 3 skipped, 1 xfailed (прогон координатора); property-тесты главной книги написаны, но пропускаются до сдачи ledger",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1335,14 +1335,14 @@
     "A1-04",
     "R-01"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "16.12",
    "planned_end": "24.12",
-   "actual_start": "",
+   "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "страж RLS, запрет по умолчанию, матрица прав 4 маршрута × 5 ролей",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1375,14 +1375,14 @@
    "deps": [
     "A1-07"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "20.12",
    "planned_end": "24.12",
-   "actual_start": "",
+   "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "учения pg_dump→pg_restore на уровне PostgreSQL пройдены; шифрование и внешнее хранилище не проверены",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"

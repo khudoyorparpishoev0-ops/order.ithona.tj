@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-11T20:35:42+00:00",
- "integration_head": "b160e6c",
+ "generated": "2026-12-11T20:37:14+00:00",
+ "integration_head": "410230e",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
@@ -130,8 +130,8 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "b75c997",
-   "head_subject": "Frontend scaffold: Next.js app with three locales, themes, role shells, server-side route guard, API client, mock API and tests",
+   "head": "b5bd652",
+   "head_subject": "Integrate frontend scaffold and final design track docs (unit 54, e2e 22 passed)",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
@@ -189,43 +189,43 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "aee5adb",
-   "head_subject": "A5-01/A5-03/A5-10: независимые тесты фундамента, матрица RBAC, контракт ledger, учения по восстановлению",
-   "ahead_of_integration": "1",
+   "head": "758c341",
+   "head_subject": "A5: реальные результаты прогона, дефекты фундамента D-01…D-05, контрольная точка",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",
-    "updated": "2026-12-11",
+    "updated": "2026-12-12",
     "branch": "agent/05-ai-audit-qa",
     "current_task": null,
-    "last_completed": "A5-AUDIT: адресная перепроверка находок, TEST_PLAN (72 сценария), TEST_RESULTS, TEST_INFRA_NOTES, RISK_REGISTER",
+    "last_completed": "A5-01 (инфраструктура tests/, контрактные тесты ledger — пропускаются до реализации), начало A5-03 (RLS, аудит, курсы, вход, deny-by-default, каркас матрицы RBAC), начало A5-10 (учения восстановления на уровне PostgreSQL)",
     "remaining": [
-     "A5-01 тестовая инфраструктура и property-тесты ledger (ждёт фундамент AGENT-01 и ledger AGENT-02)",
-     "A5-03 security-тесты",
+     "A5-01: первый реальный прогон tests/financial после сдачи apps.ledger (подгонка имён под факт. код)",
+     "A5-03: пополнять rbac_matrix.py с каждым новым маршрутом; объектный уровень; прогон под соединением fin_app",
      "A5-02a независимые тесты сценариев T1",
-     "A5-10 учения по восстановлению",
+     "A5-10: production-контур копий после AGENT-01",
      "A5-09a e2e"
     ],
     "changed_files": [
-     "docs/AUDIT_FINDINGS.md",
-     "docs/TEST_PLAN.md",
+     "tests/**",
      "docs/TEST_RESULTS.md",
-     "docs/TEST_INFRA_NOTES.md",
-     "docs/RISK_REGISTER.md",
+     "docs/TEST_PLAN.md",
+     "docs/AUDIT_FINDINGS.md",
      "docs/checkpoints/agent-05.json"
     ],
-    "last_commit": "6e93041 и следующий коммит ветки agent/05-ai-audit-qa",
-    "test_results": "прогонов кода нет; 0 из 72 сценариев автоматизировано",
+    "last_commit": "aee5adb (тесты) + следующий коммит документов в agent/05-ai-audit-qa",
+    "test_results": "12.12.2026 01:34: 59 passed, 3 skipped, 1 xfailed in 14.34s (pytest -q ../tests); тесты AGENT-01: 33 passed; 0 из 72 сценариев закрыто полностью, T-33/T-36/T-39 частично",
     "errors_found": [
-     "S-01: документы AGENT-02/04/01 описывают признание расхода при регистрации, а не после проверки (№37)",
-     "S-04: LABOR отсутствует в четырёх артефактах",
-     "S-03: п. 7.3 помечен как предложение; закрытые заявки считаются иначе, чем в каноне §10",
-     "S-08: кто проверяет документ — вопрос 43 не утверждён"
+     "D-01 rls_context маскирует исходную ошибку БД (xfail)",
+     "D-02 identity_user и core_company без RLS",
+     "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
+     "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
+     "D-05 шаг 2FA не реализован"
     ],
     "dependencies": [
-     "фундамент backend (AGENT-01)",
-     "ledger (AGENT-02)"
+     "apps.ledger и apps.treasury (AGENT-02)",
+     "шаг 2FA и резервный контур (AGENT-01)"
     ],
-    "next_action": "После слияния фундамента: tests/conftest.py, фабрики, RLS-тест (TEST_INFRA_NOTES §9 п. 1)"
+    "next_action": "После слияния apps.ledger: cd backend && TEST_DB_SUFFIX=a05 /home/user/.venvs/fin/bin/pytest -q ../tests/financial — убедиться, что тесты перестали пропускаться, и разобрать расхождения с контрактом"
    }
   }
  }

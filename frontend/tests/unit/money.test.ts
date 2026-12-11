@@ -95,3 +95,37 @@ describe("копейки целыми числами", () => {
     expect(businessToday(new Date("2027-01-01T18:59:00Z"))).toBe("2027-01-01");
   });
 });
+
+import { lineTotal, sumMoney } from "@/lib/money";
+import { mustChangePassword } from "@/lib/api/me";
+
+describe("стоимость позиции заявки", () => {
+  it("считается целыми числами, без двоичной погрешности", () => {
+    expect(lineTotal("3", "0.10")).toBe("0.30");
+    expect(lineTotal("1,5", "850,01")).toBe("1275.02");
+    expect(lineTotal("0.0001", "100.00")).toBe("0.01");
+    expect(lineTotal("100", "950")).toBe("95000.00");
+    expect(lineTotal("123456789.1234", "99999999.99")).toBe("12345678911105432.11");
+  });
+  it("округляет половину вверх, как сервер", () => {
+    expect(lineTotal("0.5", "0.01")).toBe("0.01");
+    expect(lineTotal("0.4999", "0.01")).toBe("0.00");
+  });
+  it("отклоняет неверный ввод", () => {
+    for (const [q, p] of [["", "1"], ["1", ""], ["1.23456", "1"], ["-1", "1"], ["1", "1.234"], ["1e3", "1"]] as const) expect(lineTotal(q, p)).toBeNull();
+  });
+  it("сумма позиций", () => {
+    expect(sumMoney(["0.10", "0.20"])).toBe("0.30");
+    expect(sumMoney([])).toBe("0.00");
+  });
+});
+
+describe("признак временного пароля читается в одном месте", () => {
+  it("понимает текущее и возможное новое имя поля", () => {
+    expect(mustChangePassword({ must_change_password: true })).toBe(true);
+    expect(mustChangePassword({ credential_change_required: true })).toBe(true);
+    expect(mustChangePassword({ must_change_password: false })).toBe(false);
+    expect(mustChangePassword({ must_change_password: "true" })).toBe(false);
+    expect(mustChangePassword(null)).toBe(false);
+  });
+});

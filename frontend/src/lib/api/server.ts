@@ -1,4 +1,5 @@
 import "server-only";
+import { mustChangePassword } from "./me";
 import { cookies } from "next/headers";
 import { isLocale, isRole, type Locale, type Role } from "@/lib/nav/types";
 
@@ -33,7 +34,7 @@ export function parseMe(raw: unknown): MeResult {
   const u = typeof r.user === "object" && r.user !== null ? (r.user as Record<string, unknown>) : null;
   // Неизвестная роль трактуется как отсутствие сессии.
   if (!u || !isRole(u.role) || typeof u.id !== "string") return { status: "unauthenticated" };
-  if (u.must_change_password === true) return { status: "password_change_required" };
+  if (mustChangePassword(u)) return { status: "password_change_required" };
   if (r.full_session !== true) return { status: "two_factor_required", enrolled: r.mfa_enrolled === true };
   return {
     status: "ok",

@@ -78,3 +78,21 @@ export function fromCents(cents: bigint): string {
 export function subtractMoney(a: string, b: string): string {
   return fromCents(toCents(a) - toCents(b));
 }
+
+/**
+ * Стоимость позиции: количество (до 4 знаков) × цена (до 2 знаков), округление до копеек «половина вверх»,
+ * как на сервере (ROUND_HALF_UP). Целочисленная арифметика, без чисел с плавающей точкой. null — ввод неверен.
+ */
+export function lineTotal(quantity: string, price: string): string | null {
+  const q = quantity.replace(/[\s ]/g, "").replace(",", ".");
+  const p = parseAmountInput(price);
+  if (!/^\d+(\.\d{1,4})?$/.test(q) || p === null) return null;
+  const [int = "0", frac = ""] = q.split(".");
+  const qty = BigInt(int) * 10000n + BigInt((frac + "0000").slice(0, 4));
+  return fromCents((qty * toCents(p) + 5000n) / 10000n);
+}
+
+/** Сумма нескольких сумм строкой Decimal. */
+export function sumMoney(values: readonly string[]): string {
+  return fromCents(values.reduce((acc, v) => acc + toCents(v), 0n));
+}

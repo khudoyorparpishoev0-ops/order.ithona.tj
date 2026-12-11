@@ -18,6 +18,14 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   money: ["CEO", "CASHIER", "ACCOUNTANT"],
   recon: ["CEO", "CASHIER"],
   moneyCeo: ["CEO"],
+  // Заявки: решения директора, операции оплаты и проверки, подотчёт, поступления заказчиков — по ролям.
+  reqCeo: ["CEO"],
+  // Статьи бюджета — только тем, кто работает с бюджетом; заявителю статью определяет сервер по категории расхода.
+  reqBudget: ["CEO", "ACCOUNTANT"],
+  reqOps: ["CEO", "CASHIER", "ACCOUNTANT"],
+  acc: ["CEO", "CASHIER", "ACCOUNTANT"],
+  recv: ["CEO"],
+  dashCeo: ["CEO"],
 };
 
 /** Словарь для роли; role=null — пользователь без полноценной сессии (страницы входа). */

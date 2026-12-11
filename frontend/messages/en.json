@@ -153,7 +153,8 @@
       "conflict": "The data has changed. Refresh the page and try again.",
       "invalid": "Check the data you entered.",
       "unknown": "The action could not be completed."
-    }
+    },
+    "amountInvalid": "Enter an amount above zero with at most two decimals"
   },
   "list": {
     "any": "All",
@@ -547,5 +548,319 @@
     },
     "creditAccount": "Account to credit",
     "resolveNote": "A discrepancy is resolved through an approved adjustment (the adjustments module is being connected)."
+  },
+  "req": {
+    "title": "Requests",
+    "new": "New request",
+    "cardTitle": "Request No. {number}",
+    "number": "Number",
+    "date": "Date",
+    "purpose": "Purpose",
+    "requested": "Requested",
+    "status": "Status",
+    "all": "All",
+    "open": "Open",
+    "closed": "Closed",
+    "closedFilter": "Closure",
+    "category": "Expense category",
+    "project": "Project",
+    "projectRequired": "Select a project for a project expense",
+    "supplier": "Supplier",
+    "currency": "Currency",
+    "notSelected": "— not selected —",
+    "positions": "Items",
+    "itemsInvalid": "Fill in the name, quantity and price of every item",
+    "dueDate": "Payment due date",
+    "priority": "Priority",
+    "comment": "Comment",
+    "reason": "Reason",
+    "saveDraft": "Save draft",
+    "saveAndSubmit": "Save and submit to the director",
+    "submitNow": "Submit to the General Director right away",
+    "history": "Approval history",
+    "queueEmpty": "No requests",
+    "queue": {
+      "mine": "My requests",
+      "needsAction": "Need my action"
+    },
+    "cmd": {
+      "submit": "Submit to the director",
+      "withdraw": "Withdraw",
+      "cancel": "Cancel request"
+    },
+    "metric": {
+      "remaining": "Remaining to pay",
+      "refunded": "Refunded"
+    },
+    "item": {
+      "name": "Name",
+      "manufacturer": "Manufacturer",
+      "model": "Model",
+      "quantity": "Quantity",
+      "unit": "Unit",
+      "price": "Price",
+      "total": "Total",
+      "add": "Add item",
+      "remove": "Remove"
+    },
+    "priorities": {
+      "LOW": "Low",
+      "NORMAL": "Normal",
+      "HIGH": "High",
+      "URGENT": "Urgent"
+    },
+    "event": {
+      "CREATED": "Created",
+      "SUBMITTED": "Submitted to the director",
+      "WITHDRAWN": "Withdrawn",
+      "RETURNED": "Returned for rework",
+      "REJECTED": "Rejected",
+      "CANCELLED": "Cancelled",
+      "APPROVED": "Approved",
+      "APPROVED_ADDITIONAL": "Increased amount approved",
+      "CLOSED": "Closed"
+    },
+    "pay": {
+      "list": "Payments",
+      "empty": "No payments",
+      "amount": "Amount"
+    },
+    "doc": {
+      "title": "Documents",
+      "empty": "No documents",
+      "add": "Add a document",
+      "register": "Register document",
+      "registered": "Document registered and awaiting verification",
+      "type": "Document type",
+      "number": "Document number",
+      "date": "Document date",
+      "amount": "Amount for this request",
+      "receivedOn": "Date goods or services were received",
+      "receivedHint": "The expense is recognised on this date once the document is verified",
+      "file": "File",
+      "fileHint": "PDF, JPG, PNG, XLSX or DOCX",
+      "download": "Download",
+      "notExpenseYet": "A registered document is not an expense until it is verified",
+      "status": {
+        "PENDING_VERIFICATION": "Awaiting verification",
+        "VERIFIED": "Verified",
+        "DISCREPANCY": "Discrepancy",
+        "REJECTED": "Rejected"
+      },
+      "types": {
+        "WAYBILL": "Waybill",
+        "CASH_RECEIPT": "Cash receipt",
+        "SALES_RECEIPT": "Sales receipt",
+        "CONTRACT": "Contract",
+        "INVOICE": "Invoice",
+        "PAYMENT_ORDER": "Payment order",
+        "ACCEPTANCE_ACT": "Work completion act",
+        "RECEIPT_SLIP": "Receipt slip",
+        "ACKNOWLEDGEMENT": "Acknowledgement of receipt",
+        "PAYROLL_SHEET": "Payroll sheet"
+      }
+    }
+  },
+  "reqOps": {
+    "check": "Check",
+    "verifyTitle": "Document verified",
+    "verify": "Confirm and recognise the expense",
+    "discrepancyTitle": "Discrepancy",
+    "discrepancy": "Record a discrepancy",
+    "toVerify": "Documents awaiting verification",
+    "paidNoDocs": "Paid without verified documents",
+    "toPay": "To be paid",
+    "verificationTitle": "Document verification",
+    "verificationHint": "An expense is recognised only after the document is verified. Documents for requests the accountant paid personally are verified by the General Director.",
+    "pay": {
+      "title": "Payment",
+      "submit": "Register payment",
+      "done": "Payment registered",
+      "account": "Pay from account",
+      "partialHint": "You may pay part of the approved amount",
+      "notDuplicate": "I confirm this is not a duplicate payment",
+      "outside": "The payment was already made outside the platform above the approved amount",
+      "violationReason": "Reason for exceeding the limit"
+    },
+    "refund": {
+      "title": "Supplier refund",
+      "submit": "Register refund",
+      "account": "Account that received the money",
+      "hint": "Money returned by a supplier goes back to the cashier and is not spent on another purchase"
+    },
+    "close": {
+      "title": "Closing the request",
+      "submit": "Close request",
+      "ready": "Nothing prevents closing",
+      "requiresCeo": "This request is closed by the General Director",
+      "blocker": {
+        "request_not_approved": "The request is not approved",
+        "unresolved_discrepancy": "There is an unresolved document discrepancy",
+        "documents_pending_verification": "Some documents await verification",
+        "paid_without_verified_documents_outstanding": "There is a payment without verified documents",
+        "recognized_unpaid_outstanding": "Recognised expense is not paid",
+        "over_limit_not_approved": "Payment above the approved amount is not approved",
+        "nothing_paid": "Nothing has been paid",
+        "missing_required_documents": "Required verified documents are missing",
+        "unreturned_accountable_funds": "Accountable funds have not been returned"
+      }
+    },
+    "warning": {
+      "paid_without_document": "Payment registered without a verified document: it is not an expense yet",
+      "limit_violation_recorded": "Exceeding the approved amount was recorded, the director is notified",
+      "duplicate_confirmed": "A similar payment exists; the confirmation was recorded",
+      "budget_warning_threshold": "The budget item is close to its limit",
+      "budget_exceeded_approved": "Approved above budget by the director's decision",
+      "free_funds_insufficient_future_funding": "Free funds are insufficient: the commitment is approved with future funding and is not backed by cash"
+    }
+  },
+  "reqCeo": {
+    "approvalsTitle": "Decision queue",
+    "toApprove": "Requests awaiting approval",
+    "futureFunding": "Future funding",
+    "budgetOverrun": "Approved above budget",
+    "approve": {
+      "title": "Approve",
+      "submit": "Approve request",
+      "amount": "Approved amount",
+      "amountHint": "Empty — the requested amount is approved",
+      "allowOverrun": "I allow exceeding the budget",
+      "overrunReason": "Reason for exceeding the budget",
+      "allowUnfunded": "Approve with future funding (not backed by cash)",
+      "budgetWarning": "The request exceeds the budget item. Approval requires your explicit permission and a reason.",
+      "fundsWarning": "Free funds in this currency are insufficient. The commitment can be approved with future funding."
+    },
+    "additional": {
+      "title": "Increase the approved amount",
+      "submit": "Approve the new amount",
+      "amount": "New approved amount"
+    },
+    "return": {
+      "title": "Return for rework",
+      "submit": "Return"
+    },
+    "reject": {
+      "title": "Reject",
+      "submit": "Reject request"
+    }
+  },
+  "acc": {
+    "title": "Accountable funds",
+    "myTitle": "My accountable funds",
+    "balances": "Accountable balances",
+    "noBalances": "No accountable funds",
+    "employee": "Employee",
+    "received": "Received",
+    "supplierRefunds": "Returned by supplier",
+    "returned": "Returned to cashier",
+    "mustReturn": "To return to cash desk",
+    "overdue": "Overdue",
+    "issues": "Issues",
+    "noIssues": "No issues",
+    "returns": "Returns to cash desk",
+    "noReturns": "No returns",
+    "amount": "Amount",
+    "purpose": "Purpose",
+    "due": "Report due date",
+    "dueHint": "Empty — the company default applies",
+    "send": "Hand over money",
+    "cancel": "Cancel",
+    "confirm": "Confirm receipt",
+    "issueTitle": "Issue accountable funds",
+    "issueNew": "New issue",
+    "issueSubmit": "Create issue",
+    "issueCreated": "Issue created. Hand over the money and press “Hand over money”.",
+    "issueHint": "Money is issued to the person responsible for the approved request and stays in transit until they confirm receipt",
+    "request": "Request",
+    "fromCash": "From cash desk",
+    "returnTitle": "Return unused money to the cashier",
+    "returnSubmit": "Create return",
+    "returnCreated": "Return created and awaits the cashier's confirmation",
+    "returnHint": "The balance decreases once the cashier confirms",
+    "status": {
+      "CREATED": "Created",
+      "SENT": "Awaiting confirmation",
+      "RECEIVED": "Received",
+      "DISCREPANCY": "Discrepancy",
+      "CANCELLED": "Cancelled"
+    }
+  },
+  "recv": {
+    "title": "Receivables",
+    "receiptsTitle": "Customer receipts",
+    "newReceipt": "New receipt",
+    "register": "Register receipt",
+    "registered": "Receipt registered",
+    "contract": "Contract",
+    "kind": "Receipt kind",
+    "account": "Account credited",
+    "accountHint": "Cash goes to the “Cash held by the General Director” account, non-cash to a bank account",
+    "amount": "Amount",
+    "receivedOn": "Date received",
+    "noReceipts": "No receipts",
+    "asAdvance": "As advance",
+    "forAccepted": "For accepted work",
+    "advanceNotRevenue": "A customer advance is not revenue: revenue arises only on work acceptance",
+    "receivableHint": "Receivable covers accepted work only. The unpaid contract value is not a debt.",
+    "noContracts": "No contracts",
+    "contractAmount": "Contract value",
+    "advances": "Advances received",
+    "accepted": "Work accepted",
+    "offset": "Advance offset",
+    "advanceBalance": "Advance balance",
+    "receivable": "Due from customer",
+    "remaining": "Remaining contract value",
+    "newAcceptance": "Work acceptance",
+    "accept": "Register acceptance",
+    "acceptedDone": "Acceptance registered, the advance was offset automatically",
+    "acceptedAmount": "Value of accepted work",
+    "acceptedOn": "Acceptance date",
+    "acceptanceHint": "Acceptance recognises revenue and automatically offsets the advance received under the contract",
+    "acceptances": "Work acceptances",
+    "noAcceptances": "No acceptances",
+    "toPay": "To pay",
+    "kinds": {
+      "ADVANCE": "Advance",
+      "PARTIAL": "Partial payment",
+      "STAGE": "Stage payment",
+      "FINAL": "Final settlement"
+    }
+  },
+  "dash": {
+    "ownTitle": "My requests",
+    "cashierTitle": "Cashier dashboard",
+    "accountantTitle": "Accountant dashboard",
+    "myAccounts": "My accounts",
+    "transfersPending": "Transfers awaiting confirmation",
+    "nothing": "Nothing here",
+    "open": "Open",
+    "noApiYet": "This figure arrives with the reports module; no value is shown until the server calculates it",
+    "engineerTitle": "Chief engineer dashboard"
+  },
+  "dashCeo": {
+    "title": "Director dashboard",
+    "goMoney": "Company money",
+    "goReservations": "Reservations",
+    "goTransit": "Money in transit",
+    "goAccountable": "Accountable funds",
+    "goReceivables": "Receivables",
+    "pnl": "Income, expenses, profit",
+    "calendar": "Payment calendar",
+    "aiAudit": "AI audit"
+  },
+  "reqBudget": {
+    "items": {
+      "LABOR": "Labour",
+      "EQUIPMENT": "Equipment",
+      "MATERIALS": "Materials",
+      "INSTALLATION": "Installation",
+      "SUBCONTRACTORS": "Subcontractors",
+      "TRANSPORT": "Transport",
+      "MEALS": "Meals",
+      "TRAVEL": "Business travel",
+      "EQUIPMENT_RENTAL": "Equipment rental",
+      "OTHER": "Other expenses"
+    },
+    "budgetItem": "Budget item"
   }
 }

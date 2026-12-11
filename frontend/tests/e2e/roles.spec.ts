@@ -24,7 +24,8 @@ for (const role of Object.keys(MENUS) as RoleName[]) {
     for (const href of hrefs) {
       await page.goto(href);
       await expect(page.getByTestId("module-page"), href).toBeVisible();
-      await expect(page.getByTestId("empty-state")).toBeVisible();
+      // Рабочий экран либо заглушка модуля; ошибки загрузки быть не должно.
+      await expect(page.getByText("Не удалось загрузить данные"), href).toHaveCount(0);
     }
   });
 }

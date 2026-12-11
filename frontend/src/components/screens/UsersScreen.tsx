@@ -1,4 +1,5 @@
 "use client";
+import { mustChangePassword } from "@/lib/api/me";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
@@ -72,7 +73,7 @@ export function UsersScreen() {
           <span className="flex flex-wrap gap-1" data-testid={`state-${u.email}`}>
             <Badge tone={u.is_active ? "success" : "danger"}>{t(u.is_active ? "users.active" : "users.blocked")}</Badge>
             <Badge tone={u.mfa_enrolled ? "success" : "warning"}>{t(u.mfa_enrolled ? "users.mfaOn" : "users.mfaOff")}</Badge>
-            {u.must_change_password ? <Badge tone="info">{t("users.tempPassword")}</Badge> : null}
+            {mustChangePassword(u) ? <Badge tone="info">{t("users.tempPassword")}</Badge> : null}
           </span>
         ),
       },

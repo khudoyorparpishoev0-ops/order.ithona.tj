@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
 import { UsersScreen } from "./UsersScreen";
+import { AccountableScreen, EmployeeAccountableScreen, IssueScreen, MyAccountableScreen } from "./requests/AccountableScreens";
+import { AccountantDashboard, CashierDashboard, CeoDashboard, OwnRequestsDashboard } from "./requests/DashboardScreens";
+import { ReceiptsScreen, ReceivablesScreen } from "./requests/ReceivableScreens";
+import { ApprovalsScreen, RequestCard, RequestNew, RequestsList, VerificationScreen } from "./requests/RequestScreens";
 import { FxScreen, ReconciliationHistoryScreen, ReconciliationScreen } from "./money/CashOpsScreens";
 import { AccountCard, AccountDirectoryScreen, AccountsScreen, InTransitScreen, OpeningBalancesScreen, ReservationsScreen } from "./money/MoneyScreens";
 import { TransferCard, TransfersScreen } from "./money/TransferScreens";
@@ -16,6 +20,11 @@ const CREATABLE_KINDS = ["OFFICE_CASH", "BANK", ...CEO_KINDS] as const;
  * Сюда попадают только после серверной проверки роли (resolvePage): экран не рендерится для роли без доступа.
  */
 export const SCREENS: Record<string, (id: string) => ReactNode> = {
+  "P-010": () => <CeoDashboard />,
+  "P-011": () => <CashierDashboard />,
+  "P-012": () => <AccountantDashboard />,
+  "P-013": () => <OwnRequestsDashboard titleKey="dash.engineerTitle" />,
+  "P-014": () => <OwnRequestsDashboard />,
   "P-020": () => <AccountsScreen titleKey="moneyCeo.title" summary />,
   "P-021": () => <AccountsScreen titleKey="moneyCeo.kind.CEO_ON_HAND" kinds={["CEO_ON_HAND"]} />,
   "P-022": () => <AccountsScreen titleKey="moneyCeo.kind.HOME_CASH" kinds={["HOME_CASH"]} />,
@@ -31,6 +40,15 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-034": () => <ReservationsScreen />,
   "P-035": () => <AccountDirectoryScreen kinds={CREATABLE_KINDS} />,
   "P-036": () => <OpeningBalancesScreen />,
+  "P-040": () => <RequestsList />,
+  "P-041": () => <RequestNew />,
+  "P-043": (id) => <RequestCard id={id} />,
+  "P-044": () => <ApprovalsScreen />,
+  "P-049": () => <VerificationScreen />,
+  "P-055": () => <AccountableScreen />,
+  "P-056": () => <MyAccountableScreen />,
+  "P-057": (id) => <EmployeeAccountableScreen id={id} />,
+  "P-060": () => <IssueScreen />,
   "P-065": () => <ProjectsList />,
   "P-066": (id) => <ProjectCard id={id} />,
   "P-067": (id) => <ProjectContract id={id} />,
@@ -38,6 +56,8 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-069": () => <BudgetsControl />,
   "P-070": () => <ProjectNew />,
   "P-075": () => <CounterpartyScreen kind="customers" />,
+  "P-077": () => <ReceiptsScreen />,
+  "P-079": () => <ReceivablesScreen />,
   "P-085": () => <CounterpartyScreen kind="suppliers" />,
   "P-183": () => <UsersScreen />,
 };

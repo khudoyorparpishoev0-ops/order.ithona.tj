@@ -71,3 +71,13 @@ describe("меню ролей", () => {
     expect(menuFor("REQUESTER", "tg").map((m) => m.label)).not.toEqual(menuFor("REQUESTER", "ru").map((m) => m.label));
   });
 });
+
+
+describe("точный маршрут чужой страницы не подставляется в шаблон с параметром", () => {
+  it("/documents/verification для заявителя не существует, хотя /documents/:id ему доступен", () => {
+    expect(resolvePage("/documents/verification", "REQUESTER", PAGES)).toBeNull();
+    expect(resolvePage("/documents/verification", "ACCOUNTANT", PAGES)?.id).toBe("P-049");
+    expect(resolvePage("/accountable/issue", "ACCOUNTANT", PAGES)).toBeNull();
+    expect(resolvePage("/requests/new", "CASHIER", PAGES)).toBeNull();
+  });
+});

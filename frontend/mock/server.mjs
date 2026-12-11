@@ -18,6 +18,8 @@ const USERS = {
   "new@demo.test": { id: "u-6", full_name: "Демо Новый", role: "REQUESTER", enrolled: false },
   "temp@demo.test": { id: "u-7", full_name: "Демо Временный", role: "REQUESTER", enrolled: false, mustChange: true },
 };
+/** Заявки — общие для всех сессий: заявитель создаёт, директор утверждает. */
+const REQUESTS = [];
 /** Счётчик обращений за CSRF-токеном — тесты проверяют, что клиент получает токен сам. */
 let csrfCalls = 0;
 /** token -> { username, verified } */
@@ -190,6 +192,123 @@ const server = createServer(async (req, res) => {
     return a ? { id: a.id, display: a.name, kind: a.kind } : { display: "Генеральный директор" };
   };
   const trOut = (x) => ({ id: x.id, number: x.number, kind: x.kind, status: x.status, from: party(x.from), to: party(x.to), currency: x.currency, amount: money(x.cents), received_amount: x.received === null ? null : money(x.received), purpose: x.purpose, comment: x.comment, sender_id: x.sender, receiver_id: x.receiver, payment_request_id: null, created_at: "2027-01-10T09:00:00+05:00", sent_at: x.status === "CREATED" || x.status === "CANCELLED" ? null : "2027-01-10T09:05:00+05:00", confirmed_at: x.status === "RECEIVED" ? "2027-01-10T09:10:00+05:00" : null, discrepancy_resolution: null });
+
+  // ---- заявки (упрощённая модель для e2e интерфейса; правила — только те, что нужны экранам) ----
+  {
+    const rpath = path.replace("/api/v1", "");
+    const q = url.searchParams;
+    const ops = role === "CEO" || role === "ACCOUNTANT";
+    const body = req.method !== "GET" && rpath.startsWith("/payment-requests") ? await readJson(req) : {};
+    const c = (v) => (typeof v === "string" && /^\d+(\.\d{1,2})?$/.test(v) ? BigInt(v.split(".")[0]) * 100n + BigInt(((v.split(".")[1] ?? "") + "00").slice(0, 2)) : null);
+    const visible = (r) => role === "CEO" || r.initiator_id === uid || (role === "CASHIER" && r.approval_status === "APPROVED" && !r.is_closed);
+    const pendingDocs = (r) => r.docs.filter((d) => d.verification_status === "PENDING_VERIFICATION").reduce((a, d) => a + d.cents, 0n);
+    const out = (r, detail) => {
+      const approved = r.approved ?? 0n;
+      const totals = { approved: money(approved), paid: money(r.paid), remaining_to_pay: money(approved > r.paid ? approved - r.paid : 0n) };
+      if (role !== "REQUESTER" && role !== "CHIEF_ENGINEER") Object.assign(totals, { expense_recognized: money(r.recognized), documents_pending_verification: money(pendingDocs(r)), paid_without_verified_documents: money(r.paid > r.recognized ? r.paid - r.recognized : 0n), recognized_unpaid: money(r.recognized > r.paid ? r.recognized - r.paid : 0n), refunded: "0.00", over_limit: "0.00" });
+      return { id: r.id, number: r.number, created_at: r.created_at, purpose: r.purpose, initiator_id: r.initiator_id, responsible_id: r.initiator_id, project_id: null, budget_item: "", expense_category_id: "cat-1", supplier_id: null, currency: "TJS", requested_amount: money(r.requested), approved_amount: r.approved === null ? null : money(r.approved), due_date: null, priority: "NORMAL", comment: "", approval_status: r.approval_status, payment_status: r.paid === 0n ? "UNPAID" : r.paid < approved ? "PARTIALLY_PAID" : "PAID", document_status: r.docs.length === 0 ? "NONE" : pendingDocs(r) > 0n ? "COMPLETE" : "VERIFIED", is_closed: r.is_closed, totals, ...(role === "CEO" ? { funding_mode: r.funding_mode, budget_overrun: r.overrun } : {}), ...(detail ? { items: r.items, history: r.history } : {}) };
+    };
+    const docOut = (d) => ({ id: d.id, source_document_id: d.id, document_id: d.document_id, doc_type: d.doc_type, number: d.number, document_date: d.document_date, document_amount: money(d.cents), amount: money(d.cents), currency: "TJS", received_on: d.received_on, fact_date: d.verification_status === "VERIFIED" ? d.received_on : null, confirms_receipt: true, verification_status: d.verification_status, registered_by: d.registered_by, comment: "" });
+    if (req.method === "GET") {
+      if (rpath === "/expense-categories") return send(res, 200, { results: [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMIN", budget_item: "", is_active: true }] }, setCookies);
+      if (rpath === "/projects/lookup" || rpath === "/suppliers/lookup") return send(res, 200, { results: [] }, setCookies);
+      if (rpath === "/payment-requests") {
+        const rows = REQUESTS.filter(visible).filter((r) => (!q.get("approval_status") || r.approval_status === q.get("approval_status")) && (!q.get("is_closed") || String(r.is_closed) === q.get("is_closed")));
+        return send(res, 200, { results: rows.map((r) => out(r, false)).reverse() }, setCookies);
+      }
+      if (rpath === "/accountable/issues" || rpath === "/accountable/returns") return send(res, 200, { results: [] }, setCookies);
+      if (rpath === "/accountable/balances") return send(res, 200, { results: [] }, setCookies);
+      if ((rpath === "/customer-receipts" || rpath === "/work-acceptances" || rpath === "/receivables") && role === "CEO") return send(res, 200, { results: [] }, setCookies);
+    }
+    if (req.method === "POST" && rpath === "/documents/files") {
+      for await (const _ of req) void _;
+      return send(res, 201, { id: `f-${randomBytes(4).toString("hex")}`, original_name: "doc.pdf", mime: "application/pdf", size: 1, sha256: randomBytes(32).toString("hex"), av_status: "CLEAN", duplicates: [] }, setCookies);
+    }
+    if (req.method === "POST" && rpath === "/payment-requests") {
+      if (role === "CASHIER") return fail(res, 404, "not_found", "", setCookies);
+      const amount = c(body.requested_amount);
+      if (!body.purpose || amount === null || amount <= 0n) return fail(res, 422, "validation_error", "Проверьте заявку", setCookies);
+      const r = { id: `10000000-0000-4000-8000-${String(REQUESTS.length + 1).padStart(12, "0")}`, number: `З-${String(REQUESTS.length + 1).padStart(4, "0")}`, created_at: new Date().toISOString(), purpose: body.purpose, initiator_id: uid, requested: amount, approved: null, paid: 0n, recognized: 0n, approval_status: "DRAFT", is_closed: false, funding_mode: "FUNDED", overrun: false, docs: [], pays: [], items: (body.items ?? []).map((i) => ({ ...i, manufacturer: i.manufacturer ?? "", model: i.model ?? "", unit: i.unit ?? "", quantity: `${i.quantity}`, total: i.price })), history: [{ action: "CREATED", actor_id: uid, comment: "", at: new Date().toISOString(), amount_before: null, amount_after: money(amount) }] };
+      REQUESTS.push(r);
+      return send(res, 201, out(r, true), setCookies);
+    }
+    const m = /^\/payment-requests\/([^/]+)(?:\/([a-z-]+))?(?:\/([^/]+)\/([a-z]+))?$/.exec(rpath);
+    if (m) {
+      const r = REQUESTS.find((x) => x.id === m[1] && visible(x));
+      if (!r) return fail(res, 404, "not_found", "", setCookies);
+      const ev = (action, comment = "") => r.history.push({ action, actor_id: uid, comment, at: new Date().toISOString(), amount_before: null, amount_after: r.approved === null ? null : money(r.approved) });
+      const bad = (code, message, status = 422) => fail(res, status, code, message, setCookies);
+      if (req.method === "GET") {
+        if (!m[2]) return send(res, 200, out(r, true), setCookies);
+        if (m[2] === "payments") return send(res, 200, { results: r.pays }, setCookies);
+        if (m[2] === "documents") return send(res, 200, { results: r.docs.map(docOut) }, setCookies);
+        if (m[2] === "close-check" && ops) {
+          const blockers = [r.paid === 0n ? "nothing_paid" : null, pendingDocs(r) > 0n ? "documents_pending_verification" : null, r.paid > r.recognized ? "paid_without_verified_documents_outstanding" : null].filter(Boolean);
+          return send(res, 200, { blockers, requires_ceo: true }, setCookies);
+        }
+        return fail(res, 404, "not_found", "", setCookies);
+      }
+      if (m[2] === "documents" && m[3] && m[4] === "verify") {
+        const d = r.docs.find((x) => x.id === m[3]);
+        if (!d || !ops) return fail(res, 404, "not_found", "", setCookies);
+        d.verification_status = body.result;
+        if (body.result === "VERIFIED") r.recognized += d.cents;
+        return send(res, 200, { document: docOut(d), request: out(r, false), warnings: [] }, setCookies);
+      }
+      switch (m[2]) {
+        case "submit":
+          if (r.initiator_id !== uid || !["DRAFT", "RETURNED"].includes(r.approval_status)) return bad("invalid_state", "Отправить можно только черновик", 409);
+          r.approval_status = "SUBMITTED";
+          ev("SUBMITTED");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        case "approve": {
+          if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+          const amount = body.approved_amount ? c(body.approved_amount) : r.requested;
+          // Учебные пороги: свыше 50 000 — превышение бюджета, свыше 20 000 — нехватка свободных средств.
+          if (amount > 5000000n && body.allow_budget_overrun !== true) return bad("budget_exceeded", "Превышение бюджета требует разрешения генерального директора");
+          if (body.allow_budget_overrun === true && !body.overrun_reason) return bad("reason_required", "Укажите причину превышения");
+          if (amount > 2000000n && body.allow_unfunded !== true) return bad("insufficient_free_funds", "Свободных средств недостаточно");
+          Object.assign(r, { approved: amount, approval_status: "APPROVED", funding_mode: amount > 2000000n ? "FUTURE_FUNDING" : "FUNDED", overrun: amount > 5000000n });
+          ev("APPROVED", body.comment ?? "");
+          return send(res, 200, { ...out(r, true), warnings: [amount > 5000000n ? "budget_exceeded_approved" : null, amount > 2000000n ? "free_funds_insufficient_future_funding" : null].filter(Boolean) }, setCookies);
+        }
+        case "return": case "reject":
+          if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+          r.approval_status = m[2] === "return" ? "RETURNED" : "REJECTED";
+          ev(r.approval_status, body.comment ?? body.reason ?? "");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        case "cancel":
+          r.approval_status = "CANCELLED";
+          ev("CANCELLED");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        case "payments": {
+          const amount = c(body.amount);
+          const a = tr.accounts.find((x) => x.id === body.source_money_account_id);
+          if (!a || role === "REQUESTER" || role === "CHIEF_ENGINEER") return fail(res, 404, "not_found", "", setCookies);
+          if (amount === null || amount <= 0n || r.approval_status !== "APPROVED") return bad("validation_error", "Неверная оплата");
+          if (r.paid + amount > r.approved && body.performed_outside_platform !== true) return bad("exceeds_approved_amount", "Оплата превышает утверждённую сумму");
+          if (a.cents < amount) return bad("insufficient_funds", "Недостаточно средств");
+          a.cents -= amount;
+          r.paid += amount;
+          const pay = { id: `p-${r.pays.length + 1}`, amount: money(amount), currency: "TJS", paid_on: new Date().toISOString().slice(0, 10), paid_by: uid, over_limit: r.paid > r.approved, comment: body.comment ?? "" };
+          r.pays.push(pay);
+          return send(res, 201, { payment: pay, request: out(r, false), warnings: ["paid_without_document"] }, setCookies);
+        }
+        case "documents": {
+          const amount = c(body.amount);
+          if (amount === null || !body.doc_type || !body.document_date) return bad("validation_error", "Проверьте документ");
+          const d = { id: `20000000-0000-4000-8000-${String(r.docs.length + 1).padStart(12, "0")}`, document_id: body.document_id ?? null, doc_type: body.doc_type, number: body.number ?? "", document_date: body.document_date, cents: amount, received_on: body.received_on ?? body.document_date, verification_status: "PENDING_VERIFICATION", registered_by: uid };
+          r.docs.push(d);
+          return send(res, 201, { document: docOut(d), request: out(r, false) }, setCookies);
+        }
+        case "close":
+          if (role !== "CEO") return bad("self_close_limit_exceeded", "Заявку закрывает генеральный директор");
+          r.is_closed = true;
+          ev("CLOSED");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+      }
+    }
+  }
   const tpath = path.replace("/api/v1", "");
   if (req.method === "GET") {
     if (tpath === "/money-accounts") return send(res, 200, { results: tr.accounts.map(accOut), limit: 200, offset: 0 }, setCookies);

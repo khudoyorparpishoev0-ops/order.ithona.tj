@@ -1,0 +1,146 @@
+"use client";
+import { useTranslations } from "next-intl";
+import { useCallback, useState } from "react";
+import { apiFetch } from "@/lib/api/client";
+import { CommandForm } from "@/components/data/CommandForm";
+import { Card } from "@/components/ui/Card";
+import { Money } from "@/components/ui/Money";
+import { Table } from "@/components/ui/Table";
+import { formatDate } from "@/lib/format";
+import { useResource } from "@/lib/hooks/useResource";
+import { Loaded, PageTitle } from "../common";
+import { SYSTEM_KINDS, useAccounts, useAppLocale, useKindLabel } from "../money/shared";
+
+// Только директор: для остальных ролей этих адресов API, страниц и строк словаря (раздел recv) не существует.
+// receivables_report / receipt_out / acceptance_out (backend/apps/receivables/api/views.py).
+interface ContractRow { contract_id: string; project_id: string; number: string; currency: string; contract_amount: string; advances_received: string; accepted: string; advance_offset: string; paid_for_accepted_work: string; advance_balance: string; receivable: string; remaining_contract_value: string }
+interface Receipt { id: string; number: string; kind: string; method: string; received_on: string; amount: string; currency: string; contract_id: string; paid_for_accepted_work: string; advance: string; comment: string }
+interface Acceptance { id: string; number: string; accepted_on: string; amount: string; currency: string; contract_id: string; advance_offset: string; to_pay: string }
+
+const KINDS = ["ADVANCE", "PARTIAL", "STAGE", "FINAL"] as const;
+
+function useContracts(version: number) {
+  return useResource<{ results: ContractRow[] }>(`/receivables?v=${version}`);
+}
+
+/** P-077 «Поступления»: регистрирует только директор; наличные принимаются на счёт директора, безналичные — на банк. */
+export function ReceiptsScreen() {
+  const t = useTranslations();
+  const locale = useAppLocale();
+  const kindLabel = useKindLabel();
+  const [v, setV] = useState(0);
+  const bump = useCallback(() => setV((n) => n + 1), []);
+  const contracts = useContracts(v);
+  const list = useResource<{ results: Receipt[] }>(`/customer-receipts?v=${v}`);
+  const { accounts } = useAccounts();
+  const rows = contracts.state.phase === "ready" ? contracts.state.data.results : [];
+  const numberOf = (id: string) => rows.find((c) => c.contract_id === id)?.number ?? "—";
+  const targets = accounts.filter((a) => a.is_active && !SYSTEM_KINDS.includes(a.kind));
+  return (
+    <div className="flex flex-col gap-4" data-testid="receipts-screen">
+      <PageTitle>{t("recv.receiptsTitle")}</PageTitle>
+      <CommandForm
+        testId="receipt-form" title={t("recv.newReceipt")} submitLabel={t("recv.register")} successText={t("recv.registered")}
+        fields={[
+          { name: "contract_id", label: t("recv.contract"), type: "select", required: true, options: [{ value: "", label: t("req.notSelected") }, ...rows.map((c) => ({ value: c.contract_id, label: `${c.number} · ${c.currency}` }))] },
+          { name: "kind", label: t("recv.kind"), type: "select", initial: "ADVANCE", options: KINDS.map((k) => ({ value: k, label: t(`recv.kinds.${k}`) })) },
+          { name: "money_account_id", label: t("recv.account"), type: "select", required: true, hint: t("recv.accountHint"), options: [{ value: "", label: t("req.notSelected") }, ...targets.map((a) => ({ value: a.id, label: `${a.name} · ${kindLabel(a.kind)} · ${a.currency}` }))] },
+          { name: "amount", label: t("recv.amount"), type: "amount", required: true },
+          { name: "received_on", label: t("recv.receivedOn"), type: "date" },
+          { name: "comment", label: t("req.comment") },
+        ]}
+        submit={(val, key) => apiFetch("/customer-receipts", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, kind: val.kind, money_account_id: val.money_account_id, amount: val.amount, comment: val.comment, ...(val.received_on ? { received_on: val.received_on } : {}) } })}
+        onDone={bump}
+      >
+        <p className="text-sm text-text-secondary">{t("recv.advanceNotRevenue")}</p>
+      </CommandForm>
+      <Card title={t("recv.receiptsTitle")}>
+        <Loaded state={list.state} reload={list.reload}>
+          {(data) => data.results.length === 0 ? <p className="text-sm text-text-secondary" data-testid="receipts-empty">{t("recv.noReceipts")}</p> : (
+            <div data-testid="receipts-list">
+              <Table
+                caption={t("recv.receiptsTitle")} rows={data.results} rowKey={(r) => r.id}
+                columns={[
+                  { key: "n", header: t("req.number"), cell: (r) => r.number },
+                  { key: "d", header: t("recv.receivedOn"), cell: (r) => formatDate(r.received_on, locale) },
+                  { key: "c", header: t("recv.contract"), cell: (r) => numberOf(r.contract_id) },
+                  { key: "k", header: t("recv.kind"), cell: (r) => t(`recv.kinds.${r.kind}`) },
+                  { key: "a", header: t("recv.amount"), numeric: true, cell: (r) => <span data-testid="receipt-row" data-amount={r.amount}><Money value={r.amount} currency={r.currency} /></span> },
+                  { key: "adv", header: t("recv.asAdvance"), numeric: true, cell: (r) => <Money value={r.advance} currency={r.currency} /> },
+                  { key: "w", header: t("recv.forAccepted"), numeric: true, cell: (r) => <Money value={r.paid_for_accepted_work} currency={r.currency} /> },
+                ]}
+              />
+            </div>
+          )}
+        </Loaded>
+      </Card>
+    </div>
+  );
+}
+
+/** P-079 «Дебиторская задолженность» и приёмка работ: выручка возникает только из приёмки, аванс зачитывается сам. */
+export function ReceivablesScreen() {
+  const t = useTranslations();
+  const locale = useAppLocale();
+  const [v, setV] = useState(0);
+  const bump = useCallback(() => setV((n) => n + 1), []);
+  const contracts = useContracts(v);
+  const list = useResource<{ results: Acceptance[] }>(`/work-acceptances?v=${v}`);
+  const rows = contracts.state.phase === "ready" ? contracts.state.data.results : [];
+  const numberOf = (id: string) => rows.find((c) => c.contract_id === id)?.number ?? "—";
+  return (
+    <div className="flex flex-col gap-4" data-testid="receivables-screen">
+      <PageTitle>{t("recv.title")}</PageTitle>
+      <p className="text-sm text-text-secondary">{t("recv.receivableHint")}</p>
+      <Loaded state={contracts.state} reload={contracts.reload}>
+        {(data) => data.results.length === 0 ? <p className="text-sm text-text-secondary">{t("recv.noContracts")}</p> : (
+          <div data-testid="receivables-table">
+            <Table
+              caption={t("recv.title")} rows={data.results} rowKey={(c) => c.contract_id}
+              columns={[
+                { key: "n", header: t("recv.contract"), cell: (c) => c.number },
+                { key: "amt", header: t("recv.contractAmount"), numeric: true, cell: (c) => <Money value={c.contract_amount} currency={c.currency} /> },
+                { key: "adv", header: t("recv.advances"), numeric: true, cell: (c) => <Money value={c.advances_received} currency={c.currency} /> },
+                { key: "acc", header: t("recv.accepted"), numeric: true, cell: (c) => <span data-testid={`accepted-${c.number}`} data-value={c.accepted}><Money value={c.accepted} currency={c.currency} /></span> },
+                { key: "off", header: t("recv.offset"), numeric: true, cell: (c) => <Money value={c.advance_offset} currency={c.currency} /> },
+                { key: "ab", header: t("recv.advanceBalance"), numeric: true, cell: (c) => <span data-testid={`advance-${c.number}`} data-value={c.advance_balance}><Money value={c.advance_balance} currency={c.currency} /></span> },
+                { key: "due", header: t("recv.receivable"), numeric: true, cell: (c) => <span data-testid={`receivable-${c.number}`} data-value={c.receivable}><Money value={c.receivable} currency={c.currency} /></span> },
+                { key: "rest", header: t("recv.remaining"), numeric: true, cell: (c) => <Money value={c.remaining_contract_value} currency={c.currency} /> },
+              ]}
+            />
+          </div>
+        )}
+      </Loaded>
+      <CommandForm
+        testId="acceptance-form" title={t("recv.newAcceptance")} submitLabel={t("recv.accept")} successText={t("recv.acceptedDone")}
+        fields={[
+          { name: "contract_id", label: t("recv.contract"), type: "select", required: true, options: [{ value: "", label: t("req.notSelected") }, ...rows.map((c) => ({ value: c.contract_id, label: `${c.number} · ${c.currency}` }))] },
+          { name: "amount", label: t("recv.acceptedAmount"), type: "amount", required: true },
+          { name: "accepted_on", label: t("recv.acceptedOn"), type: "date" },
+          { name: "comment", label: t("req.comment") },
+        ]}
+        submit={(val, key) => apiFetch("/work-acceptances", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, amount: val.amount, comment: val.comment, ...(val.accepted_on ? { accepted_on: val.accepted_on } : {}) } })}
+        onDone={bump}
+      >
+        <p className="text-sm text-text-secondary">{t("recv.acceptanceHint")}</p>
+      </CommandForm>
+      <Card title={t("recv.acceptances")}>
+        <Loaded state={list.state} reload={list.reload}>
+          {(data) => data.results.length === 0 ? <p className="text-sm text-text-secondary">{t("recv.noAcceptances")}</p> : (
+            <Table
+              caption={t("recv.acceptances")} rows={data.results} rowKey={(a) => a.id}
+              columns={[
+                { key: "n", header: t("req.number"), cell: (a) => a.number },
+                { key: "d", header: t("recv.acceptedOn"), cell: (a) => formatDate(a.accepted_on, locale) },
+                { key: "c", header: t("recv.contract"), cell: (a) => numberOf(a.contract_id) },
+                { key: "a", header: t("recv.acceptedAmount"), numeric: true, cell: (a) => <Money value={a.amount} currency={a.currency} /> },
+                { key: "o", header: t("recv.offset"), numeric: true, cell: (a) => <Money value={a.advance_offset} currency={a.currency} /> },
+                { key: "p", header: t("recv.toPay"), numeric: true, cell: (a) => <Money value={a.to_pay} currency={a.currency} /> },
+              ]}
+            />
+          )}
+        </Loaded>
+      </Card>
+    </div>
+  );
+}

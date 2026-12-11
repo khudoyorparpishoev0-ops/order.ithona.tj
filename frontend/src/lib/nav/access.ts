@@ -27,7 +27,11 @@ function matches(pattern: string, pathname: string): boolean {
 /** Страница, доступная роли по этому пути, либо null. Для вызывающего null означает «не найдено» — без различия причин. */
 export function resolvePage(pathname: string, role: Role, pages: readonly PageDef[] = PAGES, released: readonly string[] = RELEASED_WAVES): PageDef | null {
   const candidates = pages.filter((pg) => !pg.anonymous && released.includes(pg.wave) && allowed(pg, role));
-  return candidates.find((pg) => pg.route === pathname) ?? candidates.find((pg) => matches(pg.route, pathname)) ?? null;
+  const exact = candidates.find((pg) => pg.route === pathname);
+  // Адрес, совпадающий с точным маршрутом какой-либо страницы (в том числе закрытой этой роли или ещё не выпущенной),
+  // не подставляется в шаблон с параметром: иначе /documents/verification открывался бы как «документ с id verification».
+  if (exact || pages.some((pg) => pg.route === pathname)) return exact ?? null;
+  return candidates.find((pg) => matches(pg.route, pathname)) ?? null;
 }
 
 // Пункты главного меню ролей (docs/UI_PAGE_MAP.md §18), только выпущенные волны.

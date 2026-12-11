@@ -42,6 +42,23 @@ describe("словарь по ролям", () => {
       for (const closed of ["Проекты", "Заказчики", "Пользователи", "Поставщики", "Контроль бюджетов", "Оплата труда"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
     }
   });
+  it("решения директора, поступления заказчиков и статьи бюджета есть только у тех ролей, которым они открыты", () => {
+    const ceoOnly = ["Очередь решений", "Будущее финансирование", "Поступления", "Дебиторская задолженность", "Приёмка работ", "Панель директора", "Decision queue", "Receivables", "Қарзи дебиторӣ"];
+    for (const dict of [ru, en, tg]) {
+      for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+        const out = JSON.stringify(messagesForRole(dict as Tree, role));
+        for (const closed of ceoOnly) expect(out, `${role}: ${closed}`).not.toContain(closed);
+        expect(out, `${role}`).not.toMatch(/"reqCeo"|"recv"|"dashCeo"/);
+      }
+    }
+    for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) {
+      const out = text(role);
+      for (const closed of ["Подотчётные средства", "Зарегистрировать оплату", "Закрыть заявку", "Статья бюджета"]) expect(out, `${role}: ${closed}`).not.toContain(closed);
+    }
+    expect(text("REQUESTER")).toContain("Новая заявка");
+    expect(text("CASHIER")).toContain("Выдача под отчёт");
+    expect(text("ACCOUNTANT")).toContain("Мой подотчёт");
+  });
   it("бухгалтер получает поставщиков, но не заказчиков и не проекты", () => {
     expect(text("ACCOUNTANT")).toContain("Поставщики");
     for (const closed of ["Заказчики", "Проекты", "Пользователи", "Контроль бюджетов"]) expect(text("ACCOUNTANT")).not.toContain(closed);

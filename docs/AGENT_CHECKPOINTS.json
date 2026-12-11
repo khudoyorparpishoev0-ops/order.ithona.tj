@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-11T20:48:54+00:00",
- "integration_head": "7a9e4a5",
+ "generated": "2026-12-11T21:01:52+00:00",
+ "integration_head": "e5fcb00",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "7399568",
-   "head_subject": "Integrate 2FA, user management, sessions, CEO recovery (backend 205 passed)",
-   "ahead_of_integration": "0",
+   "head": "3e393b6",
+   "head_subject": "A1: дефекты D-02/D-03/D-04, троттлинг анонимов, общие помощники core",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
@@ -62,39 +62,44 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "7ae4b67",
-   "head_subject": "A2-01: главная книга (ledger) — двойная запись, неизменяемость, идемпотентность, RLS",
-   "ahead_of_integration": "1",
+   "head": "0d7c4dc",
+   "head_subject": "A2-02: казначейство (treasury) — счета, передачи через 1040, резервы, обмен, сверка, API",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
     "updated": "2026-12-11",
-    "current_task": "A2-02 treasury (счета, передачи через 1040, резервы, обмен, сверка, API)",
-    "last_completed_task": "A2-01 ledger: план счетов (сид при создании компании), JournalEntry/EntryLine, post_entry/reverse_entry, триггеры баланса и неизменяемости, RLS + конфиденциальность, периоды, временные начальные остатки, селекторы",
+    "current_task": "— (A2-01 и A2-02 сданы, ждут приёмки координатора)",
+    "last_completed_task": "A2-02 treasury: счета (вкл. 1005), кэш остатков под блокировкой, передачи через 1040, мгновенная передача CEO, оплаты/поступления, резерв по фонду валюты, обмен валют, сверка кассы, REST API /api/v1",
     "remaining_tasks": [
-     "A2-02 treasury",
-     "A2-08 adjustments",
-     "A2-09 периоды: проверки перед закрытием (T2)"
+     "A2-08 adjustments (сторно по корректировке, CASH_SHORTAGE/SURPLUS, TRANSFER_DISC_EMPLOYEE)",
+     "A2-09 закрытие месяца/года: проверки перед закрытием (T2)",
+     "API: PATCH/deactivate счёта, explain/request-adjustment сверки, step-up 2FA, заголовок Idempotent-Replay, лимиты обмена, fx-revaluations (T2)"
     ],
     "changed_files": [
-     "backend/apps/ledger/**"
+     "backend/apps/ledger/**",
+     "backend/apps/treasury/**",
+     "docs/checkpoints/agent-02.json"
     ],
     "last_commit": "см. git log agent/02-financial-core",
-    "test_results": "TEST_DB_SUFFIX=a02 pytest -q apps/ledger → 42 passed; ruff check apps/ledger → All checks passed!",
+    "test_results": "TEST_DB_SUFFIX=a02 pytest -q apps/ledger apps/treasury → 81 passed; весь backend: 114 passed; ruff check . → All checks passed!",
     "known_issues": [
-     "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку (обход: вложенный transaction.atomic)",
-     "Нет core.selectors.get_rate — курс читается из FxRate напрямую",
+     "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку",
+     "Нет core.selectors.get_rate — treasury.services.get_rate читает FxRate напрямую",
      "fin_app имеет DELETE на все таблицы — неизменяемость держат только триггеры",
-     "TRUNCATE проводок владельцем таблицы триггером не запрещён (нужен тестовой инфраструктуре flush)"
+     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
+     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
+     "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
+     "Лимиты обмена валют не реализованы: в CompanySettings нет поля лимита"
     ],
     "dependencies": [],
-    "next_action": "Реализовать backend/apps/treasury по LEDGER_IMPLEMENTATION_NOTES §3; хук остатков регистрируется через apps.ledger.hooks.register_money_hook"
+    "next_action": "После приёмки: A2-08 adjustments; AGENT-03 может вызывать treasury.services по контракту"
    }
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "95b5a76",
-   "head_subject": "AGENT-03 checkpoint: counterparties, expenses, projects",
+   "head": "e5fcb00",
+   "head_subject": "Merge remote-tracking branch 'origin/agent/02-financial-core' into claude/magical-pasteur-brkj49",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
@@ -147,8 +152,8 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "c5f0255",
-   "head_subject": "Frontend: вернуть в репозиторий src/lib (исключался корневым .gitignore)",
+   "head": "fa92b85",
+   "head_subject": "Integrate frontend account screens, API contract v0.3; fix root gitignore hiding frontend/src/lib",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",

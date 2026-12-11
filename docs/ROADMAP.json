@@ -868,15 +868,17 @@
     "A1-02",
     "A1-04"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "14.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 286 passed (прогон координатора)",
+   "commits": [
+    "7ae4b67"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -888,15 +890,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "13.12",
    "planned_end": "16.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 286 passed (прогон координатора)",
+   "commits": [
+    "0d7c4dc"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -908,7 +912,7 @@
    "deps": [
     "A2-02"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "15.12",
    "planned_end": "19.12",
    "actual_start": "",

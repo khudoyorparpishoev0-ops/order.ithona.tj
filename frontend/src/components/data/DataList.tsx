@@ -47,7 +47,7 @@ export function DataList<T>({ path, caption, columns, rowKey, filters = [], page
   useEffect(() => {
     const ctrl = new AbortController();
     setLoad({ phase: "loading" });
-    apiFetch<unknown>(`${path}?${buildListQuery(applied, pageSize, cursor)}`, { signal: ctrl.signal }).then(
+    apiFetch<unknown>(`${path}${path.includes("?") ? "&" : "?"}${buildListQuery(applied, pageSize, cursor)}`, { signal: ctrl.signal }).then(
       (body) => {
         const page = parseListResponse<T>(body);
         setLoad({ phase: "ready", rows: page.rows, next: page.nextCursor, prev: page.prevCursor });

@@ -352,7 +352,7 @@ await step("бюджет: черновик со статьёй «Оплата т
 });
 
 console.log("— другие роли");
-const CLOSED_NAMES = ["Домашняя касса", "Деньги у генерального директора", "Проекты", "Заказчики", "Пользователи", "Контроль бюджетов", "Тестовый объект", "Тестовый заказчик"];
+const CLOSED_NAMES = ["Домашняя касса", "Деньги у генерального директора", "Сводка по валютам", "Резервы", "HOME_CASH", "CEO_ON_HAND", "Проекты", "Заказчики", "Пользователи", "Контроль бюджетов", "Тестовый объект", "Тестовый заказчик"];
 async function firstLogin(email) {
   const page = await newPage();
   await page.goto(`${BASE}/login`);
@@ -412,6 +412,185 @@ await step("бухгалтер: видит и создаёт поставщик�
   // Краткий выбор проекта для формы заявки доступен, но отдаёт только id и название.
   const lookup = await (await page.request.get(`${BASE}/api/v1/projects/lookup`)).json();
   expect(Array.isArray(lookup.results) && lookup.results.every((r) => Object.keys(r).every((k) => ["id", "name", "code"].includes(k))), JSON.stringify(lookup));
+});
+console.log("— деньги: счета, передачи, сверка");
+const ACC = { ceo: "E2E У директора", home: "E2E Дом", office: "E2E Офисная касса" };
+const MONEY_CLOSED = [ACC.ceo, ACC.home, "HOME_CASH", "CEO_ON_HAND", "Домашняя касса", "Деньги у генерального директора", "Сводка по валютам", "Резервы", "Начальные остатки"];
+const flat = (s) => s.replace(/\s/g, "");
+const balanceOf = async (page, name) => flat(await page.getByTestId(`balance-${name}`).innerText());
+const statusOf = (page, number) => page.getByTestId(`status-${number}`).getByTestId("transfer-status");
+const waitStatus = (page, number, status) => page.waitForFunction(([n, st]) => document.querySelector(`[data-testid="status-${n}"] [data-testid="transfer-status"]`)?.getAttribute("data-status") === st, [number, status]);
+let transferOut = "";
+let transferBack = "";
+const newestTransfer = async (page) => (await (await page.request.get(`${BASE}/api/v1/transfers?limit=1`)).json()).results[0].number;
+await step("директор создаёт счета: деньги у директора, домашняя касса, офисная касса кассира; вводит временный начальный остаток", async () => {
+  await ceo.goto(`${BASE}/money/accounts`);
+  const form = ceo.getByTestId("account-create-form");
+  for (const [kind, name, responsible] of [["Деньги у генерального директора", ACC.ceo, null], ["Домашняя касса", ACC.home, null], ["Офисная касса", ACC.office, "E2E Кассир · Кассир"]]) {
+    await form.getByLabel("Вид счёта").selectOption({ label: kind });
+    await form.getByLabel("Название").fill(name);
+    if (responsible) await form.getByLabel("Ответственный").selectOption({ label: responsible });
+    await form.getByRole("button", { name: "Создать счёт" }).click();
+    await stepUpIfAsked(ceo, ceoSecret);
+    await ceo.getByTestId(`account-${name}`).waitFor();
+  }
+  expect((await ceo.getByTestId(`account-${ACC.home}`).innerText()).includes("Конфиденциально"), "домашняя касса не помечена конфиденциальной");
+  expect(!(await ceo.getByTestId(`account-${ACC.office}`).innerText()).includes("Конфиденциально"), "офисная касса помечена конфиденциальной");
+  await ceo.goto(`${BASE}/money/opening-balances`);
+  const ob = ceo.getByTestId("opening-form");
+  await ob.getByLabel("Счёт").selectOption({ label: `${ACC.ceo} · TJS` });
+  await ob.getByLabel("Сумма").fill("10 000,00");
+  await ob.getByRole("button", { name: "Ввести остаток" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ob.getByTestId("form-success").waitFor();
+  await ceo.goto(`${BASE}/money/ceo-cash`);
+  expect((await balanceOf(ceo, ACC.ceo)).startsWith("10000,00"), `остаток: ${await balanceOf(ceo, ACC.ceo)}`);
+  expect((await ceo.getByTestId(`account-${ACC.home}`).count()) === 0, "на странице денег у директора показана домашняя касса");
+});
+await step("мгновенная передача 1005 → домашняя касса одним действием директора: остатки изменились, в пути ничего нет", async () => {
+  await ceo.goto(`${BASE}/transfers`);
+  const form = ceo.getByTestId("transfer-create-form");
+  await form.getByLabel("Способ передачи").selectOption("instant");
+  await form.getByLabel("Счёт-источник").selectOption({ label: `${ACC.ceo} · TJS` });
+  await form.getByLabel("Получатель").selectOption({ label: `${ACC.home} · TJS` });
+  await form.getByLabel("Сумма").fill("4000");
+  await form.getByRole("button", { name: "Передать" }).click();
+  await form.getByTestId("form-success").waitFor();
+  const number = await newestTransfer(ceo);
+  await waitStatus(ceo, number, "RECEIVED");
+  await ceo.goto(`${BASE}/money`);
+  expect((await balanceOf(ceo, ACC.ceo)).startsWith("6000,00") && (await balanceOf(ceo, ACC.home)).startsWith("4000,00"), "остатки после мгновенной передачи неверны");
+  expect(flat(await ceo.getByTestId("fund-TJS-total").innerText()).startsWith("10000,00"), "общий остаток изменился от внутренней передачи");
+  expect(flat(await ceo.getByTestId("fund-TJS-inTransit").innerText()).startsWith("0,00"), "мгновенная передача оставила деньги в пути");
+});
+await step("директор передаёт из домашней кассы в офисную: создана → отправлена; деньги в пути, общий остаток не изменился, в кассе ещё нет", async () => {
+  await ceo.goto(`${BASE}/transfers`);
+  const form = ceo.getByTestId("transfer-create-form");
+  await form.getByLabel("Счёт-источник").selectOption({ label: `${ACC.home} · TJS` });
+  await form.getByLabel("Получатель").selectOption({ label: `${ACC.office} · TJS` });
+  await form.getByLabel("Сумма").fill("1500,50");
+  await form.getByLabel("Назначение").fill("Пополнение офисной кассы");
+  await form.getByRole("button", { name: "Создать передачу" }).click();
+  await form.getByTestId("form-success").waitFor();
+  transferOut = await newestTransfer(ceo);
+  await waitStatus(ceo, transferOut, "CREATED");
+  await ceo.getByTestId(`send-${transferOut}`).click();
+  await waitStatus(ceo, transferOut, "AWAITING_CONFIRMATION");
+  expect((await ceo.getByTestId(`confirm-${transferOut}`).count()) === 0, "директору показано подтверждение за кассира");
+  await ceo.goto(`${BASE}/money/in-transit`);
+  await ceo.getByTestId("fund-TJS-inTransit").waitFor();
+  expect(flat(await ceo.getByTestId("fund-TJS-inTransit").innerText()).startsWith("1500,50"), `в пути: ${await ceo.getByTestId("fund-TJS-inTransit").innerText()}`);
+  // Сводка backend: «остаток» — деньги на счетах без денег в пути; сумма двух величин при передаче не меняется.
+  expect(flat(await ceo.getByTestId("fund-TJS-total").innerText()).startsWith("8499,50"), `остаток на счетах: ${await ceo.getByTestId("fund-TJS-total").innerText()}`);
+  await ceo.goto(`${BASE}/money`);
+  expect((await balanceOf(ceo, ACC.home)).startsWith("2499,50") && (await balanceOf(ceo, ACC.office)).startsWith("0,00"), "деньги отражены в двух кассах или не списаны");
+});
+await step("кассир: видит только свою кассу; счетов директора, сводки и резервов для него нет ни на страницах, ни в API", async () => {
+  const { page } = cashier;
+  await page.goto(`${BASE}/money/office-cash`);
+  expect((await balanceOf(page, ACC.office)).startsWith("0,00"), "остаток кассы до подтверждения не ноль");
+  for (const name of MONEY_CLOSED) expect(!(await page.content()).includes(name), `страница кассы содержит «${name}»`);
+  for (const path of ["/money", "/money/home-cash", "/money/ceo-cash", "/money/in-transit", "/money/accounts", "/money/opening-balances", "/reservations"]) {
+    const res = await page.request.get(`${BASE}${path}`);
+    expect(res.status() === 404, `${path}: HTTP ${res.status()}`);
+    for (const name of MONEY_CLOSED) expect(!(await res.text()).includes(name), `${path}: в ответе есть «${name}»`);
+  }
+  const mine = await (await page.request.get(`${BASE}/api/v1/money-accounts`)).json();
+  expect(mine.results.length === 1 && mine.results[0].name === ACC.office && !("is_confidential" in mine.results[0]), JSON.stringify(mine));
+  const all = (await (await ceo.request.get(`${BASE}/api/v1/money-accounts`)).json()).results;
+  for (const hidden of all.filter((a) => a.name !== ACC.office)) {
+    for (const path of [`/money-accounts/${hidden.id}`, `/money-accounts/${hidden.id}/operations`, `/cash-reconciliations/preview?money_account_id=${hidden.id}&date=2027-01-01`]) expect((await apiStatus(page, path)) === 404, `API ${path} для кассира открыт`);
+  }
+  for (const path of ["/treasury/summary", "/reservations"]) {
+    const res = await page.request.get(`${BASE}/api/v1${path}`);
+    expect(res.status() === 404 || res.status() === 403, `API ${path}: HTTP ${res.status()}`);
+    expect(!/balance|amount|results/.test(await res.text()), `API ${path} отдал данные`);
+    console.log(`      API ${path} для кассира: HTTP ${res.status()}`);
+  }
+  for (const path of ["/transfers", "/money-accounts", "/fx-exchanges", "/cash-reconciliations"]) {
+    const text = await (await page.request.get(`${BASE}/api/v1${path}`)).text();
+    for (const name of MONEY_CLOSED) expect(!text.includes(name), `API ${path}: в ответе есть «${name}»`);
+  }
+});
+await step("кассир: входящая передача показана от «Генерального директора» без счёта; подтверждение зачисляет деньги в кассу", async () => {
+  const { page } = cashier;
+  await page.goto(`${BASE}/transfers`);
+  const row = page.getByRole("row").filter({ hasText: transferOut });
+  await row.waitFor();
+  expect((await row.innerText()).includes("Генеральный директор"), "отправитель не «Генеральный директор»");
+  for (const name of MONEY_CLOSED) expect(!(await page.content()).includes(name), `страница передач кассира содержит «${name}»`);
+  const api = (await (await page.request.get(`${BASE}/api/v1/transfers`)).json()).results.find((t) => t.number === transferOut);
+  expect(JSON.stringify(api.from) === JSON.stringify({ display: "Генеральный директор" }), `сторона-отправитель: ${JSON.stringify(api.from)}`);
+  expect(typeof api.amount === "string" && api.amount === "1500.50", `сумма в API: ${JSON.stringify(api.amount)}`);
+  await page.getByTestId(`confirm-${transferOut}`).click();
+  await page.getByTestId("receive-panel").getByRole("button", { name: "Подтвердить получение" }).click();
+  await waitStatus(page, transferOut, "RECEIVED");
+  await page.goto(`${BASE}/money/office-cash`);
+  expect((await balanceOf(page, ACC.office)).startsWith("1500,50"), `остаток кассы: ${await balanceOf(page, ACC.office)}`);
+  await page.getByTestId(`journal-${ACC.office}`).click();
+  await page.getByTestId("account-journal").getByText("TRANSFER_RECEIVE").waitFor();
+  await ceo.goto(`${BASE}/money`);
+  expect(flat(await ceo.getByTestId("fund-TJS-inTransit").innerText()).startsWith("0,00") && flat(await ceo.getByTestId("fund-TJS-total").innerText()).startsWith("10000,00"), "после подтверждения в пути не ноль или общий остаток изменился");
+});
+await step("кассир передаёт деньги директору, не видя его счетов; директор при получении выбирает счёт зачисления", async () => {
+  const { page } = cashier;
+  await page.goto(`${BASE}/transfers`);
+  const form = page.getByTestId("transfer-create-form");
+  expect((await page.getByTestId("transfer-recipient").innerText()).includes("Генеральный директор"), "получатель не «Генеральный директор»");
+  expect((await form.getByLabel("Способ передачи").count()) === 0, "кассиру предложена мгновенная передача");
+  await form.getByLabel("Счёт-источник").selectOption({ label: `${ACC.office} · TJS` });
+  await form.getByLabel("Сумма").fill("200");
+  await form.getByLabel("Назначение").fill("Возврат директору");
+  await form.getByRole("button", { name: "Создать передачу" }).click();
+  await form.getByTestId("form-success").waitFor();
+  transferBack = await newestTransfer(page);
+  await waitStatus(page, transferBack, "CREATED");
+  await page.getByTestId(`send-${transferBack}`).click();
+  await waitStatus(page, transferBack, "AWAITING_CONFIRMATION");
+  await ceo.goto(`${BASE}/transfers`);
+  await ceo.getByTestId(`confirm-${transferBack}`).click();
+  const panel = ceo.getByTestId("receive-panel");
+  await panel.getByRole("button", { name: "Подтвердить получение" }).click();
+  await panel.getByText("Выберите счёт.").waitFor(); // без счёта зачисления команда не уходит
+  await panel.getByLabel("Счёт зачисления").selectOption({ label: `${ACC.home} · TJS` });
+  await panel.getByRole("button", { name: "Подтвердить получение" }).click();
+  await waitStatus(ceo, transferBack, "RECEIVED");
+  await ceo.goto(`${BASE}/money`);
+  expect((await balanceOf(ceo, ACC.home)).startsWith("2699,50") && (await balanceOf(ceo, ACC.office)).startsWith("1300,50"), "остатки после возврата директору неверны");
+  const seen = (await (await page.request.get(`${BASE}/api/v1/transfers`)).json()).results.find((t) => t.number === transferBack);
+  expect(JSON.stringify(seen.to) === JSON.stringify({ display: "Генеральный директор" }), `кассиру раскрыт счёт зачисления: ${JSON.stringify(seen.to)}`);
+});
+await step("кассир: сверка кассы — расхождение требует объяснения, фиксируется и не исправляет остаток", async () => {
+  const { page } = cashier;
+  await page.goto(`${BASE}/reconciliation`);
+  await page.getByTestId("recon-preview").click();
+  await page.getByTestId("recon-calculated").waitFor();
+  expect(flat(await page.getByTestId("recon-calculated").innerText()).startsWith("1300,50"), `расчётный остаток: ${await page.getByTestId("recon-calculated").innerText()}`);
+  const form = page.getByTestId("recon-form");
+  await form.getByLabel("Фактический остаток").fill("1300");
+  expect(flat(await page.getByTestId("recon-difference").innerText()).includes("−0,50"), `расхождение: ${await page.getByTestId("recon-difference").innerText()}`);
+  await form.getByRole("button", { name: "Зафиксировать сверку" }).click();
+  await form.getByText("При расхождении нужно объяснение.").waitFor();
+  await form.getByLabel("Объяснение расхождения").fill("Пересчёт утром");
+  await form.getByRole("button", { name: "Зафиксировать сверку" }).click();
+  await page.getByTestId("recon-result").waitFor();
+  expect((await page.getByTestId("recon-result").getByTestId("recon-status").getAttribute("data-status")) === "DISCREPANCY", "сверка не в статусе расхождения");
+  await page.goto(`${BASE}/money/office-cash`);
+  expect((await balanceOf(page, ACC.office)).startsWith("1300,50"), "остаток исправлен автоматически");
+  await page.goto(`${BASE}/reconciliation/history`);
+  await page.getByRole("row").filter({ hasText: "Пересчёт утром" }).waitFor();
+});
+await step("бухгалтер: своих счетов нет — передачи пусты, создать нельзя; кассы и счета директора для него не существуют", async () => {
+  const { page } = accountant;
+  await page.goto(`${BASE}/transfers`);
+  await page.getByTestId("no-own-accounts").waitFor();
+  expect((await page.getByTestId("transfer-create-form").count()) === 0, "бухгалтеру без счёта показана форма передачи");
+  for (const name of [...MONEY_CLOSED, ACC.office, "Пополнение офисной кассы"]) expect(!(await page.content()).includes(name), `страница передач бухгалтера содержит «${name}»`);
+  for (const path of ["/money", "/money/office-cash", "/money/home-cash", "/money/ceo-cash", "/reservations", "/reconciliation"]) expect((await page.request.get(`${BASE}${path}`)).status() === 404, `${path} открыт бухгалтеру`);
+  for (const path of ["/money-accounts", "/transfers", "/cash-reconciliations", "/fx-exchanges"]) {
+    const body = await (await page.request.get(`${BASE}/api/v1${path}`)).json();
+    expect(Array.isArray(body.results) && body.results.length === 0, `API ${path}: ${JSON.stringify(body).slice(0, 200)}`);
+  }
 });
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);

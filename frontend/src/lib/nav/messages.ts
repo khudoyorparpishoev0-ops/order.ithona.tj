@@ -13,6 +13,11 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   budget: ["CEO"],
   dir: ["CEO", "ACCOUNTANT"],
   "dir.customers": ["CEO"],
+  // Деньги: общие строки — только ролям, у которых есть денежные разделы; сверка — директору и кассиру;
+  // всё о деньгах директора, домашней кассе, резервах и сводке компании — только директору.
+  money: ["CEO", "CASHIER", "ACCOUNTANT"],
+  recon: ["CEO", "CASHIER"],
+  moneyCeo: ["CEO"],
 };
 
 /** Словарь для роли; role=null — пользователь без полноценной сессии (страницы входа). */

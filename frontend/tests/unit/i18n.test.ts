@@ -46,6 +46,23 @@ describe("словарь по ролям", () => {
     expect(text("ACCOUNTANT")).toContain("Поставщики");
     for (const closed of ["Заказчики", "Проекты", "Пользователи", "Контроль бюджетов"]) expect(text("ACCOUNTANT")).not.toContain(closed);
   });
+  it("названия счетов директора, сводка и резервы есть только в словаре директора — на всех трёх языках", () => {
+    const ceoOnly = ["Домашняя касса", "Деньги у генерального директора", "Сводка по валютам", "Резервы", "Начальные остатки", "Home cash", "Cash held by the CEO", "Reservations", "Хазинаи хонагӣ", "Пул дар дасти директори генералӣ"];
+    for (const dict of [ru, en, tg]) {
+      for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+        const out = JSON.stringify(messagesForRole(dict as Tree, role));
+        for (const closed of ceoOnly) expect(out, `${role}: ${closed}`).not.toContain(closed);
+        expect(out, `${role}`).not.toMatch(/HOME_CASH|CEO_ON_HAND|moneyCeo/);
+      }
+    }
+  });
+  it("денежные разделы: кассир получает передачи и сверку, бухгалтер — передачи без сверки, остальные — ничего", () => {
+    expect(text("CASHIER")).toContain("Передачи денег");
+    expect(text("CASHIER")).toContain("Сверка кассы");
+    expect(text("ACCOUNTANT")).toContain("Передачи денег");
+    expect(text("ACCOUNTANT")).not.toContain("Сверка кассы");
+    for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) for (const closed of ["Передачи денег", "Сверка кассы", "Обмен валют", "Офисная касса"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
+  });
   it("директор получает словарь целиком; общие разделы есть у всех", () => {
     expect(messagesForRole(ru as Tree, "CEO")).toEqual(ru);
     expect(text(null)).toContain("Неверный адрес или пароль.");

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HIDDEN_AMOUNT, formatAmount, formatMoney, isDecimalString, moneySign, parseAmountInput } from "@/lib/money";
+import { fromCents, subtractMoney, toCents } from "@/lib/money";
+import { businessToday } from "@/lib/format";
 
 const NBSP = " ";
 const MINUS = "−";
@@ -66,5 +68,30 @@ describe("вспомогательные функции", () => {
     expect(parseAmountInput("12.345")).toBeNull();
     expect(parseAmountInput("abc")).toBeNull();
     expect(parseAmountInput("")).toBeNull();
+  });
+});
+
+describe("копейки целыми числами", () => {
+  it("строка Decimal ↔ копейки без потери точности на больших суммах", () => {
+    expect(toCents("123456789012345678.99")).toBe(12345678901234567899n);
+    expect(fromCents(12345678901234567899n)).toBe("123456789012345678.99");
+    expect(toCents("-0.05")).toBe(-5n);
+    expect(fromCents(-5n)).toBe("-0.05");
+    expect(toCents("7")).toBe(700n);
+    expect(toCents("7.5")).toBe(750n);
+  });
+  it("разность считается точно там, где двоичная арифметика ошибается", () => {
+    expect(subtractMoney("0.30", "0.10")).toBe("0.20");
+    expect(subtractMoney("990.50", "1000.00")).toBe("-9.50");
+    expect(subtractMoney("1000.00", "1000.00")).toBe("0.00");
+  });
+  it("третий значащий знак и не-числа отвергаются", () => {
+    expect(() => toCents("1.005")).toThrow(RangeError);
+    expect(() => toCents("1,5")).toThrow(TypeError);
+    expect(toCents("1.500")).toBe(150n);
+  });
+  it("день учёта режется по времени Душанбе", () => {
+    expect(businessToday(new Date("2027-01-01T19:30:00Z"))).toBe("2027-01-02");
+    expect(businessToday(new Date("2027-01-01T18:59:00Z"))).toBe("2027-01-01");
   });
 });

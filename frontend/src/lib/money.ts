@@ -56,3 +56,25 @@ export function parseAmountInput(input: string): string | null {
   const [int = "0", frac = ""] = cleaned.split(".");
   return `${int.replace(/^0+(?=\d)/, "")}.${(frac + "00").slice(0, 2)}`;
 }
+
+/** Сумма в минимальных единицах (копейках) как BigInt — для сравнения и разности без двоичной арифметики. */
+export function toCents(value: string): bigint {
+  if (!isDecimalString(value)) throw new TypeError(`Not a decimal string: ${String(value)}`);
+  const negative = value.startsWith("-");
+  const [int = "0", frac = ""] = (negative ? value.slice(1) : value).split(".");
+  if (frac.length > 2 && /[1-9]/.test(frac.slice(2))) throw new RangeError(`Money value has more than 2 decimal places: ${value}`);
+  const cents = BigInt(int) * 100n + BigInt((frac + "00").slice(0, 2));
+  return negative ? -cents : cents;
+}
+
+/** Обратное преобразование: копейки → строка Decimal с двумя знаками. */
+export function fromCents(cents: bigint): string {
+  const negative = cents < 0n;
+  const abs = negative ? -cents : cents;
+  return `${negative ? "-" : ""}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`;
+}
+
+/** Разность двух сумм строкой Decimal (a − b). */
+export function subtractMoney(a: string, b: string): string {
+  return fromCents(toCents(a) - toCents(b));
+}

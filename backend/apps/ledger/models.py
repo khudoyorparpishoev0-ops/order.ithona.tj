@@ -193,6 +193,11 @@ class OpeningSource(CompanyScopedModel):
     mode = models.CharField(max_length=20, choices=OpeningMode.choices)
     provisional_entry = models.ForeignKey(JournalEntry, null=True, on_delete=models.PROTECT, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
+    switch_key = models.CharField(max_length=200, blank=True)
+    import_batch_id = models.UUIDField(null=True, blank=True)
+    switched_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    switched_at = models.DateTimeField(null=True)
+    reason = models.TextField(blank=True)
 
     class Meta:
         db_table = "ledger_opening_source"

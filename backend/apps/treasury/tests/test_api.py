@@ -73,15 +73,15 @@ def test_t32_cashier_cannot_reach_home_cash_or_ceo_on_hand(company, ceo, users, 
                                             "to_money_account_id": str(acc.home.pk), "amount": "1.00"})
     assert r.status_code == 404
     for url in ("treasury/summary", "reservations"):  # общий баланс и резервы — только директор
-        assert get(cashier, url).status_code == 403
+        assert get(cashier, url).status_code == 404
     assert post(cashier, f"money-accounts/{acc.home.pk}/opening-balance",
-                {"amount": "1.00", "date": str(TODAY)}).status_code == 403
-    assert post(cashier, "money-accounts", {"kind": "HOME_CASH", "name": "x", "currency": "TJS"}).status_code == 403
+                {"amount": "1.00", "date": str(TODAY)}).status_code == 404
+    assert post(cashier, "money-accounts", {"kind": "HOME_CASH", "name": "x", "currency": "TJS"}).status_code == 404
     assert (bal(acc.home), bal(acc.onhand)) == (D("5000.00"), D("700.00"))
     # остальные роли — то же
     for role in ("ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"):
         assert get(clients[role], f"money-accounts/{acc.home.pk}").status_code == 404
-        assert get(clients[role], "treasury/summary").status_code == 403
+        assert get(clients[role], "treasury/summary").status_code == 404
         assert not any(w in body(get(clients[role], "money-accounts")) for w in SECRET_WORDS)
         assert get(clients[role], "transfers").json()["results"] == []
 
@@ -160,8 +160,15 @@ def test_discrepancy_and_resolution_via_api(company, ceo, users, acc, clients):
     r = post(cashier, f"transfers/{tid}/report-discrepancy", {"received_amount": "470.00"})
     assert r.status_code == 200 and r.json()["status"] == "DISCREPANCY"
     assert (bal(acc.office), bal(acc.home)) == (D("470.00"), D("1500.00"))
-    payload = {"resolution": "RETURN", "adjustment_id": str(uuid.uuid4()), "reason": "Пересчитано"}
-    assert post(cashier, f"transfers/{tid}/resolve-discrepancy", payload).status_code == 403
+    fake = {"resolution": "RETURN", "adjustment_id": str(uuid.uuid4()), "reason": "Пересчитано"}
+    assert post(c, f"transfers/{tid}/resolve-discrepancy", fake).status_code == 404  # корректировки нет
+    assert bal(acc.home) == D("1500.00")
+    # кассир-получатель запрашивает корректировку; решение и проведение — только директор
+    adj = post(cashier, "adjustments", {"target_type": "transfer", "target_id": tid, "reason": "Недостача 30",
+                                        "corrected_data": {"resolution": "LOSS"}})
+    assert adj.status_code == 201 and adj.json()["status"] == "REQUESTED"
+    payload = {"resolution": "RETURN", "adjustment_id": adj.json()["id"], "reason": "Пересчитано"}
+    assert post(cashier, f"transfers/{tid}/resolve-discrepancy", payload).status_code == 404
     r = post(c, f"transfers/{tid}/resolve-discrepancy", payload)
     assert r.status_code == 200 and r.json()["discrepancy_resolution"] == "RETURN"
     assert bal(acc.home) == D("1530.00")
@@ -225,3 +232,55 @@ def test_other_company_gets_404(company, ceo, users, acc, other_company, other_c
     assert post(stranger, "transfers", {"from_money_account_id": str(acc.office.pk), "amount": "1.00",
                                         "to_money_account_id": str(acc.bank.pk), "purpose": "x"}).status_code == 404
     assert bal(acc.office) == D("1000.00")
+
+
+def test_account_patch_deactivate_and_step_up(company, ceo, users, acc, clients, api_client_for):
+    c, url = clients["CEO"], f"money-accounts/{acc.office.pk}"
+    stale = api_client_for("CEO", fresh_mfa=False)  # ⚑: чувствительные команды требуют свежий второй фактор
+    for r in (stale.patch(f"/api/v1/{url}", {"name": "x"}, format="json"), post(stale, f"{url}/deactivate"),
+              post(stale, "money-accounts", {"kind": "BANK", "name": "Банк 2", "currency": "TJS"}),
+              post(stale, f"{url}/opening-balance", {"amount": "1.00", "date": str(TODAY)})):
+        assert r.status_code == 403 and r.json()["error"]["code"] == "mfa_step_up_required"
+    for role in ("CASHIER", "ACCOUNTANT", "REQUESTER"):  # для остальных ролей команд не существует
+        assert clients[role].patch(f"/api/v1/{url}", {"name": "x"}, format="json").status_code == 404
+        assert post(clients[role], f"{url}/deactivate").status_code == 404
+    r = c.patch(f"/api/v1/{url}", {"name": "Касса офиса", "responsible_user_id": str(users["ACCOUNTANT"].pk)},
+                format="json")
+    assert r.status_code == 200 and r.json()["name"] == "Касса офиса"
+    assert r.json()["responsible_user_id"] == str(users["ACCOUNTANT"].pk)
+    assert get(clients["CASHIER"], url).status_code == 404  # касса передана другому ответственному
+    r = c.patch(f"/api/v1/money-accounts/{acc.home.pk}", {"responsible_user_id": str(users["CASHIER"].pk)},
+                format="json")
+    assert r.status_code == 422  # домашняя касса остаётся у директора
+    fund(ceo, acc.office, "10.00")
+    assert post(c, f"{url}/deactivate").status_code == 409  # ненулевой остаток
+    assert post(c, f"money-accounts/{acc.bank.pk}/deactivate").json()["is_active"] is False
+    r = post(c, f"money-accounts/{acc.bank.pk}/opening-balance", {"amount": "5.00", "date": str(TODAY)})
+    assert r.status_code == 422  # по деактивированному счёту проводок нет
+    assert post(c, f"money-accounts/{acc.bank.pk}/activate").json()["is_active"] is True
+
+
+def test_reconciliation_explain_and_request_adjustment(company, ceo, users, acc, clients):
+    cashier, c = clients["CASHIER"], clients["CEO"]
+    fund(ceo, acc.office, "1000.00")
+    fund(ceo, acc.home, "300.00")
+    rec = post(cashier, "cash-reconciliations", {"money_account_id": str(acc.office.pk), "date": str(TODAY),
+                                                 "actual_balance": "980.00"}).json()
+    assert rec["status"] == "DISCREPANCY" and rec["difference"] == "-20.00"
+    home = post(c, "cash-reconciliations", {"money_account_id": str(acc.home.pk), "date": str(TODAY),
+                                            "actual_balance": "290.00"}).json()
+    for hidden in (home["id"], str(uuid.uuid4())):  # сверка домашней кассы для кассира не существует
+        assert post(cashier, f"cash-reconciliations/{hidden}/explain", {"explanation": "x"}).status_code == 404
+        assert post(cashier, f"cash-reconciliations/{hidden}/request-adjustment",
+                    {"explanation": "x"}).status_code == 404
+    assert post(clients["ACCOUNTANT"], f"cash-reconciliations/{rec['id']}/explain",
+                {"explanation": "x"}).status_code == 404
+    r = post(cashier, f"cash-reconciliations/{rec['id']}/explain", {"explanation": "Ошибка при выдаче сдачи"})
+    assert r.status_code == 201 and [n["text"] for n in r.json()["notes"]] == ["Ошибка при выдаче сдачи"]
+    assert bal(acc.office) == D("1000.00")  # объяснение остаток не меняет
+    r = post(cashier, f"cash-reconciliations/{rec['id']}/request-adjustment", {"explanation": "Недостача 20"})
+    assert r.status_code == 201 and (r.json()["kind"], r.json()["status"]) == ("CASH_SHORTAGE", "REQUESTED")
+    aid = r.json()["id"]
+    assert post(cashier, f"adjustments/{aid}/approve").status_code == 404
+    assert post(c, f"adjustments/{aid}/approve").json()["status"] == "POSTED"
+    assert bal(acc.office) == D("980.00")

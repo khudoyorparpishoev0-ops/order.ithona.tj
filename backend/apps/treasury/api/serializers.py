@@ -16,6 +16,15 @@ class MoneyAccountCreate(serializers.Serializer):
     employee_id = serializers.UUIDField(required=False, allow_null=True)
 
 
+class MoneyAccountPatch(serializers.Serializer):
+    name = serializers.CharField(max_length=255, required=False)
+    responsible_user_id = serializers.UUIDField(required=False)
+
+
+class ExplainIn(serializers.Serializer):
+    explanation = serializers.CharField()
+
+
 class OpeningBalanceIn(serializers.Serializer):
     amount = serializers.DecimalField(**MONEY)
     date = serializers.DateField()
@@ -113,6 +122,8 @@ RECON_FIELDS = ("opening", "received", "issued", "paid", "returned", "fx_in", "f
 def reconciliation_out(r) -> dict:
     return {"id": str(r.pk), "money_account_id": str(r.money_account_id), "date": r.day, "status": r.status,
             "explanation": r.explanation, "confirmed_by": str(r.confirmed_by_id), "created_at": r.created_at,
+            "notes": [{"text": n.text, "author_id": str(n.author_id), "created_at": n.created_at}
+                      for n in r.notes.all()],
             **{f: getattr(r, f) for f in RECON_FIELDS}}
 
 

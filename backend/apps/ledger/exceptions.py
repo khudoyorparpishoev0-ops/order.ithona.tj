@@ -56,3 +56,18 @@ class ReversalNotAllowed(LedgerError):
 
 class OpeningSourceConflict(LedgerError):
     code_name = "opening_source_conflict"
+
+
+class AdjustmentNotApproved(LedgerError):
+    code_name = "adjustment_not_approved"
+
+
+class PeriodCloseBlocked(LedgerError):
+    code_name = "period_close_blocked"
+
+
+class NotFound(LedgerError):
+    """Закрытое и несуществующее неотличимы (канон: 404)."""
+
+    code_name = "not_found"
+    http_status = 404

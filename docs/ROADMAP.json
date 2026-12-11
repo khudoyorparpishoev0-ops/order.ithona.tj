@@ -916,7 +916,7 @@
    "deps": [
     "A2-02"
    ],
-   "status": "in_progress",
+   "status": "review",
    "planned_start": "15.12",
    "planned_end": "19.12",
    "actual_start": "",
@@ -936,7 +936,7 @@
    "deps": [
     "A2-02"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",
@@ -957,7 +957,7 @@
     "R-01",
     "A1-06"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "18.12",
    "planned_end": "21.12",
    "actual_start": "",
@@ -977,15 +977,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "17.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 445 passed, 1 failed (конфликт имени ограничения requests/documents, не относится к задаче) — прогон координатора",
+   "commits": [
+    "d3c193b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -997,15 +999,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "17.12",
    "planned_end": "20.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 445 passed, 1 failed (конфликт имени ограничения requests/documents, не относится к задаче) — прогон координатора",
+   "commits": [
+    "d3c193b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1037,15 +1041,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "20.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 445 passed, 1 failed (конфликт имени ограничения requests/documents, не относится к задаче) — прогон координатора",
+   "commits": [
+    "d3c193b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1119,7 +1125,7 @@
     "A2-01",
     "A3-02"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "16.12",
    "planned_end": "20.12",
    "actual_start": "",
@@ -1207,7 +1213,7 @@
     "A2-02",
     "A2-06"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",

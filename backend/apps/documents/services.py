@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -104,7 +105,7 @@ def duplicates_of(user, stored: StoredFile) -> list[StoredFile]:
 def get_file(user, file_id) -> StoredFile:
     try:
         stored = StoredFile.objects.select_related("document").filter(pk=file_id).first()
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, DjangoValidationError):
         stored = None
     if stored is None or not access.can_view_file(user, stored):
         if stored is not None:

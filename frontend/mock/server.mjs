@@ -77,6 +77,7 @@ function seedTreasury(role, uid) {
   return { seq: 0, recons: [], accounts: [], transfers: [] };
 }
 
+const COMPANY_SETTINGS = { accountant_self_close_limit: "0.00", cash_day_close_time: "18:00:00", transfer_confirm_hours: 24, accountable_report_days: 10, budget_warn_threshold_pct: "80.00", fx_exchange_limit_per_operation: null, fx_exchange_limit_per_day: null };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://mock");
   const path = url.pathname.replace(/\/$/, "");
@@ -311,6 +312,23 @@ const server = createServer(async (req, res) => {
     }
   }
   const tpath = path.replace("/api/v1", "");
+  // Контроль: корректировки, периоды, финансовые правила. Закрытое роли — 404, как несуществующее.
+  if (req.method === "GET" && tpath === "/adjustments" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
+  if (role === "CEO") {
+    if (req.method === "GET" && tpath === "/periods") return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
+    if (req.method === "GET" && tpath === "/history/opening-source") return send(res, 200, { mode: "PROVISIONAL", provisional_entries: 0, historical_entries: 0, invariant_ok: true }, setCookies);
+    if (req.method === "GET" && tpath === "/periods/close-check") return send(res, 200, { can_close: false, issues: [{ code: "adjustments_pending", title: "Есть нерассмотренные корректировки", count: 1, blocking: true, items: [] }] }, setCookies);
+    if (tpath === "/settings/company" && req.method === "GET") return send(res, 200, COMPANY_SETTINGS, setCookies);
+    if (tpath === "/settings/company" && req.method === "PATCH") {
+      const body = await readJson(req);
+      for (const [k, v] of Object.entries(body)) {
+        if (!Object.hasOwn(COMPANY_SETTINGS, k)) return fail(res, 422, "validation_error", "Неизвестное поле", setCookies);
+        if (typeof v === "number") return fail(res, 422, "validation_error", "Сумма передаётся строкой", setCookies);
+        COMPANY_SETTINGS[k] = v;
+      }
+      return send(res, 200, COMPANY_SETTINGS, setCookies);
+    }
+  }
   if (req.method === "GET") {
     if (tpath === "/money-accounts") return send(res, 200, { results: tr.accounts.map(accOut), limit: 200, offset: 0 }, setCookies);
     const one = /^\/money-accounts\/([^/]+)(\/operations)?$/.exec(tpath);

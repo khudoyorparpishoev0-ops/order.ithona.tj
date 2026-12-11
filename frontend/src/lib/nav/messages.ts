@@ -27,6 +27,8 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   recv: ["CEO"],
   dashCeo: ["CEO"],
   // Корректировки: запрос — директору, кассиру и бухгалтеру; решения, периоды и настройки — только директору.
+  cards: ["CEO", "ACCOUNTANT"],
+  cardsCeo: ["CEO"],
   adj: ["CEO", "CASHIER", "ACCOUNTANT"],
   adjCeo: ["CEO"],
   periods: ["CEO"],

@@ -352,6 +352,16 @@
       "TRAVEL": "Business travel",
       "EQUIPMENT_RENTAL": "Equipment rental",
       "OTHER": "Other expenses"
+    },
+    "overrun": {
+      "title": "Budget overrun approvals",
+      "empty": "No approvals.",
+      "date": "Date",
+      "amount": "Overrun amount",
+      "reason": "Reason",
+      "submit": "Approve overrun",
+      "done": "Approval recorded.",
+      "hint": "Only the CEO grants an approval. The record cannot be changed or deleted."
     }
   },
   "money": {
@@ -487,7 +497,8 @@
       "DISCREPANCY": "Discrepancy",
       "OPEN": "Open"
     },
-    "requestAdjustment": "Request adjustment"
+    "requestAdjustment": "Request adjustment",
+    "adjTarget": "Cash reconciliation"
   },
   "moneyCeo": {
     "title": "Company money",
@@ -898,7 +909,6 @@
     },
     "targets": {
       "journal_entry": "Journal entry",
-      "cash_reconciliation": "Cash reconciliation",
       "transfer": "Money transfer"
     },
     "kinds": {
@@ -1013,6 +1023,51 @@
       "accountant_self_close_limit": "0 — the accountant closes no requests alone.",
       "fx_exchange_limit_per_operation": "Empty — no limit set: only the CEO performs exchanges.",
       "fx_exchange_limit_per_day": "Empty — no limit set: only the CEO performs exchanges."
+    }
+  },
+  "cards": {
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "save": "Save",
+    "saved": "Saved.",
+    "party": {
+      "name": "Name",
+      "short_name": "Short name",
+      "tax_id": "Tax ID",
+      "contact_person": "Contact person",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "notes": "Notes",
+      "default_currency": "Settlement currency",
+      "payment_terms_days": "Payment terms, days",
+      "created_at": "Created"
+    }
+  },
+  "cardsCeo": {
+    "receiptTitle": "Receipt {number}",
+    "user": {
+      "email": "Email",
+      "full_name": "Name",
+      "role": "Role",
+      "language": "Language",
+      "is_active": "Active",
+      "mfa_enrolled": "2FA enrolled",
+      "requires_credential_change": "Password change required",
+      "last_login": "Last sign-in",
+      "created_at": "Created"
+    },
+    "receipt": {
+      "number": "Number",
+      "kind": "Kind",
+      "method": "Method",
+      "received_on": "Received on",
+      "amount": "Amount",
+      "advance": "Recorded as advance",
+      "paid_for_accepted_work": "Paid for accepted work",
+      "comment": "Comment",
+      "created_at": "Registered"
     }
   }
 }

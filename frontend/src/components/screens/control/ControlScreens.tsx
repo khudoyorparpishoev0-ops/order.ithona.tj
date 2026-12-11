@@ -38,7 +38,9 @@ function AdjStatus({ status }: { status: string }) {
   const t = useTranslations();
   return <span data-testid="adj-status" data-status={status}><Badge tone={ADJ_TONE[status] ?? "neutral"}>{t.has(`adj.status.${status}`) ? t(`adj.status.${status}`) : status}</Badge></span>;
 }
-const label = (t: ReturnType<typeof useTranslations>, group: string, code: string) => (t.has(`adj.${group}.${code}`) ? t(`adj.${group}.${code}`) : code);
+// Подпись «сверка кассы» лежит в разделе recon: его получают только директор и кассир.
+const label = (t: ReturnType<typeof useTranslations>, group: string, code: string) =>
+  t.has(`adj.${group}.${code}`) ? t(`adj.${group}.${code}`) : group === "targets" && code === "cash_reconciliation" && t.has("recon.adjTarget") ? t("recon.adjTarget") : code;
 
 /** P-058: запросы на корректировку. Проведённое не редактируется: исправление — только сторно по решению директора. */
 export function AdjustmentsScreen() {

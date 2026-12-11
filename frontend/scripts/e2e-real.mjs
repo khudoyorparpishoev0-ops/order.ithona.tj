@@ -965,6 +965,40 @@ await step("ширина 390 px на настоящем backend: панель, �
   }
   await ctx.close();
 });
+await step("карточки: поставщик (директор меняет телефон, бухгалтер читает без формы), пользователь, поступление; разрешение превышения бюджета 25,00; кассиру карточек нет", async () => {
+  await ceo.goto(`${BASE}/suppliers`);
+  await ceo.getByTestId("row-ООО «Тестовый поставщик»").click();
+  await ceo.waitForURL(/\/suppliers\/[0-9a-f-]{36}$/);
+  const supplierPath = new URL(ceo.url()).pathname;
+  const ef = ceo.getByTestId("counterparty-edit-form");
+  await ef.getByLabel("Телефон").fill("+992 000 00 00 01");
+  await ef.getByRole("button", { name: "Сохранить" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId("card-fields").getByText("+992 000 00 00 01").waitFor();
+  const a = accountant.page;
+  await a.goto(`${BASE}${supplierPath}`);
+  await a.getByTestId("counterparty-card").getByText("+992 000 00 00 01").waitFor();
+  expect((await a.getByTestId("counterparty-edit-form").count()) === 0, "бухгалтеру показана форма изменения поставщика");
+  expect((await a.request.patch(`${BASE}/api/v1${supplierPath}`, { headers: { "X-CSRFToken": await csrfOf(a) }, data: { phone: "1" } })).status() >= 400, "бухгалтер смог изменить поставщика");
+  await ceo.goto(`${BASE}/settings/users`);
+  await ceo.getByTestId(`user-${USERS.cashier}`).click();
+  await ceo.getByTestId("user-card").getByText(USERS.cashier).first().waitFor();
+  const userPath = new URL(ceo.url()).pathname;
+  await ceo.goto(`${BASE}/receipts`);
+  await ceo.locator('[data-testid^="receipt-link-"]').first().click();
+  await ceo.getByTestId("receipt-card").waitFor();
+  const receiptPath = new URL(ceo.url()).pathname;
+  await ceo.goto(`${projectUrl}/budget`);
+  const of = ceo.getByTestId("overrun-form");
+  await of.getByLabel("Сумма превышения").fill("25");
+  await of.getByLabel("Причина").fill("Учебное превышение");
+  await of.getByRole("button", { name: "Разрешить превышение" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="overrun-row"][data-amount="25.00"]').waitFor();
+  const c = cashier.page;
+  for (const path of [supplierPath, userPath, receiptPath]) expect((await c.request.get(`${BASE}${path}`)).status() === 404, `кассиру открыта ${path}`);
+  for (const path of [supplierPath, userPath.replace("/settings", ""), receiptPath.replace("/receipts", "/customer-receipts")]) expect([403, 404].includes(await apiStatus(c, path)), `API ${path} отвечает кассиру`);
+});
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);
   await ceo.getByTestId(`reset2fa-${USERS.cashier}`).click();

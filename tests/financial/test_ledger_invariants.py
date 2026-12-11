@@ -92,7 +92,8 @@ def test_unbalanced_entry_rejected_by_database_itself(company, ceo):
     with pytest.raises(DatabaseError):
         with transaction.atomic(), connection.cursor() as cur:
             cur.execute(
-                "INSERT INTO ledger_journal_line (id, company_id, entry_id, account_id, side, amount, currency_id, amount_base) "
+                "INSERT INTO ledger_journal_line "
+                "(id, company_id, entry_id, account_id, side, amount, currency_id, amount_base) "
                 "SELECT gen_random_uuid(), company_id, entry_id, account_id, side, 1, currency_id, 1 "
                 "FROM ledger_journal_line WHERE entry_id=%s LIMIT 1",
                 [e.pk],
@@ -250,7 +251,8 @@ def test_concurrent_payments_cannot_double_spend(company, ceo):
     assert results.count("ok") == 3
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT sum(CASE l.side WHEN 'DEBIT' THEN l.amount_base ELSE -l.amount_base END) FROM ledger_journal_line l "
+            "SELECT sum(CASE l.side WHEN 'DEBIT' THEN l.amount_base ELSE -l.amount_base END) "
+            "FROM ledger_journal_line l "
             "JOIN ledger_account a ON a.id = l.account_id WHERE a.code='1020' AND l.company_id=%s",
             [company.pk],
         )

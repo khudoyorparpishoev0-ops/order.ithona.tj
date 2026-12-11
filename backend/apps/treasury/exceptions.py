@@ -51,3 +51,10 @@ class FxLimitExceeded(TreasuryError):
 class NbtNotConfigured(TreasuryError):
     code_name = "fx_source_not_configured"
     http_status = 503
+
+
+class FxRevaluationBackdated(TreasuryError):
+    """Ручная переоценка задним числом при более поздних движениях валюты запрещена (строгий вариант)."""
+
+    code_name = "fx_revaluation_backdated"
+    http_status = 409

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -756,3 +756,104 @@ def opening_source_state(company_id) -> dict:
     else:
         ok = provisional == 0 and historical == 0
     return {"mode": mode, "provisional_entries": provisional, "historical_entries": historical, "invariant_ok": ok}
+
+
+# ---------------------------------------------------------------- сверка истории на 31.12.2026 (чтение и ввод факта)
+
+HISTORY_RECON_DATE = dt.date(HISTORICAL_YEAR, 12, 31)
+RECON_ANALYTICS = ("money_account_id", "counterparty_id", "employee_id")
+
+
+def _calculated_balance(company_id, account, currency, as_of, analytics: dict) -> Decimal:
+    """Расчётный остаток статьи по книге на дату, в валюте статьи и в естественном знаке счёта."""
+    qs = EntryLine.unscoped.filter(company_id=company_id, account_code=account.code, currency=currency,
+                                   entry_date__lte=as_of, **analytics)
+    sums = qs.aggregate(d=Sum("amount", filter=Q(side=Side.DEBIT)), c=Sum("amount", filter=Q(side=Side.CREDIT)))
+    balance = (sums["d"] or Decimal("0.00")) - (sums["c"] or Decimal("0.00"))
+    return balance if account.type in ("ASSET", "EXPENSE") else -balance
+
+
+@transaction.atomic
+def set_history_actuals(*, company_id, actor_id, items: Sequence[dict], as_of: dt.date | None = None) -> list:
+    """Ввод фактических остатков для сверки истории. Учёт не меняется: это данные для сравнения с расчётом."""
+    from .models import HistoryActualBalance
+
+    _require_ceo()
+    as_of = as_of or HISTORY_RECON_DATE
+    codes = {str(i["account"]) for i in items}
+    accounts = {a.code: a for a in Account.unscoped.filter(company_id=company_id, code__in=codes)}
+    saved = []
+    for item in items:
+        account = accounts.get(str(item["account"]))
+        if account is None or account.type not in ("ASSET", "LIABILITY"):
+            raise InvalidLine("Сверяются только статьи активов и обязательств")
+        key = {"as_of": as_of, "account_code": account.code,
+               "currency": str(item.get("currency") or BASE_CURRENCY).upper(),
+               **{f: item.get(f) or None for f in RECON_ANALYTICS}}
+        row = HistoryActualBalance.unscoped.select_for_update().filter(company_id=company_id, **key).first()
+        if row is None:
+            row = HistoryActualBalance(company_id=company_id, **key)
+        row.amount = money(item["amount"])
+        row.note = item.get("note") or ""
+        row.entered_by_id = actor_id
+        row.save()
+        saved.append(row)
+    audit.record("ledger.history_actuals_entered", company_id=company_id, actor_id=actor_id,
+                 object_type="history_reconciliation", object_id=str(as_of), data={"items": len(saved)})
+    return saved
+
+
+def history_reconciliation(company_id, as_of: dt.date | None = None) -> dict:
+    """Сверка истории: по каждой введённой статье — расчётный остаток по книге, фактический и расхождение."""
+    from .models import HistoryActualBalance
+
+    _require_ceo()
+    as_of = as_of or HISTORY_RECON_DATE
+    rows = list(HistoryActualBalance.unscoped.filter(company_id=company_id, as_of=as_of)
+                .order_by("account_code", "currency", "money_account_id", "counterparty_id", "employee_id"))
+    accounts = {a.code: a for a in Account.unscoped.filter(company_id=company_id,
+                                                           code__in={r.account_code for r in rows})}
+    items = []
+    for r in rows:
+        analytics = {f: getattr(r, f) for f in RECON_ANALYTICS if getattr(r, f)}
+        calculated = _calculated_balance(company_id, accounts[r.account_code], r.currency, as_of, analytics)
+        items.append({"id": str(r.pk), "account": r.account_code, "currency": r.currency,
+                      **{f: (str(getattr(r, f)) if getattr(r, f) else None) for f in RECON_ANALYTICS},
+                      "calculated": calculated, "actual": r.amount, "difference": r.amount - calculated,
+                      "note": r.note})
+    approved = JournalEntry.unscoped.filter(company_id=company_id, operation_type="HISTORY_RECONCILIATION",
+                                            status=EntryStatus.POSTED, reversal_of__isnull=True).count()
+    return {"as_of": as_of, "items": items, "open_differences": sum(1 for i in items if i["difference"]),
+            "reconciliation_entries": approved, "mode": opening_source_state(company_id)["mode"]}
+
+
+def history_summary(company_id) -> dict:
+    """Сводка исторического учёта 2026: источник остатков, число проводок по признаку документального
+    подтверждения, пакеты импорта, закрыт ли год."""
+    _require_ceo()
+    state = opening_source_state(company_id)
+    hist = JournalEntry.unscoped.filter(company_id=company_id, is_historical=True, status=EntryStatus.POSTED,
+                                        reversal_of__isnull=True)
+    by_doc = {r["doc_confirmation"]: r["n"] for r in hist.values("doc_confirmation").annotate(n=Count("id"))}
+    year = FiscalPeriod.unscoped.filter(company_id=company_id, period_type=PeriodType.YEAR,
+                                        start_date=dt.date(HISTORICAL_YEAR, 1, 1)).first()
+    return {**state, "year": HISTORICAL_YEAR,
+            "confirmed_entries": by_doc.get("CONFIRMED", 0), "unconfirmed_entries": by_doc.get("UNCONFIRMED", 0),
+            "not_applicable_entries": by_doc.get("NOT_APPLICABLE", 0),
+            "import_batches": hist.exclude(import_batch_id__isnull=True).values("import_batch_id").distinct().count(),
+            "reconciliation_entries": hist.filter(operation_type="HISTORY_RECONCILIATION").count(),
+            "year_closed": bool(year and year.status == PeriodStatus.CLOSED)}
+
+
+def provisional_balances(company_id) -> list[dict]:
+    """Действующие временные начальные остатки (OPENING_PROVISIONAL) по объектам учёта."""
+    _require_ceo()
+    out = []
+    for entry in _active_provisional(company_id).order_by("entry_date", "number"):
+        for ln in EntryLine.unscoped.filter(company_id=company_id, entry=entry).exclude(
+                account_code=OPENING_EQUITY).order_by("line_no"):
+            out.append({"entry_id": str(entry.pk), "number": entry.number, "date": entry.entry_date,
+                        "scope_id": entry.source_id and str(entry.source_id), "account": ln.account_code,
+                        "side": ln.side, "currency": ln.currency, "amount": ln.amount, "amount_base": ln.amount_base,
+                        **{f: (str(getattr(ln, f)) if getattr(ln, f) else None) for f in RECON_ANALYTICS}})
+    return out

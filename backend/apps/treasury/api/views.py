@@ -43,8 +43,8 @@ class MoneyAccountsView(Section):
         u = request.user
         return page(request, selectors.visible_accounts(u.company_id, u.pk), s.account_out)
 
+    @ceo_idempotent
     def post(self, request):
-        ceo_or_404()
         step_up(request, self)
         d = valid(s.MoneyAccountCreate, request)
         acc = services.create_money_account(**ctx(request), **d)

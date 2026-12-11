@@ -76,3 +76,30 @@ class HistoryReconciliationApproveView(Base):
         entries = services.approve_history_reconciliation(
             **ctx(request), items=[s.to_line(i) for i in d["items"]], reason=d["reason"], idempotency_key=key)
         return ok({"entries": [s.entry_out(e) for e in entries]}, status=201)
+
+
+class HistorySummaryView(Base):
+    def get(self, request):
+        ceo_or_404()
+        return ok(services.history_summary(request.user.company_id))
+
+
+class ProvisionalBalancesView(Base):
+    def get(self, request):
+        ceo_or_404()
+        return ok({"results": services.provisional_balances(request.user.company_id)})
+
+
+class HistoryReconciliationView(Base):
+    """Сверка на 31.12.2026: чтение (расчёт / факт / расхождение) и ввод фактических остатков. Только директор."""
+
+    def get(self, request):
+        ceo_or_404()
+        return ok(services.history_reconciliation(request.user.company_id))
+
+    def put(self, request):
+        ceo_or_404()
+        step_up(request, self)
+        d = valid(s.HistoryActualsIn, request)
+        services.set_history_actuals(**ctx(request), items=d["items"])
+        return ok(services.history_reconciliation(request.user.company_id))

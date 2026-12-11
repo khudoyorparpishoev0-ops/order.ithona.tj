@@ -664,8 +664,12 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
 
 @transaction.atomic
 def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit_line: Line, operation_type,
-                       entry_date, idempotency_key, description=""):
-    """Поступление на счёт: Дт денежный счёт / Кт переданная строка (аванс заказчика, возврат поставщика…)."""
+                       entry_date, idempotency_key, description="", source_type="", source_id=None):
+    """Поступление на счёт: Дт денежный счёт / Кт переданная строка (аванс заказчика, возврат поставщика…).
+
+    `source_type`/`source_id` — объект-владелец проводки (например, "payment_request" для возврата поставщика):
+    по нему при сторно вызывается обработчик владельца (`adjustments.hooks.register_reversal_handler`).
+    """
     amount = _positive(amount)
     acc = _operate_account(company_id, actor_id, money_account_id)
     if credit_line.side != "CREDIT" or credit_line.currency != acc.currency or money(credit_line.amount) != amount:
@@ -687,7 +691,8 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
     replay = _posted_before(company_id, idempotency_key)
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
-        idempotency_key=idempotency_key, description=description, lines=[debit, credit_line])
+        idempotency_key=idempotency_key, description=description, source_type=source_type or "",
+        source_id=source_id, lines=[debit, credit_line])
     if not replay:
         _audit_entry("treasury.money_received", company_id, actor_id, entry, money_account_id=str(acc.pk))
     return entry

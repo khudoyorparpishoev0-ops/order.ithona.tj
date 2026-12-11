@@ -45,7 +45,7 @@
 | `TRANSFER_DISC_LOSS` | Решение CEO: разница — потеря | 6090 | 1040 | — | По утверждённой корректировке |
 | `TRANSFER_DISC_EMPLOYEE` | Решение CEO: разница числится за сотрудником | 1100 | 1040 | сотрудник | По утверждённой корректировке; далее возврат или удержание из зарплаты |
 | — | Отмена до проведения (`CANCELLED`) | — | — | — | Возможна только из `CREATED`; проводок нет |
-| `TRANSFER_REVERSE` | Получатель отказался принять (сумма 0), CEO вернул деньги отправителю | Деньги-источник | 1040 | — | Сторно `TRANSFER_SEND` по корректировке |
+| `TRANSFER_DISC_RETURN` (отказ получателя) | Получатель отказался принять: фиксируется `DISCREPANCY` с фактической суммой 0, CEO возвращает деньги отправителю | Деньги-источник | 1040 | — | По утверждённой корректировке. Отдельного кода `TRANSFER_REVERSE` в реализации нет: счета те же, используется `TRANSFER_DISC_RETURN` |
 
 Применяется для: 1005 → 1020, 1010 ↔ 1020, касса ↔ банк (внесение/снятие наличных), банк ↔ банк. Валютные передачи — по балансовой стоимости, без курсового результата. Сторону 1005 и 1010 подтверждает CEO; кассир видит отправителем «Генеральный директор» без указания счёта-источника.
 
@@ -437,7 +437,7 @@
 | Группа | Коды |
 |---|---|
 | Заказчики (раздел 1) | `CUST_ADVANCE`, `REVENUE_ACCEPT`, `ADVANCE_OFFSET`, `CUST_PAYMENT`, `CUST_REFUND_ADV`, `CUST_REFUND_REV`, `OTHER_INCOME` |
-| Передачи (раздел 2) | `TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE`, `TRANSFER_REVERSE`, `TRANSFER_INSTANT` |
+| Передачи (раздел 2) | `TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE` (не реализован, ждёт решения по счёту 1110), `TRANSFER_INSTANT` |
 | Подотчёт (раздел 3) | `ADV_ISSUE_SEND`, `ADV_ISSUE_RECEIVE`, `ADV_ISSUE_BANK`, `ADV_ISSUE_CEO`, `ADV_RETURN_SEND`, `ADV_RETURN_RECEIVE` |
 | Оплаты (раздел 4) | `PAY_CASHIER`, `PAY_ACCOUNTABLE`, `PAY_BANK`, `PAY_HOME`, `PAY_CEO`, `SUP_OFFSET` |
 | Признание расхода (раздел 5) | `EXPENSE_RECOGNIZE`, `EXPENSE_RECOGNIZE_CEO`, `PURCHASE_ON_CREDIT`, `ASSET_RECOGNIZE` |

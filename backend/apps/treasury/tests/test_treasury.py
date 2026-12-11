@@ -407,6 +407,15 @@ def test_pay_and_receive(company, ceo, users, acc):
         entry = services.receive_to_account(**a)
         assert services.receive_to_account(**a).pk == entry.pk  # идемпотентно
     assert entry.is_confidential and bal(acc.onhand) == D("900.00")  # аванс заказчика — не доход, счёт 2020
+    assert entry.source_type == "" and entry.source_id is None  # без владельца — как раньше
+    with as_user(ceo):  # возврат поставщика несёт признак заявки: при сторно вызывается обработчик владельца
+        refund = services.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.onhand.pk, amount=D("50.00"),
+            operation_type="SUP_REFUND_CASH", entry_date=TODAY, idempotency_key=key(),
+            credit_line=Line("1210", "CREDIT", D("50.00"), counterparty_id=cp, payment_request_id=req),
+            source_type="payment_request", source_id=req)
+    assert refund.source_type == "payment_request" and refund.source_id == req
+    assert bal(acc.onhand) == D("950.00")
     fund(ceo, acc.office, "500.00")
     with as_user(cashier):
         a = {"company_id": company.pk, "actor_id": cashier.pk, "money_account_id": acc.office.pk,

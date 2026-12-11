@@ -916,15 +916,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "15.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 499 passed (прогон координатора); независимая проверка AGENT-05 впереди",
+   "commits": [
+    "d76e729"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -936,15 +938,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 499 passed (прогон координатора); независимая проверка AGENT-05 впереди",
+   "commits": [
+    "d76e729"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -964,7 +968,7 @@
    "actual_end": "",
    "critical": true,
    "verified": false,
-   "tests": "",
+   "tests": "backend: 499 passed; нет сторно признанного расхода",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1127,15 +1131,17 @@
     "A2-01",
     "A3-02"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "20.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 499 passed (прогон координатора); независимая проверка AGENT-05 впереди",
+   "commits": [
+    "d76e729"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

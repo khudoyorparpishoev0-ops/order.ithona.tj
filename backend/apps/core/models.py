@@ -140,3 +140,21 @@ class Sequence(CompanyScopedModel):
 
     def __str__(self):
         return f"{self.key}/{self.year}={self.value}"
+
+
+class IdempotencyRecord(CompanyScopedModel):
+    """Сохранённый ответ командного POST: (компания, ключ) → отпечаток запроса и ответ."""
+
+    key = models.CharField(max_length=128)
+    fingerprint = models.CharField(max_length=64)
+    response_status = models.PositiveSmallIntegerField()
+    response_body = models.JSONField(null=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "core_idempotency_record"
+        constraints = [models.UniqueConstraint(fields=["company", "key"], name="idempotency_key_unique")]
+
+    def __str__(self):
+        return f"idem:{self.key}"

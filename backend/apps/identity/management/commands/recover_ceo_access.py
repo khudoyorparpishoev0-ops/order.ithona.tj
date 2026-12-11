@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.rls import rls_context
-from apps.identity import mfa, sessions
+from apps.identity import backends, mfa, sessions
 from apps.identity.models import Role, User
 
 
@@ -70,12 +70,17 @@ class Command(BaseCommand):
 
     @staticmethod
     def _find_ceo(email):
-        qs = User.objects.filter(role=Role.CEO, is_active=True)
         if email:
-            qs = qs.filter(email=email.strip().lower())
-        found = list(qs[:2])
+            # Узкий путь (функция БД): работает и под ролью приложения, когда RLS скрывает таблицу.
+            user = backends.find_by_email(email)
+            found = [user] if user is not None and user.role == Role.CEO and user.is_active else []
+        else:
+            found = list(User.objects.filter(role=Role.CEO, is_active=True)[:2])
         if not found:
-            raise CommandError("Активный генеральный директор не найден (учётные записи командой не создаются)")
+            raise CommandError(
+                "Активный генеральный директор не найден (учётные записи командой не создаются; "
+                "под ролью приложения укажите --email)"
+            )
         if len(found) > 1:
             raise CommandError("Найдено несколько директоров: укажите --email")
         return found[0]

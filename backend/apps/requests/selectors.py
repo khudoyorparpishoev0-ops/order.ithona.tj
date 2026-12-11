@@ -21,8 +21,11 @@ CENT = Decimal("0.01")
 
 def visible_requests():
     """CEO — все; бухгалтер — свои и назначенные; кассир — утверждённые открытые и свои; остальные — свои."""
+    return visible_requests_for(current_role(), current_user_id())
+
+
+def visible_requests_for(role, uid):
     qs = PaymentRequest.objects.all()
-    role, uid = current_role(), current_user_id()
     if role == "CEO":
         return qs
     own = Q(initiator_id=uid) | Q(responsible_id=uid)

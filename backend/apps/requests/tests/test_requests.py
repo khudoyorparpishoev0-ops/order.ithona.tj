@@ -15,7 +15,19 @@ from apps.requests import selectors, services
 from apps.requests.models import ApprovalEvent, ExpenseRecognition, Payment, PaymentRequest
 from apps.treasury.models import Reservation
 
-from .conftest import TODAY, D, add_doc, approved_request, as_user, bal, key, make_request, pay, verify
+from .conftest import (
+    PDF,
+    TODAY,
+    D,
+    add_doc,
+    approved_request,
+    as_user,
+    bal,
+    key,
+    make_request,
+    pay,
+    verify,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -357,13 +369,13 @@ def test_contract_and_payment_proof_do_not_recognize_expense(env):
 
 def test_duplicate_document_and_controlled_allocation(env):
     a, b = approved_request(env), approved_request(env, amount="5000.00")
-    sha = "ab" * 32
-    first = add_doc(env, env.accountant, a, "7000.00", number="Н-100", document_amount=D("10000.00"), file_sha256=sha)
+    scan = PDF + b"scan-1"
+    first = add_doc(env, env.accountant, a, "7000.00", number="Н-100", document_amount=D("10000.00"), content=scan)
     with pytest.raises(DomainError) as e:
         add_doc(env, env.accountant, b, "100.00", number="Н-100")  # те же реквизиты (T-12 без AI)
     assert code(e) == "duplicate_document"
     with pytest.raises(DomainError) as e:
-        add_doc(env, env.accountant, b, "100.00", file_sha256=sha)  # тот же файл
+        add_doc(env, env.accountant, b, "100.00", content=scan)  # тот же файл (хеш считает сервер)
     assert code(e) == "duplicate_document"
     source = first.document_id
     with as_user(env.accountant):

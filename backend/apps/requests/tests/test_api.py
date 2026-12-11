@@ -5,7 +5,7 @@ import pytest
 
 from apps.requests.models import PaymentRequest
 
-from .conftest import TODAY, approved_request, make_request
+from .conftest import TODAY, approved_request, make_request, upload_file
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/payment-requests"
@@ -45,6 +45,7 @@ def test_full_flow_over_http(env, api_client_for):
                                                      "amount": "0.01"}, format="json", **idem())
     assert too_much.status_code == 422 and too_much.json()["error"]["code"] == "exceeds_approved_amount"
     doc = requester.post(f"{URL}/{pk}/documents", {"doc_type": "WAYBILL", "number": "Н-1", "amount": "9000.00",
+                                                   "file_ids": [str(upload_file(env.requester).pk)],
                                                    "document_date": str(TODAY), "received_on": str(TODAY)},
                          format="json", **idem())
     assert doc.status_code == 201 and doc.json()["document"]["verification_status"] == "PENDING_VERIFICATION"
@@ -64,6 +65,7 @@ def test_full_flow_over_http(env, api_client_for):
         "missing_required_documents"]  # нужен ещё чек/платёжный документ
     proof = requester.post(f"{URL}/{pk}/documents", {"doc_type": "CASH_RECEIPT", "number": "Ч-1",
                                                      "amount": "9000.00", "document_date": str(TODAY),
+                                                     "file_ids": [str(upload_file(env.requester).pk)],
                                                      "confirms_receipt": False}, format="json", **idem())
     ceo.post(f"{URL}/{pk}/documents/{proof.json()['document']['id']}/verify", {"result": "VERIFIED"},
              format="json", **idem())

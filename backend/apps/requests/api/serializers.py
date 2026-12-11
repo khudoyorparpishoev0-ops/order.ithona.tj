@@ -2,6 +2,7 @@
 from rest_framework import serializers
 
 from apps.core.context import current_role
+from apps.documents.models import StoredFile
 from apps.expenses.models import BudgetItem, DocType
 from apps.requests import selectors, services
 from apps.requests.models import Priority
@@ -72,8 +73,8 @@ class RefundIn(serializers.Serializer):
 
 class DocumentIn(serializers.Serializer):
     source_document_id = serializers.UUIDField(required=False)
-    document_id = serializers.UUIDField(required=False, allow_null=True)
-    file_sha256 = serializers.RegexField(r"^[0-9a-f]{64}$", required=False, allow_blank=True)
+    # Файлы загружаются заранее через POST /documents/files; контрольную сумму считает сервер.
+    file_ids = serializers.ListField(child=serializers.UUIDField(), required=False, max_length=20)
     doc_type = serializers.ChoiceField(choices=DocType.choices, required=False)
     number = serializers.CharField(max_length=64, required=False, allow_blank=True)
     document_date = serializers.DateField(required=False)
@@ -87,7 +88,13 @@ class DocumentIn(serializers.Serializer):
     def validate(self, attrs):
         if not attrs.get("source_document_id") and not (attrs.get("doc_type") and attrs.get("document_date")):
             raise serializers.ValidationError("Нужны doc_type и document_date либо source_document_id")
+        if not attrs.get("source_document_id") and not attrs.get("file_ids"):
+            raise serializers.ValidationError({"file_ids": "Прикрепите файл документа"})
         return attrs
+
+
+class AssignIn(serializers.Serializer):
+    responsible_id = serializers.UUIDField()
 
 
 class VerifyIn(serializers.Serializer):
@@ -157,7 +164,9 @@ def allocation_out(a) -> dict:
             "received_on": a.received_on, "fact_date": rec.fact_date if rec else None,
             "confirms_receipt": a.confirms_receipt, "verification_status": a.status,
             "verified_by": a.verified_by_id and str(a.verified_by_id), "verified_at": a.verified_at,
-            "registered_by": str(a.registered_by_id), "comment": a.comment}
+            "registered_by": str(a.registered_by_id), "comment": a.comment,
+            "files": [{"id": str(f.pk), "name": f.original_name, "size": f.size, "mime": f.mime}
+                      for f in StoredFile.objects.filter(document_id=d.document_id).order_by("created_at")]}
 
 
 def recognition_out(r) -> dict:

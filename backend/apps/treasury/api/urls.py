@@ -28,5 +28,9 @@ urlpatterns = [
     path("cash-reconciliations/<uuid:pk>/request-adjustment", v.ReconciliationAdjustmentView.as_view(),
          name="cash-reconciliation-adjustment"),
     path("fx-exchanges", v.FxExchangesView.as_view(), name="fx-exchanges"),
+    path("fx-rates", v.FxRatesView.as_view(), name="fx-rates"),
+    path("fx-rates/sync", v.FxRatesSyncView.as_view(), name="fx-rates-sync"),
+    path("fx-revaluations", v.FxRevaluationsView.as_view(), name="fx-revaluations"),
+    path("fx-revaluations/preview", v.FxRevaluationPreviewView.as_view(), name="fx-revaluation-preview"),
     path("fx-exchanges/quote", v.FxQuoteView.as_view(), name="fx-exchange-quote"),
 ]

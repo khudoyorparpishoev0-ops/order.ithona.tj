@@ -64,3 +64,28 @@ def test_two_concurrent_approvals_do_not_exceed_budget(env):
     failed = [r for r in results if isinstance(r, Exception)]
     assert len(failed) == 1 and failed[0].code == "budget_exceeded", results  # лимит статьи 50 000
     assert selectors.budget_occupancy(env.project.pk, "MATERIALS") == D("30000.00")
+
+
+def test_concurrent_approvals_without_budget_line_are_serialized(env):
+    """Статьи TRANSPORT в бюджете нет: блокировать строку нельзя, очередь держит блокировка бюджета."""
+    ceo = env.ceo
+    pair = [make_request(env, env.accountant, "1000.00", budget_item="TRANSPORT") for _ in range(2)]
+    for r in pair:
+        with as_user(env.accountant):
+            services.submit(r.pk)
+
+    def approve(pk):
+        def run():
+            with rls_context(env.company.pk, ceo.pk, "CEO"):
+                return services.approve(pk, allow_budget_overrun=True, overrun_reason="нет статьи в бюджете")
+        return run
+
+    results = run_parallel([approve(pair[0].pk), approve(pair[1].pk)])
+    assert all(isinstance(r, tuple) for r in results), results
+    from apps.projects.models import BudgetOverrunApproval
+
+    amounts = sorted(BudgetOverrunApproval.unscoped.filter(project=env.project, budget_item="TRANSPORT")
+                     .values_list("amount", flat=True))
+    # второе утверждение увидело первое: разрешённое превышение покрывает обе заявки, а не одну
+    assert amounts == [D("1000.00"), D("2000.00")]
+    assert selectors.budget_occupancy(env.project.pk, "TRANSPORT") == D("2000.00")

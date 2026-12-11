@@ -36,7 +36,9 @@ FINANCIAL_KEYS = {
 }  # fmt: skip
 
 ROUTES = {(r.name, m.upper()): r for r in api_routes() for m in r.methods}
-ID_KEYS = sorted(k for k in MATRIX if "obj" in MATRIX[k])
+# Только маршруты модулей AGENT-03 (их ключи — шаблоны путей); казначейство — в test_confidentiality_treasury.py
+A03 = {k: v for k, v in MATRIX.items() if k[0].startswith("api/v1/")}
+ID_KEYS = sorted(k for k in A03 if "obj" in A03[k])
 NON_CEO = [r for r in ROLES if r != "CEO"]
 
 
@@ -101,7 +103,7 @@ def test_closed_collections_answer_like_unknown_route_family(role, api_client_fo
     """Закрытые списки и создание: 404 без данных, тело не зависит от того, есть ли объекты."""
     client = api_client_for(role)
     before = {}
-    keys = [k for k in sorted(MATRIX) if "obj" not in MATRIX[k] and MATRIX[k]["access"] != PUBLIC
+    keys = [k for k in sorted(A03) if "obj" not in MATRIX[k] and MATRIX[k]["access"] != PUBLIC
             and access_for(MATRIX[k], role) != ALLOW and not k[0].startswith("auth-")]  # fmt: skip
     for key in keys:
         before[key] = call(client, key[1], ROUTES[key].path, MATRIX[key].get("body"))
@@ -129,7 +131,7 @@ def test_denied_writes_change_nothing(api_client_for, users, company):
     before = snapshot()
     for role in ("CASHIER", "CHIEF_ENGINEER", "REQUESTER"):
         client = api_client_for(role)
-        for key in sorted(MATRIX):
+        for key in sorted(A03):
             entry = MATRIX[key]
             if key[1] == "GET" or key[0].startswith("auth-") or access_for(entry, role) == ALLOW:
                 continue

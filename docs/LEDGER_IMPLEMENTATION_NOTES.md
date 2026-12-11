@@ -188,3 +188,46 @@ def has_sufficient_funds(*, company_id, currency, amount) -> bool               
 - Проверка свежей резервной копии перед заменой источника остатков: сервис принимает только ссылку на копию (`backup_reference`), саму копию не проверяет.
 - Маршруты `/history/reconciliation/approve`, `/history/switch-opening-source`: сервис есть, API появится вместе с импортом истории.
 - Заголовок `Idempotent-Replay`, лимиты обмена валют, `/fx-revaluations`.
+
+## 9. Валюта, закрытие года, API истории, точки расширения (реализовано 11.12.2026, волна 3)
+
+### 9.1. Для AGENT-03 (`accountable`, `requests`, `receivables`)
+
+- `treasury.selectors.transfer_state(company_id, transfer_id) -> TransferInfo | None`, `transfer_states(company_id, ids) -> dict` — состояние передачи **без счетов и участников** (`id, number, kind, status, currency, amount, received_amount, payment_request_id, sent_at, confirmed_at, discrepancy_resolution, resolved_at`). От роли не зависит; права на показ связанной записи проверяет вызывающий модуль. Конфиденциальную передачу RLS по-прежнему скрывает от не-CEO (вернётся `None`).
+- `treasury.hooks.register_transfer_listener(fn(event, info))` — событие `SENT | RECEIVED | DISCREPANCY | CANCELLED | RESOLVED` в транзакции команды; исключение слушателя откатывает команду. Статус выдачи под отчёт можно обновлять слушателем, даже если передачу подтвердили напрямую через API казначейства.
+- `treasury.services.pay_out_from_account(*, company_id, actor_id, money_account_id, amount, debit_line, operation_type, entry_date, idempotency_key, description="", approved_by_id=None, source_type="", source_id=None)` — выплата Дт переданная строка / Кт деньги (зеркало `receive_to_account`). Разрешённые типы — `PAYOUT_OPS` (`CUST_REFUND_ADV`, `CUST_REFUND_REV`, `TAX_PAY`, `BANK_FEE`, `PAYROLL_*`, `LOAN_*`, `OWNER_LOAN_REPAY`, `DIR_*`). Для валютного счёта разница между стоимостью погашаемой статьи и балансовой стоимостью денег идёт на 4030/6050. Возврат аванса заказчику следует перевести на этот сервис вместо прямого `post_entry`.
+- Существующие сигнатуры не менялись.
+
+### 9.2. Курсы и переоценка (`treasury/fx.py`)
+
+- `record_rate` (только CEO, `MANUAL`), `list_rates`, `rate_row`; записи курса только добавляются. `NbtRateLoader` — каркас без сетевого вызова (`set_nbt_loader`), `sync_nbt_rates` без настроенного загрузчика отвечает `fx_source_not_configured`.
+- `revalue(company_id, actor_id, as_of, idempotency_key, currencies=None)` — по одной проводке `FX_REVAL_GAIN`/`FX_REVAL_LOSS` на статью (`amount = 0`, `amount_base = Δ`), статьи: 1005–1040, 1100, 1200, 2010, 2040, 2041, 2050; 1210 и 2020 не переоцениваются. Запись `FxRevaluation` неизменяема, видна только CEO.
+- Переоценка **не сторнируется** в следующем периоде (FINANCIAL_MODEL п. 3.5): меняется балансовая стоимость. Ошибочный курс исправляется новой записью курса и новой переоценкой; сторно корректировкой запрещено.
+- Закрытие месяца выполняет переоценку на последний день (`ledger.hooks.register_close_action`); нет курса при валютных остатках — блокирующий пункт `fx_rate_missing`, курс не на дату закрытия — неблокирующий `fx_rate_stale`.
+- Строка с `amount = 0` не считается движением закрытого дня кассы (сверка фиксирует фактический остаток в валюте, переоценка его не меняет).
+- Лимиты обмена: `CompanySettings.fx_exchange_limit_per_operation` / `_per_day`. Строгий вариант до решения директора: пока хотя бы один не задан, обмен выполняет только CEO.
+
+### 9.3. Закрытие года
+
+- `close_period(YEAR)` проводит `YEAR_CLOSE` датой 31.12: сальдо счетов доходов и расходов (по каждому набору аналитик) и сальдо 3090 сворачиваются на 3020. Проводка конфиденциальна (полный результат года), как и её сторно.
+- После переоткрытия года прежняя `YEAR_CLOSE` сторнируется и строится заново при повторном закрытии. Сторно корректировкой запрещено.
+- 2026 год не закрывается, пока источник остатков `PROVISIONAL` (пункт `opening_source_provisional`): иначе закрытие свернуло бы временные остатки.
+
+### 9.4. API истории и резервная копия
+
+- `POST /history/switch-opening-source` (CEO, step-up, `Idempotency-Key`): `import_batch_id`, `reason`, `backup_reference`, `historical_entries[]`, `reconciliation_entries[]`, `expected_balances[]` (контроль вызывающего: счёт, валюта, остаток в валюте со знаком дебета). Несовпадение — `422 opening_source_conflict`, ничего не меняется.
+- `POST /history/reconciliation/approve` (CEO, step-up): `reason`, `items[]` — строки доведения до факта; корреспонденция 3090, дата 31.12.2026. Доступно только после замены (до неё расхождения входят в пакет).
+- `backup_reference` — имя каталога копии в `BACKUP_DIR`. `ledger.backup_check.verify_backup` проверяет манифест `fin-backup/1`: база та же, копия не старше 24 ч, размер и sha256 каждого файла. Иначе `422 backup_not_verified`. Расшифровка и пробное восстановление остаются за `infra/backup/verify.sh` с ключом.
+
+### 9.5. Прочее
+
+- Командные POST treasury/ledger/adjustments обёрнуты `core.idempotency`: повтор отдаёт сохранённый ответ с заголовком `Idempotent-Replay: true`; тот же ключ с другим запросом — `409 idempotency_key_reused`; отказ не запоминается.
+- `/treasury/summary`: `balance_on_accounts`, `in_transit`, `balance_with_transit`; `balance_total` = `balance_on_accounts` (совместимость).
+- Новые маршруты для матрицы прав (AGENT-05): `GET /fx-rates` (все роли), `POST /fx-rates`, `POST /fx-rates/sync`, `GET|POST /fx-revaluations`, `GET /fx-revaluations/preview`, `POST /history/switch-opening-source`, `POST /history/reconciliation/approve` (только CEO, остальным 404).
+
+### 9.6. Не реализовано / ограничения
+
+- Переоценка задним числом считает остатки по книге на дату; если после этой даты валюта уже выбыла, поправка стоимости ляжет на текущий остаток и выровняется следующей переоценкой.
+- `YEAR_CLOSE` внутри пакета замены источника остатков (ACCOUNTING_RULES §13) не выполняется: 2026 год закрывается отдельной командой после замены.
+- Загрузчик НБТ — только каркас; фоновая задача по расписанию не подключена.
+- `TRANSFER_DISC_EMPLOYEE`, `CASH_SHORTAGE_EMPLOYEE` ждут решения по счёту 1110.

@@ -270,9 +270,9 @@ class DocumentAllocation(CompanyScopedModel):
     class Meta:
         db_table = "requests_document_allocation"
         constraints = [
-            models.UniqueConstraint(fields=["document", "request"], name="allocation_document_request_unique"),
-            models.UniqueConstraint(fields=["company", "idempotency_key"], name="allocation_idem_unique"),
-            models.CheckConstraint(condition=models.Q(amount__gt=0), name="allocation_amount_positive"),
+            models.UniqueConstraint(fields=["document", "request"], name="request_allocation_document_unique"),
+            models.UniqueConstraint(fields=["company", "idempotency_key"], name="request_allocation_idem_unique"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="request_allocation_amount_positive"),
         ]
         ordering = ["created_at", "id"]
 

@@ -140,7 +140,7 @@ def test_lookup_for_all_roles_has_no_financial_fields(api_client_for, company, p
     rows = resp.json()["results"]
     assert all(set(r) == {"id", "name"} for r in rows)
     assert {r["id"] for r in rows} == {str(project.pk), str(active.pk)}
-    assert "100" not in resp.content.decode()
+    assert "100.00" not in resp.content.decode() and "amount" not in resp.content.decode()
 
 
 def test_anonymous_and_no_mfa_rejected(anon_client, api_client_for, project):
@@ -227,7 +227,7 @@ def test_services_refuse_non_ceo(company, project, users):
         ):
             with pytest.raises(DomainError) as err:
                 call()
-            assert err.value.code == "forbidden"
+            assert err.value.code == "not_found" and err.value.status_code == 404
 
 
 # ================= договоры =================

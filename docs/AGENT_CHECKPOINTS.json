@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-11T22:13:15+00:00",
- "integration_head": "8337ca2",
+ "generated": "2026-12-11T22:30:11+00:00",
+ "integration_head": "e492312",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "eb5ca96",
-   "head_subject": "identity: RLS на дочерних таблицах; documents: очистка осиротевших файлов; core: рендерер без float; A1-09: nginx, production compose, secret scan, аудит зависимостей в CI; документация интерфейсов",
+   "head": "88f4743",
+   "head_subject": "Add gunicorn dependency for production compose",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
@@ -94,9 +94,9 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "8b8a04a",
-   "head_subject": "A2-08: лимиты обмена из CompanySettings (строгий вариант), заметки реализации, контрольная точка",
-   "ahead_of_integration": "3",
+   "head": "1864433",
+   "head_subject": "A2: обработчик владельца при сторно по корректировке; сквозной сценарий пилот → история → закрытие 2026",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
@@ -137,9 +137,9 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "74dd665",
-   "head_subject": "Merge branch 'claude/magical-pasteur-brkj49' into agent/03-business-finance",
-   "ahead_of_integration": "2",
+   "head": "d76e729",
+   "head_subject": "R-03/R-02/A3: серверные документы, D-06/D-07/D-08, синхронизация подотчёта с казначейством, чек-лист закрытия периода, печатная форма, назначение ответственного",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
@@ -154,7 +154,7 @@
      "R-03 document closure (registration, verification -> expense recognition, auto offset, close with accountant limit)",
      "A3-03 receivables (customer receipts via 1005/bank, work acceptance with auto offset, customer refund)"
     ],
-    "current_task": null,
+    "current_task": "нет (пакет 2 сдан)",
     "changed_paths": [
      "backend/apps/requests/",
      "backend/apps/accountable/",
@@ -189,13 +189,22 @@
      "notifications to CEO (module notifications not yet present) - audit events are written instead",
      "accountable mirrors treasury transfer status only via its own endpoints; direct treasury confirm leaves mirror stale"
     ],
-    "next_action": "integrate with documents module after AGENT-01 merge; RBAC matrix rows for new routes (AGENT-05)"
+    "next_action": "После приёмки координатором — сторно признания расхода совместно с AGENT-02",
+    "last_completed_task": "Интеграция заявок с хранилищем documents; D-06/D-07/D-08; синхронизация подотчёта; чек-лист закрытия периода; печатная форма; assign",
+    "remaining_tasks": [
+     "Сторно признанного расхода и оплаты по корректировке (нужен механизм в adjustments для объектов заявки)",
+     "Команды reopen, request-additional-approval",
+     "Просрочка дебиторки по срокам этапов",
+     "Возврат заказчику в валюте",
+     "Модули T2: payables, loans, payroll, recurring, director, catalog"
+    ],
+    "test_results": "backend полный прогон: 456 passed, 2 failed (устаревшие ожидания сида, исправлены); после исправления затронутые модули + tests/financial/test_budget_control_independent.py --runxfail: 106 passed; ruff: All checks passed; makemigrations --check: No changes detected"
    }
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "8337ca2",
-   "head_subject": "A4-04/A4-05a: requires_credential_change, сценарий заявок в e2e-real, API_SPECIFICATION v0.6, контрольная точка",
+   "head": "88f4743",
+   "head_subject": "Add gunicorn dependency for production compose",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
@@ -267,20 +276,21 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "2ce63b9",
-   "head_subject": "Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49",
+   "head": "f811508",
+   "head_subject": "AGENT-05: independent acceptance of ledger and treasury",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-12",
     "branch": "agent/05-ai-audit-qa",
     "current_task": null,
-    "last_completed": "Независимая приёмка модулей AGENT-03 (counterparties, expenses, projects): матрица RBAC для 38 новых пар маршрут×метод, тесты конфиденциальности, бюджетного контроля, параллельности; регистрация маркеров для совместного запуска",
+    "last_completed": "Независимая приёмка ledger и treasury (AGENT-02): инварианты книги и касс, конкурентность, конфиденциальность 1005/1010, матрица RBAC для identity и treasury; находки D-09…D-18",
     "remaining": [
-     "A5-01: первый реальный прогон tests/financial после сдачи apps.ledger (подгонка имён под факт. код)",
-     "A5-03: пополнять rbac_matrix.py с каждым новым маршрутом; объектный уровень; прогон под соединением fin_app",
-     "A5-02a независимые тесты сценариев T1",
-     "A5-10: production-контур копий после AGENT-01",
+     "A5-03: матрица RBAC для requests/accountable/documents/receivables по мере сдачи",
+     "Занятость бюджета №28 и резерв на настоящих заявках",
+     "Снять xfail после исправления D-06, D-09…D-17",
+     "Прогон под отдельным соединением fin_app",
+     "A5-10: production-контур копий",
      "A5-09a e2e"
     ],
     "changed_files": [
@@ -290,10 +300,9 @@
      "docs/AUDIT_FINDINGS.md",
      "docs/checkpoints/agent-05.json"
     ],
-    "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки модулей AGENT-03)",
-    "test_results": "12.12.2026 02:11: 371 passed, 3 skipped, 2 xfailed in 211.42s (pytest -q ../tests); совместно с backend: 512 passed, 3 skipped, 2 xfailed; 0 из 72 сценариев закрыто полностью, T-10/T-33/T-36/T-39 частично",
+    "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
+    "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
     "errors_found": [
-     "D-01 rls_context маскирует исходную ошибку БД (xfail)",
      "D-02 identity_user и core_company без RLS",
      "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
      "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
@@ -301,13 +310,25 @@
      "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
      "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
      "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
-     "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)"
+     "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)",
+     "D-01 исправлен",
+     "D-09 403 вместо 404 на маршрутах только CEO (AGENT-01, AGENT-02)",
+     "D-10 сквозные номера выдают число скрытых операций (AGENT-02)",
+     "D-11 POST /transfers: 403 на чужой счёт против 404 в GET",
+     "D-12 CEO фиксирует сверку офисной кассы (нужно решение)",
+     "D-13 пустой список вместо 404 для закрытых разделов",
+     "D-14 TRUNCATE журнальных таблиц владельцем (AGENT-01)",
+     "D-15 дописывание строк и ложная пометка REVERSED прямым SQL (AGENT-02)",
+     "D-16 лишняя привилегия DELETE у fin_app на финансовых таблицах",
+     "D-17 id конфиденциального счёта в строке передачи на уровне БД",
+     "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
     ],
     "dependencies": [
-     "apps.ledger и apps.treasury (AGENT-02)",
+     "requests, accountable, documents, receivables (AGENT-03)",
+     "adjustments (AGENT-02)",
      "шаг 2FA и резервный контур (AGENT-01)"
     ],
-    "next_action": "После слияния apps.ledger/treasury/requests: пополнить rbac_matrix.py (страж укажет недостающие маршруты), снять пропуск с tests/financial/test_ledger_invariants.py, проверить занятость бюджета по решению №28 на настоящих заявках; после исправления D-06 снять xfail"
+    "next_action": "После сдачи requests/accountable: страж матрицы укажет новые маршруты — заполнить, проверить №28 и резерв на заявках; после исправлений владельцев снять соответствующие xfail"
    }
   }
  }

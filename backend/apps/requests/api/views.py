@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -6,6 +7,7 @@ from apps.counterparties.api.common import ALL_ROLES, idempotency_key, method_ro
 from apps.requests import selectors, services
 from apps.requests.models import ExpenseRecognition
 
+from . import print_form
 from . import serializers as s
 
 PAYERS = ("CEO", "CASHIER", "ACCOUNTANT")
@@ -73,6 +75,8 @@ class RequestCommandView(APIView):
             req = services.reject(pk, body.get("reason", ""))
         elif self.command == "cancel":
             req = services.cancel(pk, body.get("reason", ""))
+        elif self.command == "assign":
+            req = services.assign(pk, _valid(s.AssignIn, request)["responsible_id"])
         elif self.command == "approve":
             req, warnings = services.approve(pk, **_valid(s.ApproveIn, request))
         elif self.command == "approve-additional":
@@ -87,6 +91,18 @@ class CloseCheckView(APIView):
 
     def get(self, request, pk):
         return Response(services.close_check(pk))
+
+
+class PrintView(APIView):
+    """Печатная форма заявки (ТЗ п. 11). Права и состав полей — как у карточки: только то, что видит роль."""
+    permission_classes = [roles_or_404(*ALL_ROLES)]
+
+    def get(self, request, pk):
+        html = print_form.render(s.request_out(_get(pk), detail=True))
+        response = HttpResponse(html, content_type="text/html; charset=utf-8")
+        response["Cache-Control"] = "no-store"
+        response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
+        return response
 
 
 class PaymentsView(APIView):

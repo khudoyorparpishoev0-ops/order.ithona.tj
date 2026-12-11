@@ -18,3 +18,8 @@ class TreasuryConfig(AppConfig):
 
         hooks.register_reversal_guard(reversal_guard)
         hooks.register_close_check(close_checks)
+
+        from .fx import fx_close_checks, revalue_on_close
+
+        hooks.register_close_check(fx_close_checks)
+        hooks.register_close_action(revalue_on_close)

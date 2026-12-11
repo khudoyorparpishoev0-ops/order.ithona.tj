@@ -169,3 +169,19 @@ def test_visibility_employee_sees_only_own(env, api_client_for):
     done = cashier.post(f"/api/v1/accountable/returns/{back.json()['id']}/confirm-receipt", {}, format="json",
                         HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
     assert done.status_code == 200 and done.json()["status"] == "RECEIVED"
+
+
+def test_status_follows_transfer_confirmed_directly_in_treasury(env):
+    """Сотрудник подтвердил передачу через API казначейства, минуя маршруты подотчёта: статус не устаревает."""
+    from apps.treasury import services as treasury
+
+    req = approved_request(env, amount="5000.00")
+    row = issue(env, req, "5000.00")
+    assert row.status == "SENT"
+    with as_user(env.accountant):
+        treasury.confirm_transfer(company_id=env.company.pk, actor_id=env.accountant.pk, transfer_id=row.transfer_id,
+                                  received_amount=D("5000.00"), idempotency_key=key())
+        assert selectors.visible_issues().get(pk=row.pk).status == "RECEIVED"
+        assert selectors.available_for_payment(req, row.money_account_id) == D("5000.00")
+    payment, _, _ = pay(env, env.accountant, req, "5000.00", account=type("A", (), {"pk": row.money_account_id}))
+    assert payment.amount == D("5000.00")

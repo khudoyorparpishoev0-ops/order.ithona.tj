@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { useCommand, useResource } from "@/lib/hooks/useResource";
 import { useServerForm } from "@/lib/hooks/useServerForm";
 import { parseAmountInput, toCents } from "@/lib/money";
+import { TransferAdjustmentRequest } from "../control/ControlScreens";
 import { CommandError, Loaded, PageTitle } from "../common";
 import { accountOption, LIST_LIMIT, SYSTEM_KINDS, TRANSFER_STATUSES, TransferStatus, useAccounts, useAppLocale, useMe, type Account, type Transfer } from "./shared";
 
@@ -236,6 +237,7 @@ export function TransferCard({ id }: { id: string }) {
               {r.status === "DISCREPANCY" && !r.discrepancy_resolution ? <p className="mt-3 text-sm text-text-secondary" data-testid="resolve-note">{t("moneyCeo.resolveNote")}</p> : null}
             </Card>
             {panel ? <ReceivePanel key={`${panel.transfer.id}:${panel.mode}`} transfer={panel.transfer} mode={panel.mode} creditAccounts={creditAccounts} onClose={() => setPanel(null)} onDone={() => { setPanel(null); reload(); }} /> : null}
+            {me?.isCeo && r.status === "DISCREPANCY" && !r.discrepancy_resolution ? <TransferAdjustmentRequest transferId={r.id} onDone={reload} /> : null}
           </>
         )}
       </Loaded>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AdjustmentCard, AdjustmentsScreen, FinanceSettingsScreen, PeriodsScreen } from "./control/ControlScreens";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
 import { UsersScreen } from "./UsersScreen";
@@ -48,6 +49,8 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-055": () => <AccountableScreen />,
   "P-056": () => <MyAccountableScreen />,
   "P-057": (id) => <EmployeeAccountableScreen id={id} />,
+  "P-058": () => <AdjustmentsScreen />,
+  "P-059": (id) => <AdjustmentCard id={id} />,
   "P-060": () => <IssueScreen />,
   "P-065": () => <ProjectsList />,
   "P-066": (id) => <ProjectCard id={id} />,
@@ -59,5 +62,7 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-077": () => <ReceiptsScreen />,
   "P-079": () => <ReceivablesScreen />,
   "P-085": () => <CounterpartyScreen kind="suppliers" />,
+  "P-140": () => <PeriodsScreen />,
+  "P-182": () => <FinanceSettingsScreen />,
   "P-183": () => <UsersScreen />,
 };

@@ -32,15 +32,7 @@ with psycopg.connect(dbname="postgres", user=os.environ["DB_USER"], password=os.
 print("создана")
 PYEOF
 
-if ! (cd "$BACKEND" && "$PY" manage.py check >/dev/null 2>"$HERE/.e2e-real-check.log"); then
-  if grep -q "models.E032" "$HERE/.e2e-real-check.log" && [ "$(grep -c "^?: (" "$HERE/.e2e-real-check.log")" = "1" ]; then
-    echo "ВНИМАНИЕ: backend не проходит системную проверку (models.E032, одинаковые имена ограничений)."
-    echo "          Стенд запускается с обвязкой scripts/e2e_settings.py; это ошибка backend, не устранена."
-    export PYTHONPATH="$HERE/scripts${PYTHONPATH:+:$PYTHONPATH}" DJANGO_SETTINGS_MODULE=e2e_settings
-  else
-    cat "$HERE/.e2e-real-check.log"; exit 1
-  fi
-fi
+(cd "$BACKEND" && "$PY" manage.py check >/dev/null)
 echo "== 2. миграции"
 (cd "$BACKEND" && "$PY" manage.py migrate --no-input | tail -3)
 
@@ -54,7 +46,11 @@ CompanySettings.unscoped.get_or_create(company=company)
 from apps.expenses.services import seed_defaults
 print("категорий расходов:", seed_defaults(company.pk))
 user = User.objects.create_user(os.environ["E2E_EMAIL"], os.environ["E2E_PASSWORD"], company=company, role=Role.CEO, full_name="E2E Директор")
-print("создан", user.email, user.role)
+import datetime
+from decimal import Decimal
+from apps.core.models import Currency, FxRate
+FxRate.unscoped.create(company=company, currency=Currency.objects.get(pk="USD"), rate=Decimal("10.90000000"), rate_date=datetime.date.today() - datetime.timedelta(days=1), source="MANUAL", created_by=user)
+print("создан", user.email, user.role, "; курс USD 10.9 (вымышленный)")
 ')
 
 API_PORT="$(free_port)"; WEB_PORT="$(free_port)"

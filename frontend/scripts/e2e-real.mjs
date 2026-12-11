@@ -768,6 +768,203 @@ await step("директор: поступление аванса наличны
   rows = (await (await ceo.request.get(`${BASE}/api/v1/receivables`)).json()).results;
   expect(rows[0].accepted === "1500.00" && rows[0].advance_offset === "1000.00" && rows[0].advance_balance === "0.00" && rows[0].receivable === "500.00", `после приёмки: ${JSON.stringify(rows[0])}`);
 });
+console.log("— корректировки, подотчёт, возврат поставщика, периоды, настройки, обмен, 390 px");
+const csrfOf = async (page) => (await page.context().cookies()).find((c) => c.name === "csrftoken")?.value ?? "";
+const apiPost = async (page, path, data) => page.request.post(`${BASE}/api/v1${path}`, { data, headers: { "X-CSRFToken": await csrfOf(page), "Idempotency-Key": `e2e-${Date.now()}-${Math.random()}`, Referer: `${BASE}/` } });
+const officeBalance = async () => (await (await cashier.page.request.get(`${BASE}/api/v1/money-accounts`)).json()).results[0].balance;
+const accBalance = async (page) => page.getByTestId("acc-balance-TJS").getAttribute("data-value");
+let officeBefore = "";
+await step("кассир запрашивает корректировку по расхождению сверки; остаток не меняется до решения; директор утверждает — недостача 0,50 проведена", async () => {
+  const { page } = cashier;
+  officeBefore = await officeBalance();
+  await page.goto(`${BASE}/reconciliation/history`);
+  await page.getByTestId(`recon-adjust-${today}`).click();
+  const form = page.getByTestId("recon-adjust-form");
+  await form.getByLabel("Причина").fill("Недостача при пересчёте");
+  await form.getByRole("button", { name: "Запросить корректировку" }).click();
+  await page.getByTestId("recon-adjust-done").waitFor();
+  expect((await officeBalance()) === officeBefore, "остаток изменился до решения директора");
+  await page.goto(`${BASE}/adjustments`);
+  await page.locator('[data-testid="adj-status"][data-status="REQUESTED"]').first().waitFor();
+  expect((await page.getByTestId("adj-entry-form").count()) === 0, "кассиру показана форма сторно проводки");
+  await ceo.goto(`${BASE}/adjustments`);
+  await ceo.locator('[data-testid^="adj-"]').filter({ hasText: /\d/ }).first().click();
+  await ceo.getByTestId("adjustment-card").waitFor();
+  expect((await ceo.getByTestId("adj-before").locator('[data-field="difference"]').getAttribute("data-value")) === "-0.50", "в «было» нет расхождения −0,50");
+  expect((await ceo.getByTestId("adj-reason").innerText()) === "Недостача при пересчёте", "нет причины");
+  await ceo.getByTestId("adj-approve-form").getByRole("button", { name: "Утвердить и провести" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="adj-status"][data-status="POSTED"]').first().waitFor();
+  const after = await officeBalance();
+  expect(Number(after.replace(".", "")) === Number(officeBefore.replace(".", "")) - 50, `касса: было ${officeBefore}, стало ${after}`);
+  officeBefore = after;
+  expect((await ceo.getByTestId("adj-decision").count()) === 0, "после проведения остались кнопки решения");
+});
+await step("подотчёт: бухгалтер отправляет заявку, директор утверждает, кассир выдаёт 50,00; до подтверждения сотрудником деньги в пути", async () => {
+  const a = accountant.page;
+  await a.goto(`${BASE}/requests/${otherId}`);
+  await a.getByTestId("cmd-submit").click();
+  await waitAttr(a, "approval", "SUBMITTED");
+  await ceo.goto(`${BASE}/requests/${otherId}`);
+  await ceo.getByTestId("approve-form").getByRole("button", { name: "Утвердить заявку" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await waitAttr(ceo, "approval", "APPROVED");
+  const { page } = cashier;
+  await page.goto(`${BASE}/accountable/issue`);
+  const form = page.getByTestId("issue-form");
+  await form.getByLabel("Заявка").selectOption(otherId);
+  await form.getByLabel("Из кассы").selectOption({ label: `${ACC.office} · TJS` });
+  await form.getByLabel("Сумма").fill("50");
+  await form.getByRole("button", { name: "Создать выдачу" }).click();
+  await form.getByTestId("form-success").waitFor();
+  // Кассир выдаёт из своей кассы: backend создаёт и сразу отправляет передачу (деньги переданы физически).
+  await page.locator('[data-testid="issue-status"][data-status="SENT"]').waitFor();
+  const now = await officeBalance();
+  expect(Number(now.replace(".", "")) === Number(officeBefore.replace(".", "")) - 5000, `касса после выдачи: ${now}`);
+  officeBefore = now;
+  const tjs = (await (await ceo.request.get(`${BASE}/api/v1/treasury/summary`)).json()).results.find((r) => r.currency === "TJS");
+  expect(tjs.in_transit === "50.00", `в пути: ${tjs.in_transit}`);
+});
+await step("бухгалтер подтверждает получение: под отчётом 50,00; оплата без поставщика отклонена сервером; оплата 30,00 из подотчёта", async () => {
+  const a = accountant.page;
+  await a.goto(`${BASE}/accountable/me`);
+  await a.getByTestId("issue-confirm").click();
+  await a.locator('[data-testid="issue-status"][data-status="RECEIVED"]').waitFor();
+  await a.locator('[data-testid="acc-balance-TJS"][data-value="50.00"]').waitFor();
+  const own = (await (await a.request.get(`${BASE}/api/v1/money-accounts`)).json()).results;
+  expect(own.length === 1, `счета бухгалтера: ${JSON.stringify(own.map((x) => x.kind))}`);
+  const bare = await apiPost(a, `/payment-requests/${otherId}/payments`, { source_money_account_id: own[0].id, amount: "30.00" });
+  expect(bare.status() >= 400 && bare.status() < 500, `оплата без поставщика: HTTP ${bare.status()}`);
+  console.log(`      оплата без поставщика: HTTP ${bare.status()} ${JSON.stringify((await bare.json()).error ?? {}).slice(0, 160)}`);
+  await a.goto(`${BASE}/requests/${otherId}`);
+  const pay = a.getByTestId("pay-form");
+  await pay.getByLabel("Оплатить со счёта").selectOption({ index: 1 });
+  await pay.getByLabel("Получатель (поставщик)").selectOption({ index: 1 });
+  await pay.getByLabel("Сумма").fill("30");
+  await pay.getByRole("button", { name: "Зарегистрировать оплату" }).click();
+  await waitAttr(a, "payment", "PARTIALLY_PAID");
+  expect((await metric(a, "paid")) === "30.00", `оплачено: ${await metric(a, "paid")}`);
+  await a.goto(`${BASE}/accountable/me`);
+  await a.locator('[data-testid="acc-balance-TJS"][data-value="20.00"]').waitFor();
+});
+await step("бухгалтер возвращает 20,00 кассиру: до подтверждения кассы не прибавилось; кассир подтверждает — касса +20,00, подотчёт 0,00", async () => {
+  const a = accountant.page;
+  const form = a.getByTestId("return-funds-form");
+  await form.getByLabel("Заявка").selectOption(otherId);
+  await form.getByLabel("Сумма").fill("20");
+  await form.getByRole("button", { name: "Создать возврат" }).click();
+  await form.getByTestId("form-success").waitFor();
+  expect((await officeBalance()) === officeBefore, "касса изменилась до подтверждения кассиром");
+  const { page } = cashier;
+  await page.goto(`${BASE}/accountable`);
+  await page.getByTestId("return-confirm").click();
+  await page.locator('[data-testid="return-status"][data-status="RECEIVED"]').waitFor();
+  const now = await officeBalance();
+  expect(Number(now.replace(".", "")) === Number(officeBefore.replace(".", "")) + 2000, `касса после возврата: ${now}`);
+  officeBefore = now;
+  await a.goto(`${BASE}/accountable/me`);
+  await a.locator('[data-testid="acc-balance-TJS"][data-value="0.00"]').waitFor();
+});
+await step("возврат от поставщика 10,00 в кассу: показатель «Возвращено» 10,00, касса +10,00", async () => {
+  const { page } = cashier;
+  await page.goto(`${BASE}/requests/${otherId}`);
+  const form = page.getByTestId("refund-form");
+  await form.getByLabel("Счёт, на который вернулись деньги").selectOption({ label: `${ACC.office} · TJS` });
+  await form.getByLabel("Сумма").fill("10");
+  await form.getByRole("button", { name: "Зарегистрировать возврат" }).click();
+  await page.locator('[data-testid="metric-refunded"][data-value="10.00"]').waitFor();
+  const now = await officeBalance();
+  expect(Number(now.replace(".", "")) === Number(officeBefore.replace(".", "")) + 1000, `касса после возврата поставщика: ${now}`);
+  expect((await metric(page, "paid")) === "20.00", `оплачено после возврата: ${await metric(page, "paid")}`);
+});
+await step("периоды: чек-лист текущего месяца показывает незакрытое и не даёт закрыть; прошлый месяц закрывается и открывается повторно с причиной", async () => {
+  await ceo.goto(`${BASE}/periods`);
+  await ceo.locator('[data-testid="opening-source"][data-mode="PROVISIONAL"][data-ok="true"]').waitFor();
+  const form = ceo.getByTestId("period-close-form");
+  const month = `${today.slice(0, 7)}-01`;
+  await form.getByLabel("Начало периода").fill(month);
+  await ceo.getByTestId("period-check").click();
+  await ceo.locator('[data-testid="period-checklist"][data-can-close="false"]').waitFor();
+  expect((await ceo.locator('[data-testid^="issue-"][data-blocking="true"]').count()) > 0, "нет блокирующих пунктов");
+  await form.getByRole("button", { name: "Закрыть период" }).click();
+  expect((await apiStatus(ceo, "/periods")) === 200 && (await (await ceo.request.get(`${BASE}/api/v1/periods?type=MONTH`)).json()).results.every((p) => p.status !== "CLOSED"), "месяц с блокирующими пунктами закрыт");
+  const d = new Date(`${month}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 2);
+  const past = d.toISOString().slice(0, 10);
+  await form.getByLabel("Начало периода").fill(past);
+  await ceo.getByTestId("period-check").click();
+  await ceo.locator('[data-testid="period-checklist"][data-can-close="true"]').waitFor();
+  await form.getByRole("button", { name: "Закрыть период" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator(`[data-testid="period-status-MONTH-${past}"][data-status="CLOSED"]`).waitFor();
+  await ceo.getByTestId(`reopen-MONTH-${past}`).click();
+  const re = ceo.getByTestId("period-reopen-form");
+  await re.getByRole("button", { name: "Открыть повторно" }).click();
+  await re.getByText("Заполните поле.").first().waitFor();
+  await re.getByLabel("Причина повторного открытия").fill("E2E проверка");
+  await re.getByRole("button", { name: "Открыть повторно" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator(`[data-testid="period-status-MONTH-${past}"][data-status="REOPENED"]`).waitFor();
+  for (const who of [cashier.page, accountant.page]) {
+    expect((await who.request.get(`${BASE}/periods`)).status() === 404 && (await apiStatus(who, "/periods")) === 404, "периоды открыты не директору");
+  }
+});
+await step("настройки: лимит самостоятельного закрытия бухгалтером меняет только директор (0 → 100,00 → 0); для остальных раздела нет", async () => {
+  await ceo.goto(`${BASE}/settings/finance`);
+  const form = ceo.getByTestId("settings-form");
+  const field = form.getByLabel("Лимит самостоятельного закрытия заявок бухгалтером, TJS");
+  expect((await field.inputValue()) === "0.00", `начальный лимит: ${await field.inputValue()}`);
+  expect((await form.getByLabel("Лимит обмена валют на одну операцию, TJS").inputValue()) === "", "лимит обмена задан по умолчанию");
+  for (const value of ["100", "0"]) {
+    const f = ceo.getByTestId("settings-form").getByLabel("Лимит самостоятельного закрытия заявок бухгалтером, TJS");
+    await f.fill(value);
+    await ceo.getByTestId("settings-form").getByRole("button", { name: "Сохранить" }).click();
+    await stepUpIfAsked(ceo, ceoSecret);
+    await ceo.waitForFunction(async (want) => (await (await fetch("/api/v1/settings/company")).json()).accountant_self_close_limit === want, value === "100" ? "100.00" : "0.00");
+  }
+  for (const who of [cashier.page, accountant.page, requester.page]) {
+    expect((await who.request.get(`${BASE}/settings/finance`)).status() === 404 && (await apiStatus(who, "/settings/company")) === 404, "настройки открыты не директору");
+  }
+});
+await step("обмен валют: директор создаёт счёт в USD и меняет 1 090,00 TJS на 100,00 USD по курсу 10,9; курсовой разницы нет", async () => {
+  await ceo.goto(`${BASE}/money/accounts`);
+  const form = ceo.getByTestId("account-create-form");
+  await form.getByLabel("Вид счёта").selectOption({ label: "Деньги у генерального директора" });
+  await form.getByLabel("Название").fill("E2E У директора USD");
+  await form.getByLabel("Валюта").selectOption("USD");
+  await form.getByRole("button", { name: "Создать счёт" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId("account-E2E У директора USD").waitFor();
+  await ceo.goto(`${BASE}/fx`);
+  const fx = ceo.getByTestId("fx-form");
+  await fx.getByLabel("Счёт списания").selectOption({ label: `${ACC.ceo} · TJS` });
+  await fx.getByLabel("Счёт зачисления").selectOption({ label: "E2E У директора USD · USD" });
+  await fx.getByLabel("Отдаём").fill("1090");
+  await fx.getByLabel("Получаем").fill("100");
+  await ceo.getByTestId("fx-quote").click();
+  await ceo.getByTestId("fx-rate").waitFor();
+  expect((await ceo.getByTestId("fx-rate").innerText()).startsWith("10.9"), `курс: ${await ceo.getByTestId("fx-rate").innerText()}`);
+  await fx.getByRole("button", { name: "Провести обмен" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await fx.getByTestId("form-success").waitFor();
+  const all = (await (await ceo.request.get(`${BASE}/api/v1/money-accounts`)).json()).results;
+  expect(all.find((x) => x.name === "E2E У директора USD").balance === "100.00", "счёт USD не пополнен");
+  const ex = (await (await ceo.request.get(`${BASE}/api/v1/fx-exchanges`)).json()).results[0];
+  expect(ex.from_amount === "1090.00" && ex.to_amount === "100.00" && ex.realized_difference === "0.00", `обмен: ${JSON.stringify(ex)}`);
+});
+await step("ширина 390 px на настоящем backend: панель, заявки, карточка заявки, деньги, передачи, корректировки, периоды — без горизонтальной прокрутки", async () => {
+  const ctx = await browser.newContext({ locale: "ru-RU", viewport: { width: 390, height: 844 }, storageState: await ceo.context().storageState() });
+  const phone = await ctx.newPage();
+  phone.setDefaultTimeout(15_000);
+  for (const [path, testId] of [["/dashboard", "dashboard-ceo"], ["/requests", null], [reqPath, "request-card"], ["/money", "fund-summary"], ["/transfers", "transfers-screen"], ["/adjustments", "adjustments-screen"], ["/periods", "periods-screen"], ["/settings/finance", "settings-form"]]) {
+    await phone.goto(`${BASE}${path}`);
+    if (testId) await phone.getByTestId(testId).waitFor();
+    else await phone.waitForLoadState("networkidle");
+    const over = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over <= 1, `${path}: горизонтальная прокрутка ${over}px`);
+  }
+  await ctx.close();
+});
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);
   await ceo.getByTestId(`reset2fa-${USERS.cashier}`).click();

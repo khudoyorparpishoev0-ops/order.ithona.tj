@@ -1,45 +1,61 @@
 {
- "generated": "2026-12-11T21:41:56+00:00",
- "integration_head": "eb16bc4",
+ "generated": "2026-12-11T22:13:15+00:00",
+ "integration_head": "8337ca2",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "94e3956",
-   "head_subject": "core/documents: селекторы документов и курса, настройки компании (лимиты обмена, API только CEO, аудит)",
-   "ahead_of_integration": "2",
+   "head": "eb5ca96",
+   "head_subject": "identity: RLS на дочерних таблицах; documents: очистка осиротевших файлов; core: рендерер без float; A1-09: nginx, production compose, secret scan, аудит зависимостей в CI; документация интерфейсов",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
     "updated": "2026-12-11",
     "current_task": null,
-    "last_completed_task": "D-02/D-03/D-04, троттлинг анонимов, core.api_helpers/idempotency/company_bootstrap, A1-06 documents, A1-07 резервные копии (скрипты + тест полного цикла)",
+    "last_completed_task": "Пакет 3: 404 вместо 403 с аудитом; /auth/me без слова password; селекторы documents и core.get_rate; настройки компании (лимиты обмена, API CEO); RLS на identity_* дочерних таблицах; очистка осиротевших файлов; рендерер без float; A1-09 production-контур, secret scan, аудит зависимостей",
     "remaining_tasks": [
-     "A1-04 (остаток): матричный тест роль × endpoint по всем модулям",
-     "A1-07 (остаток): внешнее хранилище копий, расписание, WAL/PITR — ждут решения директора по серверу и хранилищу",
-     "A1-09: production-контур (Nginx, HTTPS, secret scanning, аудит зависимостей)",
-     "RLS на дочерних таблицах identity_* без company_id; ротация MFA_ENCRYPTION_KEY; очистка файлов-сирот хранилища",
-     "Прогон всего набора тестов под соединением fin_app (сейчас — только ключевые проверки RLS)"
+     "A1-04 (остаток): прогон всего набора тестов под соединением fin_app (DB_APP_ROLE_LOGIN=1)",
+     "A1-07 (остаток): внешнее хранилище копий, расписание, WAL/PITR — ждут решения директора по серверу",
+     "A1-09 (остаток): проверка nginx.conf и docker-compose.prod.yml запуском (нет Docker/nginx в среде); gunicorn в зависимостях — заявка ORCHESTRATOR",
+     "Ротация MFA_ENCRYPTION_KEY"
     ],
     "changed_files": [
-     "backend/apps/core/**",
-     "backend/apps/identity/**",
+     ".github/workflows/ci.yml",
+     "backend/.env.example",
      "backend/apps/audit/**",
+     "backend/apps/core/**",
+     "backend/apps/core/api/**",
+     "backend/apps/core/hidden.py",
+     "backend/apps/core/renderers.py",
+     "backend/apps/core/selectors.py",
+     "backend/apps/core/services.py",
      "backend/apps/documents/**",
+     "backend/apps/documents/management/**",
+     "backend/apps/documents/selectors.py",
+     "backend/apps/identity/**",
+     "backend/apps/identity/migrations/0004_child_tables_rls.py",
      "backend/config/settings.py",
      "backend/conftest.py",
      "backend/pyproject.toml",
-     "backend/.env.example",
-     "infra/backup/*.sh",
      "docs/BACKUP_RESTORE_GUIDE.md",
+     "docs/FOUNDATION_INTERFACES.md",
      "docs/SECURITY_POLICY.md",
-     "docs/checkpoints/agent-01.json"
+     "docs/checkpoints/agent-01.json",
+     "infra/backup/*.sh",
+     "infra/docker-compose.prod.yml",
+     "infra/docker-compose.yml",
+     "infra/nginx/nginx.conf",
+     "infra/security/secret_scan.sh"
     ],
-    "last_commit": "bd713df (код) + следующий коммит (документы и контрольная точка); см. git log ветки",
+    "last_commit": "см. git log ветки agent/01-architecture-security",
     "test_results": {
      "command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q -n 4",
-     "result": "290 passed (финальный прогон -n 4)",
+     "result": "2 failed, 444 passed — оба падения в apps/treasury/tests/test_api.py (ожидают 403 там, где по канону теперь 404; файл AGENT-02)",
+     "tests_dir": "../tests: 9 failed, 363 passed, 2 skipped, 1 xfailed — устаревшие ожидания тестов AGENT-05 (перечень в отчёте)",
      "ruff": "All checks passed!",
-     "makemigrations_check": "No changes detected"
+     "makemigrations_check": "No changes detected",
+     "pip_audit": "52 пакета, No known vulnerabilities found",
+     "secret_scan": "SECRET_SCAN_OK"
     },
     "notes_for_other_agents": [
      "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
@@ -57,7 +73,10 @@
      "documents: access.register(owner_type, can_view=fn(user, owner_id), can_attach=None); services.upload/get_file/read/issue_link/redeem_link/delete_file/lock_files/register_document/mark_verified/mark_rejected/allocate/deallocate/allocated_total/unallocated/similar_documents/files_of/duplicates_of",
      "AGENT-05: в tests/ нужно убрать identity_user из RLS_EXEMPT, снять xfail D-01, принять 'permission denied' наравне с 'immutable_row' для роли приложения (UPDATE/DELETE отозваны), добавить маршруты documents в матрицу прав; ответ 429 анонимному клиенту — тоже отказ",
      "В production анонимные запросы: 120 в минуту с адреса (ANON_API_RATE_LIMIT); в DEBUG — 5000",
-     "Тесты с transaction=True обязаны указывать serialized_rollback=True: иначе очистка таблиц после теста стирает данные миграций (валюты TJS/USD) и ломает соседние тесты того же процесса"
+     "Тесты с transaction=True обязаны указывать serialized_rollback=True: иначе очистка таблиц после теста стирает данные миграций (валюты TJS/USD) и ломает соседние тесты того же процесса",
+     "Поле профиля: requires_credential_change (вместо must_change_password) — AGENT-04 обновить LoginForm.tsx, lib/api/server.ts, UsersScreen.tsx, mock/server.mjs",
+     "IsCEO/HasRole для роли без доступа отвечают 404; тесты, ожидающие 403 от роли, устарели",
+     "Интерфейсы — docs/FOUNDATION_INTERFACES.md"
     ],
     "known_issues": [
      "Счётчики ограничения частоты в разработке — в памяти процесса; с реальным Redis не проверено",
@@ -75,21 +94,20 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "e6fcdc8",
-   "head_subject": "AGENT-02: заметки по корректировкам, периодам и источнику остатков; контрольная точка",
-   "ahead_of_integration": "0",
+   "head": "8b8a04a",
+   "head_subject": "A2-08: лимиты обмена из CompanySettings (строгий вариант), заметки реализации, контрольная точка",
+   "ahead_of_integration": "3",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
     "updated": "2026-12-11",
-    "current_task": "— (A2-06 корректировки, A2-07 закрытие периодов, A2-10 источник остатков сданы, ждут приёмки координатора)",
-    "last_completed_task": "adjustments (запрос → утверждение CEO → проведение), чек-лист и закрытие месяца/года, атомарная замена временных остатков историей, долги API treasury (PATCH/деактивация счёта, объяснение сверки, запрос корректировки, step-up 2FA)",
+    "current_task": "— (волна 3 сдана, ждёт приёмки координатора)",
+    "last_completed_task": "Слушатели и состояние передач, pay_out_from_account, курсы и переоценка (A2-08), YEAR_CLOSE, API истории с проверкой резервной копии по манифесту, Idempotent-Replay, поля сводки, лимиты обмена",
     "remaining_tasks": [
-     "YEAR_CLOSE и переоценка валютных статей при закрытии месяца",
-     "Лимиты обмена валют (нужно поле в CompanySettings от AGENT-01), /fx-revaluations",
-     "Заголовок Idempotent-Replay (ждёт core.idempotency AGENT-01)",
-     "API /history/switch-opening-source и /history/reconciliation/approve (вместе с импортом истории)",
-     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110"
+     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
+     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
+     "YEAR_CLOSE 2026 внутри пакета замены источника остатков (сейчас отдельной командой после замены)",
+     "GET /history/reconciliation, PUT /history/reconciliation/actuals, /history/summary — вместе с импортом истории (AGENT-05)"
     ],
     "changed_files": [
      "backend/apps/adjustments/**",
@@ -99,29 +117,29 @@
      "docs/checkpoints/agent-02.json"
     ],
     "last_commit": "d3c193b (код); см. git log agent/02-financial-core",
-    "test_results": "TEST_DB_SUFFIX=a02 pytest -q -n 4 → 309 passed; ruff check . → All checks passed!; makemigrations --check → No changes detected",
+    "test_results": "см. отчёт координатору; запуск: cd backend && TEST_DB_SUFFIX=a02 pytest -q -n 4",
     "known_issues": [
-     "core.rls.rls_context: при ошибке сырого SQL внутри контекста finally выполняет RESET ROLE в прерванной транзакции и маскирует исходную ошибку",
-     "Нет core.selectors.get_rate — treasury.services.get_rate читает FxRate напрямую",
      "fin_app имеет DELETE на все таблицы — неизменяемость держат только триггеры",
      "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
      "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
      "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
-     "Лимиты обмена валют не реализованы: в CompanySettings нет поля лимита",
      "post_entry с adjustment_id требует корректировку в APPROVED: tests/financial/test_ledger_invariants.py (AGENT-05) должен использовать apps.adjustments.testing.approved_adjustment",
      "Новые маршруты /adjustments, /periods, /history/opening-source, /money-accounts/{id}/activate|deactivate, /cash-reconciliations/{id}/explain|request-adjustment нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
      "Маршруты периодов отличаются от контракта: строка периода появляется при первом закрытии, поэтому GET /periods/close-check?type&start и POST /periods/close {type, start} вместо /periods/{id}/…",
-     "CEO-only маршруты treasury теперь отвечают не-CEO 404 (было 403)"
+     "treasury.services.get_rate возвращает None при отсутствии курса (core.selectors.get_rate бросает fx_rate_missing) — сигнатура сохранена для AGENT-03",
+     "Лимиты обмена: строгий вариант — пока не заданы оба лимита, обмен выполняет только CEO (вопрос директору)",
+     "Новые маршруты /fx-rates, /fx-revaluations, /history/switch-opening-source, /history/reconciliation/approve нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
+     "makemigrations/check требуют --skip-checks, пока не устранён конфликт имени ограничения requests/documents (AGENT-03)"
     ],
     "dependencies": [],
-    "next_action": "После приёмки: YEAR_CLOSE и переоценка; AGENT-03 подключает свои проверки закрытия через ledger.hooks.register_close_check"
+    "next_action": "После приёмки: AGENT-03 переводит возврат аванса на pay_out_from_account и подписывает accountable на register_transfer_listener; AGENT-04 — экраны курсов, переоценки и закрытия года"
    }
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "9d2012e",
-   "head_subject": "Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49",
-   "ahead_of_integration": "0",
+   "head": "74dd665",
+   "head_subject": "Merge branch 'claude/magical-pasteur-brkj49' into agent/03-business-finance",
+   "ahead_of_integration": "2",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
@@ -176,23 +194,17 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "9d2012e",
-   "head_subject": "Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49",
+   "head": "8337ca2",
+   "head_subject": "A4-04/A4-05a: requires_credential_change, сценарий заявок в e2e-real, API_SPECIFICATION v0.6, контрольная точка",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
     "updated": "2026-12-11",
-    "current_task": "нет — A4-03 «экраны денег на настоящем API treasury» выполнено",
-    "last_completed": "A4-03: счета по ролям (P-020…P-025, P-035), передачи с подтверждением, расхождением, отменой и мгновенной передачей директора (P-027, P-028), деньги в пути (P-026), резервы и свободные средства (P-034), начальные остатки (P-036), сверка кассы и история (P-029, P-030), обмен валют (P-031), журнал операций счёта; словари money/recon/moneyCeo по ролям в трёх локалях; API_SPECIFICATION v0.5 §7.6",
+    "current_task": "нет — A4-04/A4-05a выполнено",
+    "last_completed": "A4-04/A4-05a: заявки (P-040, P-041, P-043, P-044, P-049), подотчёт (P-055…P-057, P-060), поступления и приёмка (P-077, P-079, только CEO), панели ролей (P-010…P-014) на настоящих API; загрузка файла в documents перед регистрацией документа; чтение признака смены пароля в одном месте (requires_credential_change); закрыт обход маршрута через шаблон с параметром; API_SPECIFICATION v0.6 §31",
     "remaining": [
-     "Обмен валют P-031: экран сделан, в браузере против настоящего backend не пройден (нужны счёт в USD и курс)",
-     "P-032 «Курсы валют»: API курсов нет — заглушка; решение расхождения передачи — после модуля корректировок",
-     "Карточки P-086 (поставщик), P-076 (заказчик), P-184 (пользователь), экран разрешений превышения бюджета, допсоглашения — не сделаны",
-     "P-060 «Выдача под отчёт» и экраны заявок — после API AGENT-03",
-     "P-007, P-008, P-009 — заглушки",
-     "Тексты ошибок сервера и коды операций журнала приходят только на русском/кодом",
-     "Замена нейтральных токенов на утверждённый дизайн Claude Designer; проверка доступности (axe)"
+     "P-042 правка заявки, P-045 печатная форма, P-046 карточка оплаты, P-047/P-048 документы, P-078 карточка поступления, возврат заказчику, дополнительное утверждение превышения, экран настроек компании (/settings/company), закрытие периодов (/periods/close-check, /periods/close), новые поля /treasury/summary (in_transit, balance_with_transit), обмен валют на настоящем backend, подотчёт в e2e-real (выдача → подтверждение → оплата → возврат)"
     ],
     "changed_files": [
      "docs/UI_PAGE_MAP.md",
@@ -236,11 +248,21 @@
      "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей"
     ],
     "dependencies": [
-     "AGENT-01: 404 вместо 403 для закрытых ролям маршрутов identity; локализация message",
-     "AGENT-02/03: API касс, передач, заявок, подотчёта",
-     "Директор: утверждение дизайна и фирменных цветов; открытый вопрос 35 (поставщики для бухгалтера)"
+     "AGENT-03: серверная привязка файла документа к заявке (documents.access)"
     ],
-    "next_action": "Экраны заявок, подотчёта и поступлений — после слияния API AGENT-03; затем отложенные карточки"
+    "next_action": "ждать директиву координатора",
+    "tests": {
+     "typecheck": "tsc --noEmit: 0 ошибок",
+     "lint": "No ESLint warnings or errors",
+     "unit": "Test Files 8 passed (8), Tests 88 passed (88)",
+     "build": "Compiled successfully",
+     "e2e_mock": "43 passed",
+     "e2e_real": "35 passed, 0 failed"
+    },
+    "errors": [
+     "Подотчёт на настоящем backend проверен только на пустом состоянии; выдача/возврат покрыты лишь формами",
+     "Поступления/приёмка: один сценарий (аванс наличными → приёмка с автозачётом)"
+    ]
    }
   },
   "AGENT-05": {

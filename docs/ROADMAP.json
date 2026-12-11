@@ -1213,15 +1213,17 @@
     "A2-02",
     "A2-06"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "unit 88, e2e mock 43, e2e-real 35 passed (прогон координатора)",
+   "commits": [
+    "05207f3"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1235,15 +1237,17 @@
     "R-01",
     "R-03"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "18.12",
    "planned_end": "22.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
    "verified": false,
-   "tests": "",
-   "commits": [],
+   "tests": "e2e-real 35 passed; ждёт серверной привязки документов",
+   "commits": [
+    "ffaa31b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

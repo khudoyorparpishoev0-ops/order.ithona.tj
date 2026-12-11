@@ -680,7 +680,8 @@
       "partialHint": "You may pay part of the approved amount",
       "notDuplicate": "I confirm this is not a duplicate payment",
       "outside": "The payment was already made outside the platform above the approved amount",
-      "violationReason": "Reason for exceeding the limit"
+      "violationReason": "Reason for exceeding the limit",
+      "supplier": "Payee (supplier)"
     },
     "refund": {
       "title": "Supplier refund",

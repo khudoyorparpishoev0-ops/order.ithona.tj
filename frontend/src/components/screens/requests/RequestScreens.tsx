@@ -328,6 +328,7 @@ export function RequestCard({ id }: { id: string }) {
   const { state, reload } = useResource<Req>(`${base}?v=${version}`);
   const pays = useResource<{ results: Payment[] }>(`${base}/payments?v=${version}`);
   const { accounts } = useAccounts();
+  const suppliers = useLookup("/suppliers/lookup");
   const [warnings, setWarnings] = useState<string[]>([]);
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   const cmd = useCommand(refresh);
@@ -356,6 +357,7 @@ export function RequestCard({ id }: { id: string }) {
             <Card>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                 <dt className="text-text-secondary">{t("req.purpose")}</dt><dd className="text-text">{r.purpose}</dd>
+                {r.supplier_id ? <><dt className="text-text-secondary">{t("req.supplier")}</dt><dd className="text-text">{suppliers.find((x) => x.id === r.supplier_id)?.name ?? "—"}</dd></> : null}
                 <dt className="text-text-secondary">{t("req.requested")}</dt><dd><Money value={r.requested_amount} currency={r.currency} /></dd>
                 <dt className="text-text-secondary">{t("req.date")}</dt><dd>{formatDateTime(r.created_at, locale)}</dd>
                 <dt className="text-text-secondary">{t("req.dueDate")}</dt><dd>{r.due_date ? formatDate(r.due_date, locale) : "—"}</dd>
@@ -405,13 +407,15 @@ export function RequestCard({ id }: { id: string }) {
                   title={t("reqOps.pay.title")} testId="pay-form" submitLabel={t("reqOps.pay.submit")} successText={t("reqOps.pay.done")}
                   fields={[
                     { name: "source_money_account_id", label: t("reqOps.pay.account"), type: "select", options: accOptions, required: true },
+                    // Оплата всегда адресована поставщику (аналитика аванса): если в заявке его нет — выбирается здесь.
+                    ...(r.supplier_id ? [] : [{ name: "recipient_supplier_id", label: t("reqOps.pay.supplier"), type: "select" as const, required: true, options: [{ value: "", label: t("req.notSelected") }, ...suppliers.map((x) => ({ value: x.id, label: x.name }))] }]),
                     { name: "amount", label: t("req.pay.amount"), type: "amount", required: true, hint: t("reqOps.pay.partialHint") },
                     { name: "comment", label: t("req.comment") },
                     { name: "confirm_not_duplicate", label: t("reqOps.pay.notDuplicate"), type: "checkbox" },
                     { name: "performed_outside_platform", label: t("reqOps.pay.outside"), type: "checkbox" },
                     { name: "violation_reason", label: t("reqOps.pay.violationReason") },
                   ]}
-                  submit={(v, key) => apiFetch(`${base}/payments`, { method: "POST", idempotencyKey: key, body: { source_money_account_id: v.source_money_account_id, amount: v.amount, comment: v.comment, confirm_not_duplicate: v.confirm_not_duplicate === true, performed_outside_platform: v.performed_outside_platform === true, violation_reason: v.violation_reason } })}
+                  submit={(v, key) => apiFetch(`${base}/payments`, { method: "POST", idempotencyKey: key, body: { source_money_account_id: v.source_money_account_id, ...(v.recipient_supplier_id ? { recipient_supplier_id: v.recipient_supplier_id } : {}), amount: v.amount, comment: v.comment, confirm_not_duplicate: v.confirm_not_duplicate === true, performed_outside_platform: v.performed_outside_platform === true, violation_reason: v.violation_reason } })}
                   onDone={withWarnings}
                 />
                 <CommandForm

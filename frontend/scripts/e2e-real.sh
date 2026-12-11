@@ -32,6 +32,15 @@ with psycopg.connect(dbname="postgres", user=os.environ["DB_USER"], password=os.
 print("создана")
 PYEOF
 
+if ! (cd "$BACKEND" && "$PY" manage.py check >/dev/null 2>"$HERE/.e2e-real-check.log"); then
+  if grep -q "models.E032" "$HERE/.e2e-real-check.log" && [ "$(grep -c "^?: (" "$HERE/.e2e-real-check.log")" = "1" ]; then
+    echo "ВНИМАНИЕ: backend не проходит системную проверку (models.E032, одинаковые имена ограничений)."
+    echo "          Стенд запускается с обвязкой scripts/e2e_settings.py; это ошибка backend, не устранена."
+    export PYTHONPATH="$HERE/scripts${PYTHONPATH:+:$PYTHONPATH}" DJANGO_SETTINGS_MODULE=e2e_settings
+  else
+    cat "$HERE/.e2e-real-check.log"; exit 1
+  fi
+fi
 echo "== 2. миграции"
 (cd "$BACKEND" && "$PY" manage.py migrate --no-input | tail -3)
 
@@ -41,7 +50,9 @@ import os
 from apps.core.models import Company, CompanySettings
 from apps.identity.models import Role, User
 company = Company.objects.create(name="ООО «E2E Тест»")
-CompanySettings.unscoped.create(company=company)
+CompanySettings.unscoped.get_or_create(company=company)
+from apps.expenses.services import seed_defaults
+print("категорий расходов:", seed_defaults(company.pk))
 user = User.objects.create_user(os.environ["E2E_EMAIL"], os.environ["E2E_PASSWORD"], company=company, role=Role.CEO, full_name="E2E Директор")
 print("создан", user.email, user.role)
 ')

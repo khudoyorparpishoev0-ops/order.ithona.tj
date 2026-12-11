@@ -85,6 +85,7 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("close-request")).toHaveCount(0);
   const pay = ceo.getByTestId("pay-form");
   await pay.getByLabel("Оплатить со счёта").selectOption({ index: 3 });
+  await pay.getByLabel("Получатель (поставщик)").selectOption({ index: 1 });
   await pay.getByLabel("Сумма").fill("400");
   await pay.getByRole("button", { name: "Зарегистрировать оплату" }).click();
   await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-payment", "PARTIALLY_PAID");
@@ -93,6 +94,7 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("request-warnings")).toContainText("расходом она пока не является");
   // сверх утверждённого — отказ сервера показан в форме
   await pay.getByLabel("Оплатить со счёта").selectOption({ index: 3 });
+  await pay.getByLabel("Получатель (поставщик)").selectOption({ index: 1 });
   await pay.getByLabel("Сумма").fill("600");
   await pay.getByRole("button", { name: "Зарегистрировать оплату" }).click();
   await expect(pay.getByTestId("form-error")).toContainText("превышает утверждённую сумму");

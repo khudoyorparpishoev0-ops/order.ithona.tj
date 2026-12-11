@@ -211,7 +211,8 @@ const server = createServer(async (req, res) => {
     const docOut = (d) => ({ id: d.id, source_document_id: d.id, document_id: d.document_id, doc_type: d.doc_type, number: d.number, document_date: d.document_date, document_amount: money(d.cents), amount: money(d.cents), currency: "TJS", received_on: d.received_on, fact_date: d.verification_status === "VERIFIED" ? d.received_on : null, confirms_receipt: true, verification_status: d.verification_status, registered_by: d.registered_by, comment: "" });
     if (req.method === "GET") {
       if (rpath === "/expense-categories") return send(res, 200, { results: [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMIN", budget_item: "", is_active: true }] }, setCookies);
-      if (rpath === "/projects/lookup" || rpath === "/suppliers/lookup") return send(res, 200, { results: [] }, setCookies);
+      if (rpath === "/projects/lookup") return send(res, 200, { results: [] }, setCookies);
+      if (rpath === "/suppliers/lookup") return send(res, 200, { results: [{ id: "019a0000-0000-7000-8000-0000000000s1", name: "ООО «Учебный поставщик»" }] }, setCookies);
       if (rpath === "/payment-requests") {
         const rows = REQUESTS.filter(visible).filter((r) => (!q.get("approval_status") || r.approval_status === q.get("approval_status")) && (!q.get("is_closed") || String(r.is_closed) === q.get("is_closed")));
         return send(res, 200, { results: rows.map((r) => out(r, false)).reverse() }, setCookies);

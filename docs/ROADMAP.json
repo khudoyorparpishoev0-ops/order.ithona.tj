@@ -1021,15 +1021,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "18.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 487 passed (прогон координатора); загрузка курсов НБТ — каркас",
+   "commits": [
+    "e91f800"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

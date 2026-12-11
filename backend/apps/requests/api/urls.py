@@ -8,7 +8,8 @@ urlpatterns = [
     path(R, views.RequestDetailView.as_view()),
     *[path(f"{R}/{cmd}", views.RequestCommandView.as_view(command=cmd))
       for cmd in ("submit", "withdraw", "return", "reject", "cancel", "approve", "approve-additional", "close",
-                  "assign")],
+                  "assign", "reopen", "request-additional-approval", "decline-additional",
+                  "submit-for-verification")],
     path(f"{R}/close-check", views.CloseCheckView.as_view()),
     path(f"{R}/print", views.PrintView.as_view()),
     path(f"{R}/payments", views.PaymentsView.as_view()),

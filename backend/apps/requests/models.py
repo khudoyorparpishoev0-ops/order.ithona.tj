@@ -90,6 +90,14 @@ class PaymentRequest(CompanyScopedModel):
     payable_base = MoneyField(default=ZERO)      # TJS: сальдо 2010 по заявке
     has_over_limit = models.BooleanField(default=False)
     budget_overrun = models.BooleanField(default=False)
+    # Запрос дополнительного утверждения (превышение утверждённой суммы, ТЗ п. 13): решение принимает CEO.
+    additional_requested_amount = MoneyField(null=True, blank=True)
+    additional_requested_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
+    additional_requested_at = models.DateTimeField(null=True, blank=True)
+    additional_request_reason = models.TextField(blank=True)
+    # Ответственный сообщил, что документы приложены и готовы к проверке.
+    verification_requested_at = models.DateTimeField(null=True, blank=True)
+    verification_requested_by = models.ForeignKey(USER, null=True, on_delete=models.PROTECT, related_name="+")
     idempotency_key = models.CharField(max_length=128, null=True, blank=True)
 
     class Meta:
@@ -309,3 +317,47 @@ class SupplierOffset(CompanyScopedModel):
     class Meta:
         db_table = "requests_supplier_offset"
         constraints = [models.UniqueConstraint(fields=["request", "seq"], name="supplier_offset_seq_unique")]
+
+
+class ReversalKind(models.TextChoices):
+    PAYMENT = "PAYMENT", "Оплата"
+    REFUND = "REFUND", "Возврат поставщика"
+    RECOGNITION = "RECOGNITION", "Признание расхода"
+
+
+class OperationReversal(CompanyScopedModel):
+    """Сторно операции заявки по утверждённой директором корректировке. Исходные строки (оплата, возврат,
+    признание) неизменяемы; сторнированной считается операция, на которую есть запись здесь. Неизменяема."""
+
+    request = models.ForeignKey(PaymentRequest, on_delete=models.PROTECT, related_name="reversals")
+    kind = models.CharField(max_length=16, choices=ReversalKind.choices)
+    payment = models.OneToOneField(Payment, null=True, on_delete=models.PROTECT, related_name="reversal")
+    refund = models.OneToOneField(SupplierRefund, null=True, on_delete=models.PROTECT, related_name="reversal")
+    recognition = models.OneToOneField(ExpenseRecognition, null=True, on_delete=models.PROTECT,
+                                       related_name="reversal")
+    amount = MoneyField()
+    amount_base = MoneyField()
+    original_entry = models.OneToOneField("ledger.JournalEntry", on_delete=models.PROTECT, related_name="+")
+    reversal_entry = models.ForeignKey("ledger.JournalEntry", on_delete=models.PROTECT, related_name="+")
+    unoffset_entry = models.ForeignKey("ledger.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
+    unoffset_amount = MoneyField(default=ZERO)
+    adjustment_id = models.UUIDField()
+    reason = models.TextField()
+    reversed_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    is_confidential = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "requests_operation_reversal"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="operation_reversal_amount_positive"),
+            models.CheckConstraint(
+                condition=(models.Q(kind="PAYMENT", payment__isnull=False, refund__isnull=True,
+                                    recognition__isnull=True)
+                           | models.Q(kind="REFUND", payment__isnull=True, refund__isnull=False,
+                                      recognition__isnull=True)
+                           | models.Q(kind="RECOGNITION", payment__isnull=True, refund__isnull=True,
+                                      recognition__isnull=False)),
+                name="operation_reversal_one_target"),
+        ]
+        ordering = ["created_at", "id"]

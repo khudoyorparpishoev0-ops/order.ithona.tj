@@ -47,6 +47,55 @@ def contract_has_operations(contract_id) -> bool:
             or WorkAcceptance.unscoped.filter(contract_id=contract_id).exists())
 
 
+def acceptance_due_date(acceptance, contract):
+    """Срок оплаты принятых работ по условиям этапа договора; None — срок договором не определён."""
+    import datetime as dt
+
+    stage = acceptance.stage
+    if stage is None:
+        return None
+    if stage.due_condition == "FIXED_DATE":
+        return stage.due_date
+    if stage.due_days is None:
+        return None
+    if stage.due_condition == "AFTER_ACCEPTANCE":
+        return acceptance.accepted_on + dt.timedelta(days=stage.due_days)
+    if stage.due_condition == "AFTER_SIGNING" and contract.signed_on:
+        return contract.signed_on + dt.timedelta(days=stage.due_days)
+    return None
+
+
+def overdue_position(contract, today=None) -> dict:
+    """Просрочка — только по принятым и не оплаченным работам, срок оплаты которых по этапу договора истёк
+    (ТЗ п. 19: неоплаченная стоимость договора и непринятые работы просрочкой не считаются).
+    Зачёты аванса и оплаты гасят приёмки в порядке наступления сроков; приёмки без срока — последними."""
+    from apps.core.timeutils import business_today
+
+    today = today or business_today()
+    pos = contract_position(contract.pk)
+    settled = pos.offset + pos.paid_for_work
+    rows = [(acceptance_due_date(a, contract), a.amount)
+            for a in WorkAcceptance.unscoped.filter(contract_id=contract.pk).select_related("stage")]
+    rows.sort(key=lambda r: (r[0] is None, r[0] or today))
+    overdue = undefined = not_due = ZERO
+    oldest = None
+    for due, amount in rows:
+        covered = min(settled, amount)
+        settled -= covered
+        open_part = amount - covered
+        if open_part <= 0:
+            continue
+        if due is None:
+            undefined += open_part
+        elif due < today:
+            overdue += open_part
+            oldest = oldest or due
+        else:
+            not_due += open_part
+    return {"overdue": overdue, "receivable_not_due": not_due, "receivable_due_date_undefined": undefined,
+            "oldest_overdue_due_date": oldest, "days_overdue": (today - oldest).days if oldest else 0}
+
+
 def receivables_report(contracts) -> list[dict]:
     """По договорам: стоимость, авансы, принято, зачтено, к оплате, остаток договора.
     «К оплате» — только по принятым работам: неоплаченная стоимость договора долгом не считается (ТЗ п. 19)."""
@@ -60,5 +109,6 @@ def receivables_report(contracts) -> list[dict]:
             "accepted": pos.accepted, "advance_offset": pos.offset, "paid_for_accepted_work": pos.paid_for_work,
             "advance_balance": pos.advance_balance, "receivable": pos.receivable,
             "remaining_contract_value": total - pos.accepted,
+            **overdue_position(contract),
         })
     return rows

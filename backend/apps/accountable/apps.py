@@ -13,3 +13,7 @@ class AccountableConfig(AppConfig):
 
         request_services.register_accountable_gateway(selectors.available_for_payment, selectors.fund_outflow)
         request_services.register_close_check(selectors.close_blockers)
+
+        from apps.treasury import hooks as treasury_hooks
+
+        treasury_hooks.register_transfer_listener(selectors.on_transfer_event)

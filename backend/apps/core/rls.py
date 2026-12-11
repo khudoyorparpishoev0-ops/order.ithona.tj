@@ -42,6 +42,11 @@ def ceo_only_policy_sql(table: str, flag_column: str = "is_confidential") -> tup
     )
 
 
+def confidential_policy_sql(table: str, flag_column: str = "is_confidential") -> tuple[str, str]:
+    """Синоним ceo_only_policy_sql: строки с is_confidential видит только CEO."""
+    return ceo_only_policy_sql(table, flag_column)
+
+
 def forbid_mutation_sql(table: str, events: str = "UPDATE OR DELETE") -> tuple[str, str]:
     """Неизменяемость на уровне БД (действует и для CEO, и для владельца таблицы)."""
     name = f"{table}_immutable"
@@ -54,17 +59,48 @@ def forbid_mutation_sql(table: str, events: str = "UPDATE OR DELETE") -> tuple[s
 
 
 def grant_app_role(sender=None, **kwargs):
-    """После миграций выдаёт роли приложения права на таблицы. Неизменяемость обеспечивают триггеры."""
-    role = settings.DB_APP_ROLE
+    """После миграций выдаёт роли приложения права на таблицы.
+
+    У журнальных таблиц (с триггером неизменяемости `<таблица>_immutable`) право DELETE отзывается:
+    неизменяемость держат и триггер, и отсутствие привилегии. TRUNCATE роли не выдаётся вовсе.
+    """
+    role = settings.DB_APP_ROLE or connection.settings_dict.get("USER")
     if not role:
         return
     with connection.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
-        if not cur.fetchone():
+        cur.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", [role])
+        row = cur.fetchone()
+        if not row or row[0]:
             return
         cur.execute(f'GRANT USAGE ON SCHEMA public TO "{role}"')
         cur.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{role}"')
         cur.execute(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
+        cur.execute(f'REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM "{role}"')
+        for table in append_only_tables(cur):
+            cur.execute(f'REVOKE DELETE, TRUNCATE ON "{table}" FROM "{role}"')
+
+
+def append_only_tables(cur) -> list[str]:
+    cur.execute(
+        "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE NOT t.tgisinternal AND n.nspname = 'public' AND t.tgname = c.relname || '_immutable' "
+        "AND (t.tgtype & 8) = 8"  # триггер срабатывает на DELETE
+    )
+    return [r[0] for r in cur.fetchall()]
+
+
+def set_db_context(company_id, user_id=None, role=None) -> None:
+    """Меняет контекст внутри уже открытой транзакции запроса (например, после проверки пароля).
+
+    Действует до конца транзакции; Python-контекст менеджеров обновляется вместе с контекстом БД.
+    """
+    from . import context as ctx_module
+
+    company_id, user_id = _as_uuid(company_id), _as_uuid(user_id)
+    with connection.cursor() as cur:
+        _set(cur, company_id, user_id, role)
+    ctx_module._ctx.set(ctx_module.RequestContext(company_id, user_id, role))
 
 
 def _set(cur, company_id, user_id, role):
@@ -96,8 +132,11 @@ def rls_context(company_id, user_id=None, role=None):
                 cur.execute(f'SET LOCAL ROLE "{app_role}"')
         try:
             yield
-        finally:
-            # При откате SET LOCAL отменяется самой БД; запросы в «сломанной» транзакции недопустимы.
+        except BaseException:
+            # Исключение откатывает транзакцию (или точку сохранения) — SET LOCAL отменяет сама БД.
+            # Запросы здесь недопустимы: после ошибки SQL транзакция «сломана», и исходная ошибка потерялась бы.
+            raise
+        else:
             if not connection.needs_rollback:
                 with connection.cursor() as cur:
                     if switch:

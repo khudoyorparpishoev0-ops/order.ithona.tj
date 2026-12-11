@@ -71,6 +71,45 @@ def record(action, *, company_id=None, actor_id=None, actor_role=None, object_ty
         return ev
 
 
+def record_deferred(action, *, company_id=None, actor_id=None, actor_role=None, **kwargs) -> None:
+    """Событие, которое должно сохраниться даже при откате транзакции запроса (отказы, неудачные входы).
+
+    Контекст фиксируется в момент вызова; запись выполняется после транзакции запроса
+    в собственной транзакции с контекстом компании события (RLS).
+    """
+    from apps.core import after_request
+    from apps.core.rls import rls_context
+
+    ctx = get_context()
+    company_id = company_id or ctx.company_id
+    actor_id = actor_id or ctx.user_id
+    actor_role = actor_role or ctx.role or ""
+
+    def _write():
+        with rls_context(company_id, actor_id, actor_role or None):
+            record(action, company_id=company_id, actor_id=actor_id, actor_role=actor_role, **kwargs)
+
+    after_request.defer(_write)
+
+
+def security_event(request, action: str, *, object_type="", object_id="", data=None) -> None:
+    """Для модулей: зафиксировать попытку обращения к закрытому ресурсу перед ответом 404/403."""
+    from apps.core.http import client_ip
+
+    user = getattr(request, "user", None)
+    authed = bool(user and user.is_authenticated)
+    record_deferred(
+        action,
+        company_id=user.company_id if authed else None,
+        actor_id=user.pk if authed else None,
+        actor_role=user.role if authed else "",
+        object_type=object_type,
+        object_id=object_id,
+        data=data,
+        ip=client_ip(request),
+    )
+
+
 @dataclass
 class ChainCheck:
     ok: bool

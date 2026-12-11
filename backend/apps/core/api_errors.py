@@ -27,12 +27,35 @@ def exception_handler(exc, context):
     # Откатываем только транзакцию, открытую RequestContextMiddleware для этого запроса.
     if getattr(django_request, "fin_atomic", False) and connection.in_atomic_block:
         transaction.set_rollback(True)
+    if response.status_code == 403 and django_request is not None:
+        _report_denied(django_request, context)
     if isinstance(exc, DomainError):
         code, message, details = exc.code, str(exc.detail), exc.details
     elif isinstance(exc, exceptions.ValidationError):
         code, message, details = "validation_error", "Ошибка проверки данных", response.data
     else:
-        code = getattr(exc, "default_code", "error")
+        codes = exc.get_codes() if hasattr(exc, "get_codes") else None
+        code = codes if isinstance(codes, str) else getattr(exc, "default_code", "error")
         message = str(getattr(exc, "detail", exc))
         details = None
     return Response({"error": {"code": code, "message": message, "details": details}}, status=response.status_code)
+
+
+def _report_denied(request, context) -> None:
+    """Отказ в доступе пишется в аудит вне откатываемой транзакции запроса."""
+    from apps.audit import services as audit
+
+    from .http import client_ip
+
+    user = getattr(request, "user", None)
+    authed = bool(user and user.is_authenticated)
+    view = context.get("view") if context else None
+    audit.record_deferred(
+        "security.access_denied",
+        company_id=user.company_id if authed else None,
+        actor_id=user.pk if authed else None,
+        actor_role=user.role if authed else "",
+        object_type="endpoint",
+        data={"method": request.method, "path": request.path[:200], "view": type(view).__name__ if view else ""},
+        ip=client_ip(request),
+    )

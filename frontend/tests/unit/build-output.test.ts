@@ -32,7 +32,7 @@ describe("mock-слой не попадает в сборку", () => {
       expect(text.includes(MARKER), file).toBe(false);
       expect(text.includes("demo-password"), file).toBe(false);
       // Клиентские файлы отдаются любому посетителю: названий конфиденциальных разделов в них быть не должно.
-      if (file.includes(join(".next", "static"))) expect(/home-cash|ceo-cash|Домашняя касса/.test(text), file).toBe(false);
+      if (file.includes(join(".next", "static"))) expect(/home-cash|ceo-cash|Домашняя касса|Деньги у генерального|HOME_CASH|CEO_ON_HAND|Cash held by the CEO|Хазинаи хонагӣ/.test(text), file).toBe(false);
     }
     expect(checked).toBeGreaterThan(0);
   });

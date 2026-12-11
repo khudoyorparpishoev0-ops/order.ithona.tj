@@ -51,6 +51,30 @@ async function readJson(req) {
   }
 }
 
+// ---- вспомогательное для казначейства: суммы — в копейках (BigInt), наружу — строкой Decimal.
+function money(cents) {
+  const neg = cents < 0n;
+  const abs = neg ? -cents : cents;
+  return `${neg ? "-" : ""}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`;
+}
+function reconPreview(a) {
+  return { opening: money(a.cents), received: "0.00", issued: "0.00", paid: "0.00", returned: "0.00", fx_in: "0.00", fx_out: "0.00", other_in: "0.00", other_out: "0.00", calculated: money(a.cents) };
+}
+function seedTreasury(role, uid) {
+  const office = { id: "a-office", name: "Офисная касса TJS", kind: "OFFICE_CASH", currency: "TJS", responsible: "u-2", confidential: false, cents: 100000n, ops: [{ entry_id: "e-1", number: "JE-0001", date: "2027-01-09", operation_type: "TRANSFER_RECEIVE", side: "DEBIT", amount: "1000.00", currency: "TJS", description: "Передача в офисную кассу", status: "POSTED" }] };
+  if (role === "CEO") {
+    return { seq: 0, recons: [], transfers: [], accounts: [
+      { id: "a-ceo", name: "У директора TJS", kind: "CEO_ON_HAND", currency: "TJS", responsible: uid, confidential: true, cents: 500000n, ops: [] },
+      { id: "a-home", name: "Дом TJS", kind: "HOME_CASH", currency: "TJS", responsible: uid, confidential: true, cents: 2000000n, ops: [] },
+      office,
+    ] };
+  }
+  if (role === "CASHIER") {
+    return { seq: 1, recons: [], accounts: [office], transfers: [{ id: "t-in", number: "ПД-0001", kind: "REGULAR", status: "AWAITING_CONFIRMATION", from: "hidden", to: office.id, currency: "TJS", cents: 70000n, received: null, purpose: "Пополнение кассы", comment: "", sender: "u-1", receiver: uid }] };
+  }
+  return { seq: 0, recons: [], accounts: [], transfers: [] };
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://mock");
   const path = url.pathname.replace(/\/$/, "");
@@ -149,6 +173,106 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && Object.hasOwn(LISTS, path) && LISTS[path].includes(role)) return send(res, 200, { results: [] }, setCookies);
   if (req.method === "GET" && path === "/api/v1/users" && role === "CEO") {
     return send(res, 200, { results: Object.entries(USERS).map(([email, u]) => ({ id: u.id, email, full_name: u.full_name, role: u.role, language: "ru", is_active: true, must_change_password: u.mustChange === true, mfa_enrolled: u.enrolled, last_login: null, created_at: "2027-01-01T09:00:00+05:00" })) }, setCookies);
+  }
+
+  // ---- казначейство (форма ответов — как backend/apps/treasury/api). По умолчанию данных нет; тест наполняет
+  // СВОЮ сессию через /_mock/seed-treasury, чтобы параллельные тесты не влияли друг на друга.
+  const uid = USERS[session.email].id;
+  const isCeo = role === "CEO";
+  if (req.method === "GET" && path === "/api/v1/_mock/seed-treasury") {
+    session.treasury = seedTreasury(role, uid);
+    return send(res, 200, { ok: true }, setCookies);
+  }
+  const tr = session.treasury ?? { accounts: [], transfers: [], recons: [], seq: 0 };
+  const accOut = (a) => ({ id: a.id, name: a.name, kind: a.kind, currency: a.currency, responsible_user_id: a.responsible, employee_id: null, is_active: true, last_reconciled_at: null, ...(isCeo ? { is_confidential: a.confidential } : {}), balance: money(a.cents) });
+  const party = (id) => {
+    const a = tr.accounts.find((x) => x.id === id);
+    return a ? { id: a.id, display: a.name, kind: a.kind } : { display: "Генеральный директор" };
+  };
+  const trOut = (x) => ({ id: x.id, number: x.number, kind: x.kind, status: x.status, from: party(x.from), to: party(x.to), currency: x.currency, amount: money(x.cents), received_amount: x.received === null ? null : money(x.received), purpose: x.purpose, comment: x.comment, sender_id: x.sender, receiver_id: x.receiver, payment_request_id: null, created_at: "2027-01-10T09:00:00+05:00", sent_at: x.status === "CREATED" || x.status === "CANCELLED" ? null : "2027-01-10T09:05:00+05:00", confirmed_at: x.status === "RECEIVED" ? "2027-01-10T09:10:00+05:00" : null, discrepancy_resolution: null });
+  const tpath = path.replace("/api/v1", "");
+  if (req.method === "GET") {
+    if (tpath === "/money-accounts") return send(res, 200, { results: tr.accounts.map(accOut), limit: 200, offset: 0 }, setCookies);
+    const one = /^\/money-accounts\/([^/]+)(\/operations)?$/.exec(tpath);
+    if (one) {
+      const a = tr.accounts.find((x) => x.id === one[1]);
+      if (!a) return fail(res, 404, "not_found", "Счёт не найден", setCookies);
+      return send(res, 200, one[2] ? { results: a.ops, limit: 200, offset: 0 } : accOut(a), setCookies);
+    }
+    if (tpath === "/treasury/summary" && isCeo) {
+      const total = tr.accounts.filter((a) => a.kind !== "TRANSIT").reduce((n, a) => n + a.cents, 0n);
+      const transit = tr.transfers.filter((x) => x.status === "AWAITING_CONFIRMATION").reduce((n, x) => n + x.cents, 0n);
+      return send(res, 200, { results: tr.accounts.length ? [{ currency: "TJS", by_kind: {}, balance_total: money(total), in_transit: money(transit), accountable: "0.00", reserved_funded: "0.00", reserved_future_funding: "0.00", free: money(total) }] : [] }, setCookies);
+    }
+    if (tpath === "/reservations" && isCeo) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
+    if (tpath === "/transfers") return send(res, 200, { results: tr.transfers.filter((x) => !url.searchParams.get("status") || x.status === url.searchParams.get("status")).map(trOut).reverse(), limit: 200, offset: 0 }, setCookies);
+    const t1 = /^\/transfers\/([^/]+)$/.exec(tpath);
+    if (t1) {
+      const x = tr.transfers.find((y) => y.id === t1[1]);
+      return x ? send(res, 200, trOut(x), setCookies) : fail(res, 404, "not_found", "Передача не найдена", setCookies);
+    }
+    if (tpath === "/cash-reconciliations") return send(res, 200, { results: tr.recons, limit: 200, offset: 0 }, setCookies);
+    if (tpath === "/cash-reconciliations/preview") {
+      const a = tr.accounts.find((x) => x.id === url.searchParams.get("money_account_id"));
+      if (!a) return fail(res, 404, "not_found", "Счёт не найден", setCookies);
+      return send(res, 200, { ...reconPreview(a), currency: a.currency }, setCookies);
+    }
+    if (tpath === "/fx-exchanges") return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
+  }
+  if (req.method === "POST" && /^\/(transfers|cash-reconciliations|money-accounts)/.test(tpath)) {
+    if (!req.headers["idempotency-key"]) return fail(res, 400, "idempotency_key_required", "Требуется заголовок Idempotency-Key", setCookies);
+    const body = await readJson(req);
+    const cents = (v) => (typeof v === "string" && /^\d+(\.\d{1,2})?$/.test(v) ? BigInt(v.split(".")[0]) * 100n + BigInt(((v.split(".")[1] ?? "") + "00").slice(0, 2)) : null);
+    const acc = (id) => tr.accounts.find((a) => a.id === id);
+    const bad = (code, message) => fail(res, 422, code, message, setCookies);
+    if (tpath === "/transfers" || tpath === "/transfers/instant") {
+      const instant = tpath.endsWith("/instant");
+      const src = acc(body.from_money_account_id);
+      const dst = body.to_money_account_id ? acc(body.to_money_account_id) : null;
+      const amount = cents(body.amount);
+      if (!src || amount === null || amount <= 0n) return bad("validation_error", "Неверные данные передачи");
+      if (!dst && !(body.to_ceo === true && !isCeo)) return bad("validation_error", "Не указан счёт-получатель");
+      if (instant && (!isCeo || !dst || !(src.confidential || dst.confidential))) return fail(res, 404, "not_found", "Не найдено", setCookies);
+      if (instant && src.cents < amount) return bad("insufficient_funds", "Недостаточно средств на счёте");
+      tr.seq += 1;
+      const x = { id: `t-${randomBytes(4).toString("hex")}`, number: `ПД-${String(tr.seq).padStart(4, "0")}`, kind: instant ? "INSTANT" : "REGULAR", status: instant ? "RECEIVED" : "CREATED", from: src.id, to: dst ? dst.id : null, currency: src.currency, cents: amount, received: instant ? amount : null, purpose: String(body.purpose ?? ""), comment: String(body.comment ?? ""), sender: src.responsible, receiver: dst ? dst.responsible : "u-1" };
+      if (instant) { src.cents -= amount; dst.cents += amount; }
+      tr.transfers.push(x);
+      return send(res, 201, trOut(x), setCookies);
+    }
+    const cmd = /^\/transfers\/([^/]+)\/(send|confirm-receipt|report-discrepancy|cancel)$/.exec(tpath);
+    if (cmd) {
+      const x = tr.transfers.find((y) => y.id === cmd[1]);
+      if (!x) return fail(res, 404, "not_found", "Передача не найдена", setCookies);
+      if (cmd[2] === "send") {
+        if (x.status !== "CREATED" || x.sender !== uid) return fail(res, 409, "invalid_state", "Передача уже отправлена или отменена", setCookies);
+        if (acc(x.from).cents < x.cents) return bad("insufficient_funds", "Недостаточно средств на счёте");
+        acc(x.from).cents -= x.cents;
+        x.status = "AWAITING_CONFIRMATION";
+      } else if (cmd[2] === "cancel") {
+        if (x.status !== "CREATED") return fail(res, 409, "invalid_state", "Отменить можно только неотправленную передачу", setCookies);
+        x.status = "CANCELLED";
+      } else {
+        if (x.status !== "AWAITING_CONFIRMATION" || x.receiver !== uid) return fail(res, 409, "invalid_state", "Передача не ожидает подтверждения", setCookies);
+        const received = cmd[2] === "confirm-receipt" ? x.cents : cents(body.received_amount);
+        if (received === null || (cmd[2] === "report-discrepancy" && received >= x.cents)) return bad("amount_mismatch", "Расхождение — это сумма меньше отправленной");
+        const dst = acc(x.to ?? body.to_money_account_id);
+        if (!dst) return bad("validation_error", "Укажите счёт зачисления");
+        x.to = dst.id;
+        dst.cents += received;
+        x.received = received;
+        x.status = received === x.cents ? "RECEIVED" : "DISCREPANCY";
+      }
+      return send(res, 200, trOut(x), setCookies);
+    }
+    if (tpath === "/cash-reconciliations") {
+      const a = acc(body.money_account_id);
+      const actual = cents(body.actual_balance);
+      if (!a || actual === null) return bad("validation_error", "Неверные данные сверки");
+      const rec = { id: `r-${randomBytes(4).toString("hex")}`, money_account_id: a.id, date: body.date, status: actual === a.cents ? "MATCHED" : "DISCREPANCY", explanation: String(body.explanation ?? ""), confirmed_by: uid, created_at: "2027-01-10T18:00:00+05:00", ...reconPreview(a), actual: money(actual), difference: money(actual - a.cents) };
+      tr.recons.unshift(rec);
+      return send(res, 201, rec, setCookies);
+    }
   }
   return fail(res, 404, "not_found", "", setCookies);
 });

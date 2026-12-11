@@ -2,12 +2,35 @@ import type { ReactNode } from "react";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
 import { UsersScreen } from "./UsersScreen";
+import { FxScreen, ReconciliationHistoryScreen, ReconciliationScreen } from "./money/CashOpsScreens";
+import { AccountCard, AccountDirectoryScreen, AccountsScreen, InTransitScreen, OpeningBalancesScreen, ReservationsScreen } from "./money/MoneyScreens";
+import { TransferCard, TransfersScreen } from "./money/TransferScreens";
+
+// Виды счетов и ключи заголовков разделов директора перечислены только здесь, в серверном модуле: в общий клиентский
+// JS-бандл они не попадают, а в страницу попадают лишь у роли, которой эта страница доступна.
+const CEO_KINDS = ["CEO_ON_HAND", "HOME_CASH"] as const;
+const CREATABLE_KINDS = ["OFFICE_CASH", "BANK", ...CEO_KINDS] as const;
 
 /**
  * Страницы, у которых уже есть рабочий экран на настоящем API. Остальные страницы карты — заглушки модуля.
  * Сюда попадают только после серверной проверки роли (resolvePage): экран не рендерится для роли без доступа.
  */
 export const SCREENS: Record<string, (id: string) => ReactNode> = {
+  "P-020": () => <AccountsScreen titleKey="moneyCeo.title" summary />,
+  "P-021": () => <AccountsScreen titleKey="moneyCeo.kind.CEO_ON_HAND" kinds={["CEO_ON_HAND"]} />,
+  "P-022": () => <AccountsScreen titleKey="moneyCeo.kind.HOME_CASH" kinds={["HOME_CASH"]} />,
+  "P-023": () => <AccountsScreen titleKey="money.kind.OFFICE_CASH" kinds={["OFFICE_CASH"]} />,
+  "P-024": () => <AccountsScreen titleKey="money.bankTitle" kinds={["BANK"]} />,
+  "P-025": (id) => <AccountCard id={id} />,
+  "P-026": () => <InTransitScreen />,
+  "P-027": () => <TransfersScreen />,
+  "P-028": (id) => <TransferCard id={id} />,
+  "P-029": () => <ReconciliationScreen />,
+  "P-030": () => <ReconciliationHistoryScreen />,
+  "P-031": () => <FxScreen />,
+  "P-034": () => <ReservationsScreen />,
+  "P-035": () => <AccountDirectoryScreen kinds={CREATABLE_KINDS} />,
+  "P-036": () => <OpeningBalancesScreen />,
   "P-065": () => <ProjectsList />,
   "P-066": (id) => <ProjectCard id={id} />,
   "P-067": (id) => <ProjectContract id={id} />,

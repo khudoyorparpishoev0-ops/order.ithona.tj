@@ -1,0 +1,45 @@
+"""REST API корректировок (docs/API_SPECIFICATION.md §10). Права проверяются в сервисах и селекторах."""
+from apps.adjustments import selectors, services
+from apps.ledger.api.common import Base, ceo_or_404, ctx, idem, ok, page, step_up, valid
+
+from . import serializers as s
+
+
+class AdjustmentsView(Base):
+    def get(self, request):
+        u = request.user
+        qs = selectors.visible_adjustments(u.company_id, u.pk)
+        if request.query_params.get("status"):
+            qs = qs.filter(status=request.query_params["status"])
+        return page(request, qs, s.adjustment_out)
+
+    def post(self, request):
+        key = idem(request)
+        d = valid(s.AdjustmentCreate, request)
+        adj = services.request_adjustment(**ctx(request), idempotency_key=f"adj-req:{key}", **d)
+        return ok(s.adjustment_out(adj, detail=True), status=201)
+
+
+class AdjustmentView(Base):
+    def get(self, request, pk):
+        u = request.user
+        return ok(s.adjustment_out(selectors.get_adjustment(u.company_id, u.pk, pk), detail=True))
+
+
+class AdjustmentApproveView(Base):
+    def post(self, request, pk):
+        ceo_or_404()
+        step_up(request, self)
+        idem(request)  # проведение идемпотентно по самой корректировке; заголовок обязателен по контракту
+        d = valid(s.ApproveIn, request)
+        adj = services.approve_adjustment(**ctx(request), adjustment_id=pk, comment=d["comment"],
+                                          resolution=d["resolution"])
+        return ok(s.adjustment_out(adj, detail=True))
+
+
+class AdjustmentRejectView(Base):
+    def post(self, request, pk):
+        ceo_or_404()
+        d = valid(s.RejectIn, request)
+        return ok(s.adjustment_out(services.reject_adjustment(**ctx(request), adjustment_id=pk, reason=d["reason"]),
+                                   detail=True))

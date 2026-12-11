@@ -9,16 +9,17 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.context import current_role
 from apps.core.models import FxRate
 from apps.core.numbering import next_number
+from apps.ledger import hooks as ledger_hooks
 from apps.ledger import services as ledger
 from apps.ledger.exceptions import IdempotencyConflict, InvalidLine
-from apps.ledger.models import EntryLine
+from apps.ledger.models import EntryLine, JournalEntry
 from apps.ledger.services import Line, business_today, money
 
 from .balances import carrying_base, lock_accounts
@@ -43,6 +44,7 @@ from .models import (
     FxExchange,
     MoneyAccount,
     MoneyAccountBalance,
+    ReconciliationNote,
     ReconciliationStatus,
     Reservation,
     ReservationEvent,
@@ -165,6 +167,58 @@ def _create_account(company_id, actor_id, kind, name, currency, responsible_user
         raise InvalidState("Такой счёт уже существует") from exc
     audit.record("treasury.account_created", company_id=company_id, actor_id=actor_id, object_type="money_account",
                  object_id=str(acc.pk), data={"kind": kind, "currency": currency})
+    return acc
+
+
+@transaction.atomic
+def update_money_account(*, company_id, actor_id, money_account_id, name=None,
+                         responsible_user_id=None) -> MoneyAccount:
+    """Изменение названия и ответственного — только CEO. Вид, валюта и счёт плана не меняются."""
+    _require_ceo()
+    acc = lock_accounts(company_id, [_account(company_id, money_account_id).pk])[money_account_id]
+    if acc.kind == K.TRANSIT:
+        raise NotFound("Счёт не найден")
+    changes = {}
+    if name is not None and name.strip() and name.strip() != acc.name:
+        changes["name"] = [acc.name, name.strip()]
+        acc.name = name.strip()
+    if responsible_user_id is not None and responsible_user_id != acc.responsible_user_id:
+        if acc.kind in CONFIDENTIAL_KINDS or acc.kind == K.ACCOUNTABLE:
+            raise TreasuryError("Ответственный этого счёта не изменяется")
+        if not get_user_model().objects.filter(pk=responsible_user_id, company_id=company_id,
+                                               is_active=True).exists():
+            raise NotFound("Пользователь не найден")
+        changes["responsible_user_id"] = [str(acc.responsible_user_id or ""), str(responsible_user_id)]
+        acc.responsible_user_id = responsible_user_id
+    if changes:
+        acc.save(update_fields=["name", "responsible_user"])
+        audit.record("treasury.account_updated", company_id=company_id, actor_id=actor_id,
+                     object_type="money_account", object_id=str(acc.pk), data=changes)
+    return acc
+
+
+@transaction.atomic
+def set_account_active(*, company_id, actor_id, money_account_id, active: bool) -> MoneyAccount:
+    """Деактивация — только CEO, при нулевом остатке и без незавершённых передач. Счёт не удаляется."""
+    _require_ceo()
+    acc = lock_accounts(company_id, [_account(company_id, money_account_id).pk])[money_account_id]
+    if acc.kind == K.TRANSIT:
+        raise NotFound("Счёт не найден")
+    if acc.is_active == active:
+        return acc
+    if not active:
+        if _balance_row(acc).balance != 0:
+            raise InvalidState("Нельзя деактивировать счёт с ненулевым остатком")
+        busy = Transfer.unscoped.filter(company_id=company_id).filter(
+            Q(from_account=acc) | Q(to_account=acc)).filter(
+            Q(status__in=[TransferStatus.CREATED, TransferStatus.SENT, TransferStatus.AWAITING_CONFIRMATION])
+            | Q(status=TransferStatus.DISCREPANCY, discrepancy_resolution=""))
+        if busy.exists():
+            raise InvalidState("По счёту есть незавершённые передачи")
+    acc.is_active = active
+    acc.save(update_fields=["is_active"])
+    audit.record("treasury.account_activated" if active else "treasury.account_deactivated", company_id=company_id,
+                 actor_id=actor_id, object_type="money_account", object_id=str(acc.pk))
     return acc
 
 
@@ -436,6 +490,7 @@ def resolve_discrepancy(*, company_id, actor_id, transfer_id, resolution, adjust
     if adjustment_id is None or not reason or not reason.strip():
         raise TreasuryError("Нужны утверждённая корректировка и причина")
     t = _transfer(company_id, transfer_id)
+    ledger_hooks.validate_adjustment(company_id, adjustment_id, target_type="transfer", target_id=t.pk)
     transit = get_transit_account(company_id, t.currency)
     accounts = lock_accounts(company_id, [t.from_account_id, transit.pk])
     t = _transfer(company_id, transfer_id, for_update=True)
@@ -877,3 +932,149 @@ def reconcile_cash(*, company_id, actor_id, money_account_id, day: dt.date, actu
                  data={"status": status, "day": str(day)})
     return rec
 
+
+
+# ---------------------------------------------------------------- корректировки и закрытие периода
+
+def reconciliation_for_adjustment(*, company_id, actor_id, reconciliation_id) -> CashReconciliation:
+    """Сверка, по которой текущий пользователь может запросить корректировку: директор — любая,
+    кассир — по своей кассе. Скрытое и чужое не существует."""
+    qs = CashReconciliation.unscoped.filter(company_id=company_id, pk=reconciliation_id)
+    if not _is_ceo():
+        qs = qs.filter(is_confidential=False, money_account__responsible_user_id=actor_id)
+        if current_role() != "CASHIER":
+            qs = qs.none()
+    rec = qs.first()
+    if rec is None:
+        raise NotFound("Сверка не найдена")
+    return rec
+
+
+@transaction.atomic
+def explain_reconciliation(*, company_id, actor_id, reconciliation_id, text) -> ReconciliationNote:
+    """Объяснение расхождения: кассир — по своей кассе, директор — по любой. Остаток не меняется."""
+    rec = reconciliation_for_adjustment(company_id=company_id, actor_id=actor_id,
+                                        reconciliation_id=reconciliation_id)
+    if rec.status != ReconciliationStatus.DISCREPANCY:
+        raise InvalidState("По сверке нет расхождения")
+    if not text or not text.strip():
+        raise TreasuryError("Не указано объяснение")
+    note = ReconciliationNote.unscoped.create(company_id=company_id, reconciliation=rec, text=text.strip(),
+                                              author_id=actor_id, is_confidential=rec.is_confidential)
+    audit.record("treasury.cash_discrepancy_explained", company_id=company_id, actor_id=actor_id,
+                 object_type="cash_reconciliation", object_id=str(rec.pk))
+    return note
+
+
+def accounts_for_adjustment(*, company_id, target_type, target_id) -> set:
+    """Денежные счета, которые затронет корректировка по сверке или передаче (для единого порядка блокировок)."""
+    if target_type == "cash_reconciliation":
+        rec = CashReconciliation.unscoped.filter(company_id=company_id, pk=target_id).first()
+        return {rec.money_account_id} if rec else set()
+    if target_type == "transfer":
+        t = Transfer.unscoped.filter(company_id=company_id, pk=target_id).first()
+        return {t.from_account_id, get_transit_account(company_id, t.currency).pk} if t else set()
+    return set()
+
+
+@transaction.atomic
+def post_cash_correction(*, company_id, actor_id, reconciliation_id, adjustment_id, reason) -> JournalEntry:
+    """Кассовая недостача (Дт 6090 / Кт касса) или излишек (Дт касса / Кт 6090) по расхождению сверки.
+    Только по утверждённой корректировке именно этой сверки; одна проводка на сверку."""
+    _require_ceo()
+    rec = CashReconciliation.unscoped.filter(company_id=company_id, pk=reconciliation_id).first()
+    if rec is None:
+        raise NotFound("Сверка не найдена")
+    if rec.status != ReconciliationStatus.DISCREPANCY or rec.difference == 0:
+        raise InvalidState("По сверке нет расхождения")
+    ledger_hooks.validate_adjustment(company_id, adjustment_id, target_type="cash_reconciliation", target_id=rec.pk)
+    acc = lock_accounts(company_id, [rec.money_account_id])[rec.money_account_id]
+    amount = abs(rec.difference)
+    if rec.difference < 0:
+        base = carrying_base(acc, _balance_row(acc), amount)
+        op, lines = "CASH_SHORTAGE", [Line("6090", "DEBIT", base), _money_line(acc, "CREDIT", amount, base)]
+    else:
+        rate = get_rate(company_id, acc.currency, business_today())
+        if rate is None:
+            raise FxRateRequired("Не задан курс валюты на дату операции")
+        base = (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+        op, lines = "CASH_SURPLUS", [_money_line(acc, "DEBIT", amount, base), Line("6090", "CREDIT", base)]
+    return ledger.post_entry(
+        company_id=company_id, actor_id=actor_id, operation_type=op, entry_date=business_today(), lines=lines,
+        idempotency_key=f"cash-correction:{rec.pk}", description=reason, source_type="cash_reconciliation",
+        source_id=rec.pk, adjustment_id=adjustment_id, approved_by_id=actor_id)
+
+
+def reversal_guard(entry):
+    """Проводки передач и обмена исправляются своими командами (расхождение, обратная передача, обратный обмен),
+    а не сторно по корректировке: иначе состояние передачи/резерва разойдётся с книгой."""
+    if entry.source_type in ("transfer", "fx_exchange"):
+        return "Операция исправляется обратной передачей или обменом, а не сторно"
+    return None
+
+
+def close_checks(company_id, period_type, start_date, end_date) -> list:
+    """Пункты чек-листа закрытия месяца/года, за которые отвечает казначейство (docs/WORKFLOWS.md §9.1)."""
+    from apps.ledger.periods import CloseIssue
+
+    issues = []
+    cash_kinds = (K.OFFICE_CASH, K.HOME_CASH, K.CEO_ON_HAND)
+    accounts = {a.pk: a for a in MoneyAccount.unscoped.filter(company_id=company_id, kind__in=[*cash_kinds, K.BANK])}
+    moves = (EntryLine.unscoped.filter(company_id=company_id, money_account_id__in=list(accounts),
+                                       entry_date__gte=start_date, entry_date__lte=end_date)
+             .values_list("money_account_id", "entry_date").distinct())
+    recs = {(r.money_account_id, r.day): r for r in CashReconciliation.unscoped.filter(
+        company_id=company_id, day__gte=start_date, day__lte=end_date)}
+    unreconciled, bank_last_move, bank_last_rec = [], {}, {}
+    for acc_id, day in moves:
+        if accounts[acc_id].kind == K.BANK:
+            bank_last_move[acc_id] = max(day, bank_last_move.get(acc_id, day))
+        elif (acc_id, day) not in recs:
+            unreconciled.append(f"{acc_id}:{day}")
+    for (acc_id, day) in recs:
+        bank_last_rec[acc_id] = max(day, bank_last_rec.get(acc_id, day))
+    if unreconciled:
+        issues.append(CloseIssue("cash_days_unreconciled", "Есть дни с движением по кассе без сверки",
+                                 len(unreconciled), True, tuple(sorted(unreconciled))))
+    banks = [str(a) for a, day in bank_last_move.items() if bank_last_rec.get(a) is None or bank_last_rec[a] < day]
+    if banks:
+        issues.append(CloseIssue("bank_unreconciled", "Банковские счета не сверены с выписками", len(banks), True,
+                                 tuple(banks)))
+    open_disc = [r.pk for r in recs.values() if r.status == ReconciliationStatus.DISCREPANCY
+                 and not _correction_posted(company_id, r.pk)]
+    if open_disc:
+        issues.append(CloseIssue("cash_discrepancies", "Есть неурегулированные расхождения сверки", len(open_disc),
+                                 True, tuple(open_disc)))
+    pending = Transfer.unscoped.filter(company_id=company_id, sent_at__date__lte=end_date).filter(
+        Q(status__in=[TransferStatus.SENT, TransferStatus.AWAITING_CONFIRMATION])
+        | Q(status=TransferStatus.DISCREPANCY, discrepancy_resolution=""))
+    if pending.exists():
+        issues.append(CloseIssue("transfers_unconfirmed", "Есть неподтверждённые передачи и расхождения",
+                                 pending.count(), True, tuple(pending.values_list("pk", flat=True)[:50])))
+    mismatch = _cache_mismatch(company_id)
+    if mismatch:
+        issues.append(CloseIssue("balance_cache_mismatch", "Остатки счетов расходятся с главной книгой",
+                                 len(mismatch), True, tuple(mismatch)))
+    accountable = MoneyAccountBalance.unscoped.filter(company_id=company_id, money_account__kind=K.ACCOUNTABLE,
+                                                      balance__gt=0)
+    if accountable.exists():
+        issues.append(CloseIssue("accountable_balances", "Подотчётные средства не возвращены и не закрыты "
+                                 "документами (переносятся)", accountable.count(), False,
+                                 tuple(accountable.values_list("money_account_id", flat=True)[:50])))
+    return issues
+
+
+def _correction_posted(company_id, reconciliation_id) -> bool:
+    return JournalEntry.unscoped.filter(company_id=company_id, source_type="cash_reconciliation",
+                                        source_id=reconciliation_id, status="POSTED",
+                                        operation_type__in=["CASH_SHORTAGE", "CASH_SURPLUS"]).exists()
+
+
+def _cache_mismatch(company_id) -> list[str]:
+    """Сверочная задача инвариантов: кэш остатка каждого счёта равен сальдо его строк в главной книге."""
+    sums = {r["money_account_id"]: (r["d"] or ZERO) - (r["c"] or ZERO) for r in
+            EntryLine.unscoped.filter(company_id=company_id, money_account_id__isnull=False)
+            .values("money_account_id")
+            .annotate(d=Sum("amount", filter=Q(side="DEBIT")), c=Sum("amount", filter=Q(side="CREDIT")))}
+    return [str(b.money_account_id) for b in MoneyAccountBalance.unscoped.filter(company_id=company_id)
+            if b.balance != sums.get(b.money_account_id, ZERO)]

@@ -1271,7 +1271,7 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "21.12",
    "planned_end": "24.12",
    "actual_start": "",
@@ -1292,15 +1292,17 @@
     "A3-02b",
     "A3-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "19.12",
    "planned_end": "23.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "e2e-real 46 passed (прогон координатора): проекты, бюджеты, поступления, приёмка",
+   "commits": [
+    "bd47a72"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

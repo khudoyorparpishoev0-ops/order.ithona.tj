@@ -3,7 +3,7 @@
  "updated": "2026-12-12",
  "branch": "agent/05-ai-audit-qa",
  "current_task": null,
- "last_completed": "A5-01 (инфраструктура tests/, контрактные тесты ledger — пропускаются до реализации), начало A5-03 (RLS, аудит, курсы, вход, deny-by-default, каркас матрицы RBAC), начало A5-10 (учения восстановления на уровне PostgreSQL)",
+ "last_completed": "Независимая приёмка модулей AGENT-03 (counterparties, expenses, projects): матрица RBAC для 38 новых пар маршрут×метод, тесты конфиденциальности, бюджетного контроля, параллельности; регистрация маркеров для совместного запуска",
  "remaining": [
   "A5-01: первый реальный прогон tests/financial после сдачи apps.ledger (подгонка имён под факт. код)",
   "A5-03: пополнять rbac_matrix.py с каждым новым маршрутом; объектный уровень; прогон под соединением fin_app",
@@ -18,18 +18,22 @@
   "docs/AUDIT_FINDINGS.md",
   "docs/checkpoints/agent-05.json"
  ],
- "last_commit": "aee5adb (тесты) + следующий коммит документов в agent/05-ai-audit-qa",
- "test_results": "12.12.2026 01:34: 59 passed, 3 skipped, 1 xfailed in 14.34s (pytest -q ../tests); тесты AGENT-01: 33 passed; 0 из 72 сценариев закрыто полностью, T-33/T-36/T-39 частично",
+ "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки модулей AGENT-03)",
+ "test_results": "12.12.2026 02:11: 371 passed, 3 skipped, 2 xfailed in 211.42s (pytest -q ../tests); совместно с backend: 512 passed, 3 skipped, 2 xfailed; 0 из 72 сценариев закрыто полностью, T-10/T-33/T-36/T-39 частично",
  "errors_found": [
   "D-01 rls_context маскирует исходную ошибку БД (xfail)",
   "D-02 identity_user и core_company без RLS",
   "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
   "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
-  "D-05 шаг 2FA не реализован"
+  "D-05 шаг 2FA не реализован",
+  "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
+  "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
+  "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
+  "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)"
  ],
  "dependencies": [
   "apps.ledger и apps.treasury (AGENT-02)",
   "шаг 2FA и резервный контур (AGENT-01)"
  ],
- "next_action": "После слияния apps.ledger: cd backend && TEST_DB_SUFFIX=a05 /home/user/.venvs/fin/bin/pytest -q ../tests/financial — убедиться, что тесты перестали пропускаться, и разобрать расхождения с контрактом"
+ "next_action": "После слияния apps.ledger/treasury/requests: пополнить rbac_matrix.py (страж укажет недостающие маршруты), снять пропуск с tests/financial/test_ledger_invariants.py, проверить занятость бюджета по решению №28 на настоящих заявках; после исправления D-06 снять xfail"
 }

@@ -29,6 +29,7 @@ from .exceptions import (
     InvalidLine,
     LedgerError,
     MissingAnalytics,
+    OpeningSourceConflict,
     PeriodClosed,
     ReversalNotAllowed,
     UnbalancedEntry,
@@ -54,6 +55,7 @@ CENT = Decimal("0.01")
 RATE_Q = Decimal("0.00000001")
 BASE_CURRENCY = "TJS"
 HISTORICAL_YEAR = 2026
+OPENING_SOURCE_TYPE = "opening_balance"
 ANALYTIC_FIELDS = (
     "money_account_id", "employee_id", "counterparty_id", "project_id", "budget_item", "expense_category_id",
     "payment_request_id", "loan_id",
@@ -215,7 +217,9 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     if is_period_closed(company_id, entry_date, money_ids):
         raise PeriodClosed("Период закрыт")
 
-    # 3. Запись
+    # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем запись
+    if money_ids:
+        hooks.run_lock_hooks(company_id, money_ids)
     confidential = any(ln.account in CONFIDENTIAL_CODES for ln in norm)
     try:
         with transaction.atomic():
@@ -248,7 +252,7 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
         cur.execute("SET CONSTRAINTS ledger_entry_line_balance, ledger_journal_entry_balance IMMEDIATE")
         cur.execute("SET CONSTRAINTS ledger_entry_line_balance, ledger_journal_entry_balance DEFERRED")
 
-    # 4. Остатки денежных счетов (хук владельца — treasury): блокировка, проверка, обновление
+    # 4. Остатки денежных счетов (хук владельца — treasury): проверка и обновление под блокировкой
     hooks.run_money_hooks(company_id, rows, entry, allow_negative_balance)
 
     audit.record("ledger.entry_posted", company_id=company_id, actor_id=actor_id, object_type="journal_entry",
@@ -367,24 +371,30 @@ def reopen_period(*, company_id, actor_id, period_id, reason) -> FiscalPeriod:
 # ---------------------------------------------------------------- начальные остатки
 
 @transaction.atomic
-def post_opening_provisional(*, company_id, actor_id, entry_date, lines: Sequence[Line],
-                             idempotency_key) -> JournalEntry:
-    """Временные начальные остатки пилота. Единственный источник остатков (канон §9.3): повторный ввод запрещён,
-    пока действующая проводка не сторнирована."""
+def post_opening_provisional(*, company_id, actor_id, entry_date, lines: Sequence[Line], idempotency_key,
+                             scope_id: UUID) -> JournalEntry:
+    """Временный начальный остаток пилота по одному объекту учёта (`scope_id`: денежный счёт, контрагент…).
+
+    Единственный источник остатков (канон §9.3): запрещён при историческом источнике; повторный ввод по тому же
+    объекту возможен только после сторно действующей проводки.
+    """
     _require_ceo()
     found = _existing(company_id, idempotency_key)
     source = OpeningSource.unscoped.select_for_update().filter(company_id=company_id).first()
-    if found is None and source is not None:
-        if source.mode != OpeningMode.PROVISIONAL:
-            raise LedgerError("Начальные остатки уже определены другим источником")
-        if source.provisional_entry_id and source.provisional_entry.status == EntryStatus.POSTED:
-            raise LedgerError("Временные начальные остатки уже введены; замена — только через сторно")
-    entry = post_entry(company_id=company_id, actor_id=actor_id, operation_type="OPENING_PROVISIONAL",
-                       entry_date=entry_date, lines=lines, idempotency_key=idempotency_key,
-                       description="Временные начальные остатки", approved_by_id=actor_id)
     if source is None:
-        OpeningSource.unscoped.create(company_id=company_id, mode=OpeningMode.PROVISIONAL, provisional_entry=entry)
-    elif source.provisional_entry_id != entry.pk:
-        source.provisional_entry = entry
-        source.save(update_fields=["provisional_entry", "updated_at"])
-    return entry
+        try:
+            with transaction.atomic():
+                source = OpeningSource.unscoped.create(company_id=company_id, mode=OpeningMode.PROVISIONAL)
+        except IntegrityError:
+            source = OpeningSource.unscoped.select_for_update().get(company_id=company_id)
+    if source.mode != OpeningMode.PROVISIONAL:
+        raise OpeningSourceConflict("Начальные остатки уже определены другим источником")
+    if found is None and JournalEntry.unscoped.filter(
+        company_id=company_id, operation_type="OPENING_PROVISIONAL", status=EntryStatus.POSTED,
+        source_type=OPENING_SOURCE_TYPE, source_id=scope_id,
+    ).exists():
+        raise OpeningSourceConflict("Временный начальный остаток по этому объекту уже введён; замена — через сторно")
+    return post_entry(company_id=company_id, actor_id=actor_id, operation_type="OPENING_PROVISIONAL",
+                      entry_date=entry_date, lines=lines, idempotency_key=idempotency_key,
+                      description="Временный начальный остаток", approved_by_id=actor_id,
+                      source_type=OPENING_SOURCE_TYPE, source_id=scope_id)

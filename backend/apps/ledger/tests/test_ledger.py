@@ -1,6 +1,5 @@
 """Инварианты главной книги L-01…L-10 (docs/LEDGER_IMPLEMENTATION_NOTES.md §5). Данные вымышленные."""
 import datetime as dt
-from decimal import Decimal
 
 import pytest
 from django.db import DatabaseError, connection, transaction
@@ -15,13 +14,14 @@ from apps.ledger.exceptions import (
     InvalidLine,
     LedgerError,
     MissingAnalytics,
+    OpeningSourceConflict,
     PeriodClosed,
     ReversalNotAllowed,
     UnbalancedEntry,
     UnknownAccount,
     UnknownOperationType,
 )
-from apps.ledger.models import Account, EntryLine, JournalEntry
+from apps.ledger.models import Account, EntryLine, JournalEntry, OpeningSource
 from apps.ledger.services import Line, close_period, post_opening_provisional, reopen_period, reverse_entry
 
 from .helpers import DAY, D, post, simple_lines, uid
@@ -414,23 +414,31 @@ def test_l10_cannot_write_into_foreign_company_under_rls(company, other_company,
 def test_opening_provisional_single_source(company, ceo, users):
     cp = uid()
     lines = [Line("1210", "DEBIT", D("1000"), counterparty_id=cp), Line("3090", "CREDIT", D("1000"))]
+    kw = {"company_id": company.pk, "entry_date": DAY, "lines": lines, "scope_id": cp}
     with company_context(company.pk, users["ACCOUNTANT"].pk, "ACCOUNTANT"), pytest.raises(LedgerError):
-        post_opening_provisional(company_id=company.pk, actor_id=users["ACCOUNTANT"].pk, entry_date=DAY,
-                                 lines=lines, idempotency_key="open-1")
+        post_opening_provisional(actor_id=users["ACCOUNTANT"].pk, idempotency_key="open-1", **kw)
     with company_context(company.pk, ceo.pk, "CEO"):
-        first = post_opening_provisional(company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, lines=lines,
-                                         idempotency_key="open-1")
-        same = post_opening_provisional(company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, lines=lines,
-                                        idempotency_key="open-1")
-        assert same.pk == first.pk
-        with pytest.raises(LedgerError):  # второй ввод остатков — двойной учёт
-            post_opening_provisional(company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, lines=lines,
-                                     idempotency_key="open-2")
+        first = post_opening_provisional(actor_id=ceo.pk, idempotency_key="open-1", **kw)
+        assert post_opening_provisional(actor_id=ceo.pk, idempotency_key="open-1", **kw).pk == first.pk
+        with pytest.raises(OpeningSourceConflict):  # второй ввод по тому же объекту — двойной учёт
+            post_opening_provisional(actor_id=ceo.pk, idempotency_key="open-2", **kw)
+        # другой объект учёта — отдельная проводка
+        other = uid()
+        post_opening_provisional(
+            company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, idempotency_key="open-other", scope_id=other,
+            lines=[Line("1210", "DEBIT", D("5"), counterparty_id=other), Line("3090", "CREDIT", D("5"))])
         # замена: сторно (без корректировки — своё основание) и новый ввод
         reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=first.pk, adjustment_id=None,
                       idempotency_key="open-rev", reason="замена временных остатков", entry_date=DAY)
-        second = post_opening_provisional(company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, lines=lines,
-                                          idempotency_key="open-2")
+        second = post_opening_provisional(actor_id=ceo.pk, idempotency_key="open-2", **kw)
         assert selectors.account_balance(company.pk, "1210", counterparty_id=cp).amount_base == D("1000.00")
+        assert selectors.account_balance(company.pk, "3090").amount_base == D("1005.00")
     assert second.pk != first.pk
-    assert Decimal("1000.00") == selectors.account_balance(company.pk, "3090").amount_base
+
+
+def test_opening_provisional_forbidden_with_historical_source(company, ceo):
+    OpeningSource.unscoped.create(company=company, mode="HISTORICAL")
+    with company_context(company.pk, ceo.pk, "CEO"), pytest.raises(OpeningSourceConflict):
+        post_opening_provisional(
+            company_id=company.pk, actor_id=ceo.pk, entry_date=DAY, idempotency_key="o", scope_id=uid(),
+            lines=[Line("1210", "DEBIT", D("5"), counterparty_id=uid()), Line("3090", "CREDIT", D("5"))])

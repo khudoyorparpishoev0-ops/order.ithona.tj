@@ -52,3 +52,7 @@ class AlreadyReversed(LedgerError):
 
 class ReversalNotAllowed(LedgerError):
     code_name = "reversal_not_allowed"
+
+
+class OpeningSourceConflict(LedgerError):
+    code_name = "opening_source_conflict"

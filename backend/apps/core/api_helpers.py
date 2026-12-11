@@ -3,6 +3,7 @@
 Канон: ресурс, закрытый для роли, для неё не существует — ответ 404, а не 403.
 Командные POST обязаны нести заголовок Idempotency-Key (см. apps.core.idempotency).
 """
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import NotAuthenticated, NotFound
 from rest_framework.permissions import BasePermission
 
@@ -66,7 +67,7 @@ def get_or_404(queryset, pk):
     """Объект из набора, уже ограниченного правами; чужой и несуществующий неразличимы."""
     try:
         obj = queryset.filter(pk=pk).first()
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, DjangoValidationError):
         obj = None
     if obj is None:
         raise NotFound()

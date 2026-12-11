@@ -1,0 +1,77 @@
+{
+ "generated": "2026-12-11T20:22:24+00:00",
+ "integration_head": "6f0edbc",
+ "agents": {
+  "AGENT-01": {
+   "branch": "agent/01-architecture-security",
+   "head": "6f0edbc",
+   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "ahead_of_integration": "0",
+   "checkpoint": {}
+  },
+  "AGENT-02": {
+   "branch": "agent/02-financial-core",
+   "head": "6f0edbc",
+   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "ahead_of_integration": "0",
+   "checkpoint": {}
+  },
+  "AGENT-03": {
+   "branch": "agent/03-business-finance",
+   "head": "a13f5a7",
+   "head_subject": "A3-SYNC: director decisions in business docs, API route confirmation, requests implementation notes",
+   "ahead_of_integration": "1",
+   "checkpoint": {
+    "agent": "AGENT-03",
+    "updated": "2026-12-11",
+    "branch": "agent/03-business-finance",
+    "worktree": "/home/user/wt/a03",
+    "current_task": null,
+    "last_completed_task": "A3-SYNC: синхронизация документов с решениями директора, подтверждение маршрутов API, план реализации заявок",
+    "remaining_tasks": [
+     "A3-01 counterparties",
+     "A3-02 projects",
+     "A3-02b бюджеты и бюджетный контроль",
+     "A2-03 requests (передан AGENT-03)",
+     "A2-04 accountable (передан AGENT-03)",
+     "A2-05 документальное закрытие и признание расхода",
+     "A3-03 receivables",
+     "A3-05a категории расходов"
+    ],
+    "changed_files": [
+     "docs/OPEN_QUESTIONS.md",
+     "docs/BUSINESS_PROCESSES.md",
+     "docs/PROJECT_SCOPE.md",
+     "docs/BUSINESS_REQUIREMENTS.md",
+     "docs/API_ROUTE_CONFIRMATION_A03.md",
+     "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
+     "docs/checkpoints/agent-03.json"
+    ],
+    "last_commit": "см. git log -1 ветки agent/03-business-finance",
+    "test_results": "нет: кода ещё нет, только документы",
+    "errors_found": [
+     "9 мест контракта API требуют изменения (docs/API_ROUTE_CONFIRMATION_A03.md), главное — признание расхода после проверки документа"
+    ],
+    "dependencies": [
+     "фундамент AGENT-01 (core, identity, базовые классы)",
+     "ledger.services.post_entry и treasury (резервы, передачи) от AGENT-02 — для шагов 3+"
+    ],
+    "next_action": "После сдачи фундамента AGENT-01: counterparties и projects (не зависят от ledger), затем requests по docs/REQUESTS_IMPLEMENTATION_NOTES.md"
+   }
+  },
+  "AGENT-04": {
+   "branch": "agent/04-frontend",
+   "head": "6f0edbc",
+   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "ahead_of_integration": "0",
+   "checkpoint": {}
+  },
+  "AGENT-05": {
+   "branch": "agent/05-ai-audit-qa",
+   "head": "6f0edbc",
+   "head_subject": "STAGE 1: record director decisions and development rules in canon",
+   "ahead_of_integration": "0",
+   "checkpoint": {}
+  }
+ }
+}

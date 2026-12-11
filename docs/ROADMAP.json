@@ -1,13 +1,13 @@
 {
  "project": "IT-HONA FINANCE",
  "updated": "11.12.2026",
- "note": "STAGE 0.1 завершён. Разработка не начата: все задачи волн T1–T3 ждут утверждения архитектуры генеральным директором. Сроки целевые, не гарантированные; полный учёт 2026 реалистично завершается в феврале–марте 2027.",
+ "note": "Разработка разрешена директором 11.12.2026. Промышленный запуск не разрешён. Проценты считаются только по задачам с кодом, проверенным координатором (реальный прогон тестов); документация в готовность платформы не входит.",
  "statuses": {
-  "done": "Готово",
+  "done": "Готово, проверено",
   "in_progress": "В работе",
   "planned": "Запланировано",
-  "blocked": "Ждёт решения директора",
-  "waiting": "Не начато — до утверждения архитектуры"
+  "blocked": "Заблокировано",
+  "review": "Сдано агентом, ждёт проверки"
  },
  "tracks": [
   {
@@ -127,7 +127,17 @@
    "track": "ORCH",
    "wave": "S0",
    "deps": [],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-01",
@@ -137,7 +147,17 @@
    "deps": [
     "S0-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-02",
@@ -147,7 +167,17 @@
    "deps": [
     "S0-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-03",
@@ -157,7 +187,17 @@
    "deps": [
     "S0-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-04",
@@ -167,7 +207,17 @@
    "deps": [
     "S0-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-05",
@@ -177,7 +227,17 @@
    "deps": [
     "S0-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S0-06",
@@ -191,7 +251,17 @@
     "S0-04",
     "S0-05"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-00",
@@ -201,7 +271,17 @@
    "deps": [
     "S0-06"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-01",
@@ -211,7 +291,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-02",
@@ -221,7 +311,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-03",
@@ -231,7 +331,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-04",
@@ -241,7 +351,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-05",
@@ -251,7 +371,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-06",
@@ -261,7 +391,17 @@
    "deps": [
     "S01-00"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-07",
@@ -275,7 +415,17 @@
     "S01-04",
     "S01-05"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "S01-08",
@@ -286,27 +436,57 @@
     "S01-06",
     "S01-07"
    ],
-   "status": "done"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "GATE-A",
-   "title": "Утверждение архитектуры генеральным директором",
+   "title": "Архитектура утверждена генеральным директором (решения №1–10, 27, 28, 30, 37)",
    "track": "ORCH",
    "wave": "S01",
    "deps": [
     "S01-08"
    ],
-   "status": "blocked"
+   "status": "done",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": true,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "D-01",
-   "title": "Утверждение директором промпта для Claude Designer и брендбука (или нейтральной палитры)",
+   "title": "Финальные документы Design Track; утверждение промпта и фирменных цветов директором",
    "track": "DESIGN",
    "wave": "S01",
    "deps": [
     "S01-04"
    ],
-   "status": "blocked"
+   "status": "in_progress",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "D-02",
@@ -316,7 +496,17 @@
    "deps": [
     "D-01"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "13.12",
+   "planned_end": "15.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
   },
   {
    "id": "D-03",
@@ -326,7 +516,17 @@
    "deps": [
     "D-02"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "16.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
   },
   {
    "id": "D-04",
@@ -336,7 +536,17 @@
    "deps": [
     "D-03"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "19.12",
+   "planned_end": "20.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
   },
   {
    "id": "D-05",
@@ -346,7 +556,17 @@
    "deps": [
     "D-04"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "20.12",
+   "planned_end": "21.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
   },
   {
    "id": "D-06",
@@ -356,7 +576,17 @@
    "deps": [
     "D-05"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
   },
   {
    "id": "D-07",
@@ -366,17 +596,97 @@
    "deps": [
     "D-06"
    ],
-   "status": "waiting"
+   "status": "blocked",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
+   "kind": "design"
+  },
+  {
+   "id": "S1-00",
+   "title": "Фиксация решений директора, ветки и worktree агентов, PostgreSQL, файлы восстановления сессии",
+   "track": "ORCH",
+   "wave": "T1",
+   "deps": [
+    "GATE-A"
+   ],
+   "status": "in_progress",
+   "planned_start": "11.12",
+   "planned_end": "11.12",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
+  },
+  {
+   "id": "S1-AUD",
+   "title": "Адресная перепроверка критических находок аудита; актуализация 68 тестовых сценариев",
+   "track": "A5",
+   "wave": "T1",
+   "deps": [
+    "GATE-A"
+   ],
+   "status": "in_progress",
+   "planned_start": "11.12",
+   "planned_end": "12.12",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
+  },
+  {
+   "id": "S1-SYNC",
+   "title": "Синхронизация модели, проводок, БД, API и прав с утверждёнными решениями",
+   "track": "ORCH",
+   "wave": "T1",
+   "deps": [
+    "S1-AUD"
+   ],
+   "status": "in_progress",
+   "planned_start": "11.12",
+   "planned_end": "12.12",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "doc"
   },
   {
    "id": "A1-01",
-   "title": "Каркас backend, Docker Compose, CI",
+   "title": "Фундамент backend: проект, настройки, базовые классы, пользователи и роли, аудит, основа RLS, CI",
    "track": "A1",
    "wave": "T1",
    "deps": [
     "GATE-A"
    ],
-   "status": "waiting"
+   "status": "in_progress",
+   "planned_start": "11.12",
+   "planned_end": "12.12",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-02",
@@ -386,7 +696,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "13.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-03",
@@ -396,7 +716,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "14.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-04",
@@ -407,7 +737,17 @@
     "A1-02",
     "A1-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "14.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-05",
@@ -417,7 +757,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "13.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-06",
@@ -427,7 +777,17 @@
    "deps": [
     "A1-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "14.12",
+   "planned_end": "16.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-07",
@@ -437,7 +797,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-08",
@@ -447,7 +817,17 @@
    "deps": [
     "A1-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "15.12",
+   "planned_end": "17.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A1-09",
@@ -457,7 +837,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "20.12",
+   "planned_end": "24.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-01",
@@ -468,7 +858,17 @@
     "A1-02",
     "A1-04"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "14.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-02",
@@ -478,38 +878,78 @@
    "deps": [
     "A2-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "13.12",
+   "planned_end": "16.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
-   "id": "A2-03",
-   "title": "requests: заявки, три оси статусов, резервы, частичные оплаты, возвраты",
-   "track": "A2",
+   "id": "R-01",
+   "title": "requests: заявки, три оси статусов, утверждение CEO, резервы, частичные оплаты, возвраты",
+   "track": "A3",
    "wave": "T1",
    "deps": [
     "A2-02"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "15.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
-   "id": "A2-04",
+   "id": "R-02",
    "title": "accountable: подотчётные средства, сроки, возвраты",
-   "track": "A2",
+   "track": "A3",
    "wave": "T1",
    "deps": [
     "A2-02"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
-   "id": "A2-05",
-   "title": "Документальное закрытие, признание расхода по документу, настраиваемый лимит бухгалтера",
-   "track": "A2",
+   "id": "R-03",
+   "title": "Документы заявки: регистрация, проверка, признание расхода после проверки, закрытие с лимитом бухгалтера",
+   "track": "A3",
    "wave": "T1",
    "deps": [
-    "A2-03",
+    "R-01",
     "A1-06"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "18.12",
+   "planned_end": "21.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-06",
@@ -519,7 +959,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "17.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-07",
@@ -529,7 +979,17 @@
    "deps": [
     "A2-02"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "17.12",
+   "planned_end": "20.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-08",
@@ -539,7 +999,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "18.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A2-10",
@@ -549,7 +1019,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "18.12",
+   "planned_end": "20.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-01",
@@ -559,7 +1039,17 @@
    "deps": [
     "A1-04"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "12.12",
+   "planned_end": "14.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-02",
@@ -569,7 +1059,17 @@
    "deps": [
     "A3-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "13.12",
+   "planned_end": "15.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-02b",
@@ -578,9 +1078,19 @@
    "wave": "T1",
    "deps": [
     "A3-02",
-    "A2-03"
+    "R-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "17.12",
+   "planned_end": "20.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-03",
@@ -591,7 +1101,17 @@
     "A2-01",
     "A3-02"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "20.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-05a",
@@ -601,7 +1121,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "13.12",
+   "planned_end": "14.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-01",
@@ -611,7 +1141,17 @@
    "deps": [
     "GATE-A"
    ],
-   "status": "waiting"
+   "status": "in_progress",
+   "planned_start": "11.12",
+   "planned_end": "13.12",
+   "actual_start": "11.12",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-02",
@@ -622,7 +1162,17 @@
     "A4-01",
     "A1-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "13.12",
+   "planned_end": "15.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-03",
@@ -634,7 +1184,17 @@
     "A2-02",
     "A2-06"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-04",
@@ -643,10 +1203,20 @@
    "wave": "T1",
    "deps": [
     "A4-01",
-    "A2-03",
-    "A2-05"
+    "R-01",
+    "R-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "18.12",
+   "planned_end": "22.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-05a",
@@ -657,7 +1227,17 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "21.12",
+   "planned_end": "24.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-06a",
@@ -668,7 +1248,17 @@
     "A3-02b",
     "A3-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "19.12",
+   "planned_end": "23.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-11",
@@ -679,7 +1269,17 @@
     "D-05",
     "A4-05a"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "20.12",
+   "planned_end": "27.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-01",
@@ -689,7 +1289,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "13.12",
+   "planned_end": "15.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-02a",
@@ -697,10 +1307,20 @@
    "track": "A5",
    "wave": "T1",
    "deps": [
-    "A2-05",
+    "R-03",
     "A3-03"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "19.12",
+   "planned_end": "26.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-03",
@@ -709,9 +1329,19 @@
    "wave": "T1",
    "deps": [
     "A1-04",
-    "A2-03"
+    "R-01"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "24.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-09a",
@@ -721,7 +1351,17 @@
    "deps": [
     "A4-04"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "21.12",
+   "planned_end": "27.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-10",
@@ -731,7 +1371,17 @@
    "deps": [
     "A1-07"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "20.12",
+   "planned_end": "24.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "GATE-P",
@@ -746,7 +1396,17 @@
     "A4-11",
     "A2-10"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "28.12",
+   "planned_end": "31.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": true,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "gate"
   },
   {
    "id": "A2-09",
@@ -756,7 +1416,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-04",
@@ -766,7 +1436,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-05b",
@@ -776,7 +1456,17 @@
    "deps": [
     "A3-05a"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-06",
@@ -786,7 +1476,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-07",
@@ -796,7 +1496,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-08",
@@ -806,7 +1516,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-09",
@@ -816,7 +1536,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-11",
@@ -827,7 +1557,17 @@
     "A3-02b",
     "A3-06"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-07",
@@ -839,7 +1579,17 @@
     "A3-07",
     "D-06"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-08",
@@ -851,7 +1601,17 @@
     "A3-04",
     "D-06"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-09",
@@ -861,7 +1621,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-05b",
@@ -871,7 +1641,17 @@
    "deps": [
     "A4-08"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-04",
@@ -881,7 +1661,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-04h",
@@ -892,7 +1682,17 @@
     "A5-04",
     "A2-09"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-05",
@@ -902,7 +1702,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-06",
@@ -912,7 +1722,17 @@
    "deps": [
     "A5-05"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-02b",
@@ -923,7 +1743,17 @@
     "A3-06",
     "A4-08"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A3-10",
@@ -933,7 +1763,17 @@
    "deps": [
     "A5-04h"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-07",
@@ -944,7 +1784,17 @@
     "A5-06",
     "A3-10"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A5-08",
@@ -954,7 +1804,17 @@
    "deps": [
     "A5-07"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   },
   {
    "id": "A4-10",
@@ -965,7 +1825,22 @@
     "A5-08",
     "D-07"
    ],
-   "status": "waiting"
+   "status": "planned",
+   "planned_start": "",
+   "planned_end": "",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [],
+   "blocked_reason": "",
+   "kind": "code"
   }
- ]
+ ],
+ "stage": "STAGE 1 — разработка T1",
+ "now": "Фундамент backend и каркас frontend; адресная синхронизация документов с решениями директора",
+ "next": "Главная книга и денежные счета; пользователи, 2FA и изоляция данных",
+ "forecast": "Пилот T1 — цель 1 января 2027 (не гарантировано). T2 — январь. История 2026 и T3 — февраль–март.",
+ "repo": "https://github.com/khudoyorparpishoev0-ops/order.ithona.tj"
 }

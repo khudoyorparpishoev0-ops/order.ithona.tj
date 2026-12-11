@@ -1,24 +1,67 @@
 #!/usr/bin/env python3
-"""Собирает docs/ROADMAP.md и docs/ROADMAP.html из docs/ROADMAP.json (единственный источник)."""
-import json, pathlib, html
-root = pathlib.Path(__file__).resolve().parent.parent / "docs"
-data = json.loads((root / "ROADMAP.json").read_text(encoding="utf-8"))
-ST = data["statuses"]; tracks = {t["id"]: t for t in data["tracks"]}; waves = data["waves"]
+"""Центр управления разработкой. Единственный источник — docs/ROADMAP.json.
 
-md = [f"# Дорожная карта IT-HONA FINANCE\n", f"Обновлено: {data['updated']}. Источник: `docs/ROADMAP.json`; интерактивная версия: `docs/ROADMAP.html`.\n",
-      f"> {data['note']}\n", "## Волны\n", "| Волна | Содержание | Срок | Задач | Готово |", "|---|---|---|---|---|"]
+  python3 tools/build_roadmap.py                      пересобрать ROADMAP.md, ROADMAP.html, MILESTONES.md
+  python3 tools/build_roadmap.py set ID key=value ...  изменить задачу и пересобрать
+     ключи: status, verified(true/false), actual_start, actual_end, tests, blocked_reason, title, commit(+добавить хэш)
+"""
+import json, pathlib, sys
+root = pathlib.Path(__file__).resolve().parent.parent / "docs"
+src = root / "ROADMAP.json"
+data = json.loads(src.read_text(encoding="utf-8"))
+
+if len(sys.argv) > 2 and sys.argv[1] == "set":
+    t = next(x for x in data["tasks"] if x["id"] == sys.argv[2])
+    for kv in sys.argv[3:]:
+        k, v = kv.split("=", 1)
+        if k == "commit":
+            if v not in t["commits"]: t["commits"].append(v)
+        elif k == "verified": t[k] = v.lower() == "true"
+        else: t[k] = v
+    src.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+ST = data["statuses"]; tracks = {t["id"]: t for t in data["tasks"] and data["tracks"]}; waves = data["waves"]
+tasks = data["tasks"]
+def pct(ts):
+    ts = list(ts); dn = sum(1 for t in ts if t["status"] == "done" and t.get("verified"))
+    return {"done": dn, "total": len(ts), "pct": round(100 * dn / len(ts)) if ts else 0}
+code = [t for t in tasks if t["kind"] == "code"]
+m = {"platform": pct(code),
+     "T1": pct(t for t in code if t["wave"] == "T1"), "T2": pct(t for t in code if t["wave"] == "T2"), "T3": pct(t for t in code if t["wave"] == "T3"),
+     "design": pct(t for t in tasks if t["track"] == "DESIGN"),
+     "testing": pct(t for t in code if t["track"] == "A5"),
+     "pilot": pct(t for t in tasks if t["wave"] == "T1" and t["kind"] in ("code", "gate")),
+     "agents": {tr["id"]: pct(t for t in code if t["track"] == tr["id"]) for tr in data["tracks"] if tr["id"] not in ("ORCH", "DESIGN")},
+     "counts": {s: sum(1 for t in tasks if t["status"] == s) for s in ST}}
+data["metrics"] = m
+L = {"platform": "Платформа в целом", "T1": "T1 — пилот", "T2": "T2", "T3": "T3", "design": "Дизайн", "testing": "Тестирование", "pilot": "Готовность к пилотному запуску"}
+f = lambda x: f"{x['pct']} % ({x['done']} из {x['total']})"
+
+md = ["# Дорожная карта IT-HONA FINANCE\n", f"Обновлено: {data['updated']}. Источник: `docs/ROADMAP.json`; интерактивная версия: `docs/ROADMAP.html`.\n",
+      f"> {data['note']}\n", f"**Этап:** {data['stage']}  \n**Сейчас:** {data['now']}  \n**Далее:** {data['next']}  \n**Прогноз:** {data['forecast']}\n",
+      "## Готовность (по проверенным задачам с кодом)\n", "| Показатель | Готовность |", "|---|---|"]
+md += [f"| {L[k]} | {f(m[k])} |" for k in L]
+md += [f"| {tracks[k]['title']} — {tracks[k]['role']} | {f(v)} |" for k, v in m["agents"].items()]
+md += ["\n## Задачи по статусам\n", "| Статус | Задач |", "|---|---|"] + [f"| {ST[s]} | {n} |" for s, n in m["counts"].items()]
+bl = [t for t in tasks if t["status"] == "blocked"]
+if bl:
+    md += ["\n## Заблокировано\n", "| ID | Задача | Причина |", "|---|---|---|"] + [f"| {t['id']} | {t['title']} | {t['blocked_reason'] or '—'} |" for t in bl]
+md += ["\n## Критический путь\n", " → ".join(t["id"] for t in tasks if t.get("critical")) + "\n"]
 for w in waves:
-    ts = [t for t in data["tasks"] if t["wave"] == w["id"]]
-    md.append(f"| **{w['title']}** | {w['summary']} | {w['dates']} | {len(ts)} | {sum(t['status']=='done' for t in ts)} |")
-for w in waves:
-    md += [f"\n## {w['title']} — {w['dates']}\n", "| ID | Задача | Направление | Зависит от | Статус |", "|---|---|---|---|---|"]
-    for t in data["tasks"]:
-        if t["wave"] == w["id"]:
-            md.append(f"| {t['id']} | {t['title']} | {tracks[t['track']]['title']} | {', '.join(t.get('deps', [])) or '—'} | {ST[t['status']]} |")
-md += ["\n## Контрольные точки\n", "| Дата | Событие |", "|---|---|"] + [f"| {m['date']} | {m['title']} |" for m in data["milestones"]]
+    ts = [t for t in tasks if t["wave"] == w["id"]]
+    md += [f"\n## {w['title']} — {w['dates']}\n", "| ID | Задача | Ответственный | Зависит от | План | Факт | Статус | Тесты | Коммиты |", "|---|---|---|---|---|---|---|---|---|"]
+    for t in ts:
+        plan = f"{t['planned_start']}–{t['planned_end']}" if t["planned_start"] else "—"
+        fact = f"{t['actual_start']}–{t['actual_end']}" if t["actual_start"] else "—"
+        cm = ", ".join(f"[{c[:7]}]({data['repo']}/commit/{c})" for c in t["commits"]) or "—"
+        crit = " ⚑" if t.get("critical") else ""
+        md.append(f"| {t['id']}{crit} | {t['title']} | {tracks[t['track']]['title']} | {', '.join(t.get('deps', [])) or '—'} | {plan} | {fact} | {ST[t['status']]} | {t['tests'] or '—'} | {cm} |")
 (root / "ROADMAP.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
+ms = ["# Контрольные точки\n", f"Обновлено: {data['updated']}. Собирается из `docs/ROADMAP.json`.\n", "| Дата | Событие | Состояние |", "|---|---|---|"]
+ms += [f"| {x['date']} | {x['title']} | {x.get('state', 'впереди')} |" for x in data["milestones"]]
+(root / "MILESTONES.md").write_text("\n".join(ms) + "\n", encoding="utf-8")
+
 tpl = (pathlib.Path(__file__).parent / "roadmap_template.html").read_text(encoding="utf-8")
-payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-(root / "ROADMAP.html").write_text(tpl.replace("/*__DATA__*/null", payload), encoding="utf-8")
-print("tasks:", len(data["tasks"]))
+(root / "ROADMAP.html").write_text(tpl.replace("/*__DATA__*/null", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")), encoding="utf-8")
+print("tasks:", len(tasks), "| platform", f(m["platform"]), "| T1", f(m["T1"]))

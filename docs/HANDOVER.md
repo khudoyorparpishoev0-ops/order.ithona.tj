@@ -1,0 +1,34 @@
+# Передача работы и восстановление после остановки сессии
+
+Проект не начинается заново. Любая новая сессия выполняет шаги по порядку.
+
+## 1. Восстановление
+1. `git status` и `git log --oneline -15` в `/home/user/order.ithona.tj` (рабочая ветка сессии; её зеркало — `develop`).
+2. `git fetch origin` и проверить ветки `agent/01…05`: `git branch -r`.
+3. Прочитать `CLAUDE.md` (канон, решения директора — §10, правила разработки — §11).
+4. Прочитать `docs/SESSION_STATE.md`, `docs/AGENT_CHECKPOINTS.json`, `docs/NEXT_ACTIONS.md`, `docs/AUDIT_FINDINGS.md`.
+5. Определить незавершённое: задачи со статусом «В работе» и «Сдано агентом, ждёт проверки» в `docs/ROADMAP.json`; ветки агентов с неслитыми коммитами (`git rev-list --count HEAD..origin/agent/0N-…`).
+6. Продолжить с места остановки.
+
+## 2. Восстановление среды (контейнер временный)
+```
+service postgresql start
+su postgres -c "psql -c \"CREATE ROLE fin_owner LOGIN SUPERUSER PASSWORD 'devonly'\""   # только среда разработки
+/root/.local/bin/uv venv /home/user/.venvs/fin && /root/.local/bin/uv pip install -p /home/user/.venvs/fin -e "backend[dev]"   # уточнить по backend/README
+mkdir -p /home/user/wt && for n in 01-architecture-security:a01 02-financial-core:a02 03-business-finance:a03 04-frontend:a04 05-ai-audit-qa:a05; do git worktree add /home/user/wt/${n#*:} origin/agent/${n%:*} -B agent/${n%:*}; done
+cd backend && /home/user/.venvs/fin/bin/pytest -q      # убедиться, что интеграционная ветка зелёная
+cd frontend && npm ci && npm test
+```
+Пароль `devonly` — учебный, только для локальной базы разработки; в production не используется.
+
+## 3. Правила работы
+- Агент работает в своём worktree и своей ветке, коммитит и отправляет только её.
+- После каждой логически завершённой задачи агент обновляет `docs/checkpoints/agent-0N.json` и коммитит.
+- Координатор сливает ветку агента в интеграционную только после собственного прогона тестов, затем: `python3 tools/build_roadmap.py set <ID> status=done verified=true tests="…" commit=<хэш>`, `python3 tools/session_state.py`, коммит, `git push origin HEAD && git push origin HEAD:develop`.
+- Задача считается выполненной только после проверки координатором; заявление агента основанием не является.
+- Без force push, без слияния в `main`, без реальных финансовых данных, без промышленного запуска.
+
+## 4. Если агент был остановлен
+1. В его worktree: `git status`, `git log -3`, `git stash list`.
+2. Незакоммиченное рабочее состояние не выбрасывать: прогнать тесты; если зелёные — закоммитить как промежуточное, если нет — закоммитить в ветку с пометкой WIP в сообщении.
+3. Перезапустить агента с указанием: что уже есть в ветке, что осталось по контрольной точке.

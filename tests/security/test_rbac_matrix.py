@@ -4,6 +4,7 @@ import pytest
 
 from .rbac_matrix import ALLOW, DENY, MATRIX, PUBLIC, ROLES, access_for
 from .urlwalk import api_routes
+from .world import build_world, call, path_for
 
 
 def _routes_by_key():
@@ -42,21 +43,20 @@ CASES = [
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("key,role", CASES, ids=[f"{k[1]} {k[0]} as {r}" for k, r in CASES])
-def test_role_access(key, role, api_client_for, users):
+def test_role_access(key, role, api_client_for, users, company):
     entry, route = MATRIX[key], _routes_by_key()[key]
-    path = route.path
-    if "kwargs" in entry:
-        from django.urls import reverse
-
-        path = reverse(route.name, kwargs=entry["kwargs"]({"users": users, "role": role}))
-    resp = getattr(api_client_for(role), key[1].lower())(path, entry.get("body", {}), format="json")
+    world = build_world(company, users["CEO"]) if "obj" in entry else None
+    resp = call(api_client_for(role), key[1], path_for(route, entry, world), entry.get("body"))
     if access_for(entry, role) == ALLOW:
         ok = entry.get("ok")
         assert (resp.status_code in ok) if ok else (resp.status_code < 400), (
-            f"{role}: {resp.status_code} {resp.content[:200]}"
+            f"{role}: {resp.status_code} {resp.content[:300]}"
         )
     else:
+        # Канон: закрытый ресурс для роли не существует — 404; 403 фиксируется как расхождение отдельно.
         assert resp.status_code in (403, 404), f"{role}: ожидался отказ, получен {resp.status_code}"
+        if route.pattern.startswith("api/v1/") and not key[0].startswith("auth-"):
+            assert resp.status_code == 404, f"{role}: отказ должен быть 404 (канон §1), получен {resp.status_code}"
 
 
 @pytest.mark.django_db

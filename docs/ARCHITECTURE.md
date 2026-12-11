@@ -106,16 +106,16 @@ sequenceDiagram
   C->>A: POST /payments  (Idempotency-Key)
   A->>A: аутентификация, 2FA-сессия, policy(actor, request)
   A->>S: команда
-  S->>D: BEGIN; SET LOCAL app.company_id, app.user_id, app.role
+  S->>D: BEGIN, затем SET LOCAL app.company_id, app.user_id, app.role
   S->>D: SELECT idempotency_record FOR UPDATE (ключ)
-  S->>D: SELECT money_account, payment_request FOR UPDATE (по возрастанию id)
+  S->>D: SELECT payment_request, затем money_account FOR UPDATE (по возрастанию id)
   S->>S: проверки: период открыт, лимит заявки, остаток ≥ сумма
   S->>L: post_entry(lines)
   L->>D: INSERT journal_entry + entry_line
   S->>D: UPDATE reservation, payment_request.payment_status
   S->>D: INSERT audit_log (хеш-цепочка)
   S->>D: COMMIT (deferred-триггер: дебет = кредит)
-  S-->>C: 201 + тело; после COMMIT — уведомления (transaction.on_commit)
+  S-->>C: 201 + тело, после COMMIT — уведомления (transaction.on_commit)
 ```
 
 Обязательные свойства:

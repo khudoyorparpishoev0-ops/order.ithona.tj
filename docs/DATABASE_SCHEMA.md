@@ -164,7 +164,7 @@ erDiagram
   ai_chat_session ||--o{ ai_chat_message : has
   ai_report ||--o{ ai_finding : includes
   import_batch ||--|{ import_row : rows
-  notification }o--|| user : to
+  notification }o--|| user : recipient
 
   ai_request_log { bigint id PK  bigint company_id FK  text agent_code  bigint actor_id  text provider  text model  int tokens_in  int tokens_out  numeric cost_usd  text prompt_hash  text status }
   ai_finding { bigint id PK  bigint company_id FK  text agent_code  text severity  text object_type  bigint object_id  jsonb evidence  numeric confidence  text resolution }

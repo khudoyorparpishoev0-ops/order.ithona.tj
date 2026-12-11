@@ -118,7 +118,7 @@ export function HistoryReconciliationScreen() {
           { name: "account", label: t("hist.account"), required: true, hint: t("hist.accountHint") },
           { name: "money_account_id", label: t("hist.moneyAccount"), type: "select", options: [{ value: "", label: t("req.notSelected") }, ...accounts.map(accountOption)] },
           { name: "currency", label: t("req.currency"), type: "select", initial: "TJS", options: ["TJS", "USD"].map((c) => ({ value: c, label: c })) },
-          { name: "amount", label: t("hist.actual"), type: "amount", required: true },
+          { name: "amount", label: t("hist.actual"), type: "amount", required: true, allowZero: true },
           { name: "note", label: t("req.comment") },
         ]}
         submit={(val) => apiFetch("/history/reconciliation", { method: "PUT", body: { items: [{ account: val.account, currency: val.currency, amount: val.amount, note: val.note, ...(val.money_account_id ? { money_account_id: val.money_account_id } : {}) }] } })}

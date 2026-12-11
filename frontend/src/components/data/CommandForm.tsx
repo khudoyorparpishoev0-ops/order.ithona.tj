@@ -13,6 +13,8 @@ export interface Field {
   name: string;
   label: string;
   type?: "text" | "amount" | "date" | "checkbox" | "select" | "file";
+  /** Для суммы: ноль допустим (например, фактический остаток); по умолчанию сумма должна быть больше нуля. */
+  allowZero?: boolean;
   options?: readonly { value: string; label: string }[];
   required?: boolean;
   initial?: string | boolean;
@@ -80,7 +82,7 @@ export function CommandForm({ title, testId, submitLabel, successText, fields, s
       } else if (f.type === "amount") {
         const raw = typeof v === "string" ? v.trim() : "";
         const parsed = raw ? parseAmountInput(raw) : null;
-        if (raw ? parsed === null || toCents(parsed) <= 0n : f.required) errors[f.name] = t("form.amountInvalid");
+        if (raw ? parsed === null || (f.allowZero ? toCents(parsed) < 0n : toCents(parsed) <= 0n) : f.required) errors[f.name] = t("form.amountInvalid");
       } else if (f.required && f.type !== "checkbox" && !(typeof v === "string" && v.trim())) errors[f.name] = t("auth.required");
     }
     setLocal(errors);

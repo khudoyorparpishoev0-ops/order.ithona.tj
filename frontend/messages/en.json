@@ -6,11 +6,11 @@
   "auth": {
     "login": {
       "title": "Sign in",
-      "username": "Username",
       "password": "Password",
       "submit": "Sign in",
-      "invalid": "Incorrect username or password.",
-      "locked": "Too many attempts. Try again later."
+      "invalid": "Incorrect email or password.",
+      "locked": "Too many attempts. Try again later.",
+      "email": "Email"
     },
     "twoFactor": {
       "title": "Verification code",
@@ -21,7 +21,28 @@
       "back": "Back to sign in"
     },
     "logout": "Sign out",
-    "required": "This field is required."
+    "required": "This field is required.",
+    "recovery": {
+      "title": "Recovery code",
+      "link": "Sign in with a recovery code",
+      "code": "Recovery code",
+      "hint": "Each recovery code works only once.",
+      "invalid": "Incorrect or already used code.",
+      "back": "Enter a code from the app"
+    },
+    "setup": {
+      "title": "Set up 2FA",
+      "scan": "Scan the QR code with your authenticator app or enter the key manually, then enter the code from the app.",
+      "qrAlt": "QR code for the authenticator app",
+      "secret": "Key for manual entry",
+      "codesText": "Save the recovery codes in a safe place. They are shown once and are needed if your phone is unavailable.",
+      "saved": "I have saved the recovery codes",
+      "continue": "Continue"
+    },
+    "stepUp": {
+      "title": "Confirm the action",
+      "text": "This action needs a fresh code from your authenticator app."
+    }
   },
   "shell": {
     "menu": "Menu",
@@ -42,7 +63,8 @@
       "ACCOUNTANT": "Accountant",
       "CHIEF_ENGINEER": "Chief engineer",
       "REQUESTER": "Requester"
-    }
+    },
+    "profile": "Profile"
   },
   "lang": {
     "ru": "Русский",
@@ -119,5 +141,58 @@
   "page": {
     "wave": "Release {wave}",
     "id": "Page {id}"
+  },
+  "form": {
+    "cancel": "Cancel",
+    "error": {
+      "network": "No connection to the server. Your input is kept, please submit again.",
+      "unavailable": "The service is temporarily unavailable. Try again later.",
+      "rate_limited": "Too many attempts. Try again later.",
+      "forbidden": "This action is not available.",
+      "conflict": "The data has changed. Refresh the page and try again.",
+      "invalid": "Check the data you entered.",
+      "unknown": "The action could not be completed."
+    }
+  },
+  "list": {
+    "any": "All",
+    "apply": "Apply",
+    "prev": "Back",
+    "next": "Next"
+  },
+  "account": {
+    "profile": {
+      "title": "Profile",
+      "name": "Full name",
+      "role": "Role",
+      "saved": "Settings saved.",
+      "localOnly": "The setting is applied on this device but was not saved to your profile."
+    },
+    "security": {
+      "title": "Security",
+      "rebind": "Set up 2FA again"
+    },
+    "password": {
+      "title": "Change password",
+      "current": "Current password",
+      "new": "New password",
+      "repeat": "Repeat new password",
+      "rules": "At least {min} characters.",
+      "tooShort": "The password is shorter than {min} characters.",
+      "mismatch": "The passwords do not match.",
+      "submit": "Change password",
+      "done": "Password changed."
+    },
+    "sessions": {
+      "title": "Active sessions",
+      "device": "Device",
+      "ip": "IP address",
+      "lastSeen": "Last activity",
+      "action": "Action",
+      "revoke": "End session",
+      "current": "current",
+      "needCode": "The session was not ended: a confirmation code is required.",
+      "failed": "The session could not be ended."
+    }
   }
 }

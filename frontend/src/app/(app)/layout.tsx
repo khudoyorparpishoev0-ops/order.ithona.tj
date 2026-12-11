@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { StepUpDialog } from "@/components/auth/StepUpDialog";
 import { AppShell } from "@/components/shell/AppShell";
 import { ErrorState } from "@/components/ui/States";
 import { menuFor } from "@/lib/nav/access";
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AppShell menu={menuFor(me.role, locale)} userName={me.fullName} roleLabel={t(`shell.role.${me.role}`)} companyName={me.companyName} theme={await currentTheme()}>
       {children}
+      <StepUpDialog />
     </AppShell>
   );
 }

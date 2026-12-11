@@ -1,0 +1,119 @@
+"use client";
+import { ApiError, networkError, parseApiError } from "./errors";
+
+export const API_PREFIX = "/api/v1";
+const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export function readCookie(name: string, source: string = typeof document === "undefined" ? "" : document.cookie): string | null {
+  for (const part of source.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+/** Ключ идемпотентности создаётся при открытии формы, а не при нажатии кнопки: повторная отправка использует тот же ключ. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export interface ApiRequest {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  idempotencyKey?: string;
+  otpCode?: string;
+  ifMatch?: number;
+  locale?: string;
+  signal?: AbortSignal;
+  /** Не открывать диалог повторного подтверждения (используется самим диалогом). */
+  noStepUp?: boolean;
+}
+
+export function buildHeaders(req: ApiRequest, csrfToken: string | null): Record<string, string> {
+  const method = req.method ?? "GET";
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (req.locale) headers["Accept-Language"] = req.locale;
+  if (req.body !== undefined) headers["Content-Type"] = "application/json";
+  if (UNSAFE.has(method)) {
+    if (csrfToken) headers["X-CSRFToken"] = csrfToken;
+    if (req.idempotencyKey) headers["Idempotency-Key"] = req.idempotencyKey;
+  }
+  if (req.otpCode) headers["X-OTP-Code"] = req.otpCode;
+  if (req.ifMatch !== undefined) headers["If-Match"] = `"${req.ifMatch}"`;
+  return headers;
+}
+
+let csrfInFlight: Promise<void> | null = null;
+
+/**
+ * Перед первым изменяющим запросом клиент получает CSRF-токен: GET /auth/csrf выставляет cookie csrftoken.
+ * Параллельные запросы ждут один и тот же вызов.
+ */
+export async function ensureCsrf(force = false): Promise<string | null> {
+  if (!force) {
+    const existing = readCookie("csrftoken");
+    if (existing) return existing;
+  }
+  csrfInFlight ??= fetch(`${API_PREFIX}/auth/csrf`, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
+    .then(() => undefined, () => undefined)
+    .finally(() => {
+      csrfInFlight = null;
+    });
+  await csrfInFlight;
+  return readCookie("csrftoken");
+}
+
+/** Обработчик «требуется свежий 2FA»: показывает диалог и возвращает true, если пользователь подтвердил код. */
+export type StepUpHandler = () => Promise<boolean>;
+let stepUpHandler: StepUpHandler | null = null;
+export function setStepUpHandler(handler: StepUpHandler | null): void {
+  stepUpHandler = handler;
+}
+
+async function send(path: string, req: ApiRequest, forceCsrf: boolean): Promise<Response> {
+  const method = req.method ?? "GET";
+  const csrf = UNSAFE.has(method) ? await ensureCsrf(forceCsrf) : readCookie("csrftoken");
+  try {
+    return await fetch(`${API_PREFIX}${path}`, {
+      method,
+      headers: buildHeaders(req, csrf),
+      body: req.body === undefined ? undefined : JSON.stringify(req.body),
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: req.signal,
+    });
+  } catch {
+    throw networkError();
+  }
+}
+
+async function readResult<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) throw parseApiError(res.status, body, res.headers);
+  return body as T;
+}
+
+export async function apiFetch<T>(path: string, req: ApiRequest = {}): Promise<T> {
+  try {
+    return await readResult<T>(await send(path, req, false));
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    // Токен мог устареть (новая сессия после входа): один повтор со свежим токеном.
+    // Ключ идемпотентности тот же, поэтому повтор не создаёт вторую операцию.
+    if (err.status === 403 && (err.code === "csrf_failed" || err.code === "http_403") && UNSAFE.has(req.method ?? "GET")) {
+      return readResult<T>(await send(path, req, true));
+    }
+    if (err.kind === "step_up_required" && !req.noStepUp && stepUpHandler) {
+      if (await stepUpHandler()) return readResult<T>(await send(path, req, false));
+    }
+    throw err;
+  }
+}
+
+export { ApiError };

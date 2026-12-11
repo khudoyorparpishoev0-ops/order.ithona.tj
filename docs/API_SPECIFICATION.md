@@ -165,23 +165,29 @@
 
 ## 2. `identity` — аутентификация, пользователи, роли (AGENT-01)
 
-| Метод | Путь | Назначение | Роли |
-|---|---|---|---|
-| POST | `/auth/login` | логин + пароль → сессия в состоянии «ожидает 2FA» | все (аноним) |
-| POST | `/auth/2fa/verify` | проверка TOTP / резервного кода | все |
-| POST | `/auth/2fa/setup` , `/auth/2fa/confirm` | первичная привязка TOTP | все (свои) |
-| POST | `/auth/step-up` | свежий TOTP для чувствительных команд | все |
-| POST | `/auth/logout` | завершение сессии | все |
-| POST | `/auth/password/change` | смена пароля | все (свои) |
-| GET | `/auth/me` | профиль, роль, **список разрешений** (`permissions[]`), язык, тема | все |
-| PATCH | `/auth/me/preferences` | `language` (`ru`/`en`/`tg`), `theme` (`light`/`dark`/`system`) | все |
-| GET | `/auth/sessions` ; POST `/auth/sessions/{id}/revoke` | свои активные сессии | все (свои) |
-| GET, POST | `/users` | список / создание пользователя | CEO ⚑ |
-| GET, PATCH | `/users/{id}` | карточка / изменение (ФИО, контакты) | CEO |
-| POST | `/users/{id}/set-role` | смена роли | CEO ⚑ |
-| POST | `/users/{id}/grant` , `/revoke` | точечные разрешения (например, `requests.create` для `ENG`) | CEO ⚑ |
-| POST | `/users/{id}/deactivate` , `/activate` , `/reset-2fa` , `/force-logout` | управление доступом | CEO ⚑ |
-| GET | `/auth/login-history` | журнал входов (свои; все — CEO) | все own / CEO * |
+**v0.3 — сверено с кодом `backend/apps/identity/api` (коммит фундамента AGENT-01).** Реализовано сейчас: `auth/csrf`, `auth/login`, `auth/logout`, `auth/me`. Остальные строки — контракт, пометка «уточнить по коду AGENT-01».
+
+| Метод | Путь | Назначение | Роли | Состояние |
+|---|---|---|---|---|
+| GET | `/auth/csrf` | выставляет cookie `csrftoken`; тело `{"detail":"ok"}`. Клиент вызывает перед первым изменяющим запросом и передаёт значение cookie в заголовке `X-CSRFToken` | аноним | реализовано |
+| POST | `/auth/login` | тело `email`, `password` → `{"user": {...}, "mfa_required": true}`; сессия в состоянии «ожидает 2FA» (без второго фактора доступа к API нет). Неверные данные → `401 invalid_credentials` (одинаково для «нет пользователя» и «неверный пароль») | аноним | реализовано |
+| POST | `/auth/logout` | завершение сессии, `204` | все | реализовано |
+| GET | `/auth/me` | `{"user": {"id","email","full_name","role","language"}, "full_session": true|false}` | все | реализовано |
+| POST | `/auth/2fa/verify` | тело `code` (TOTP) **или** `recovery_code` → полноценная сессия; `401 invalid_mfa_code`; перебор → `429` | все | уточнить по коду AGENT-01 |
+| POST | `/auth/2fa/setup` | начало привязки: `{"secret","otpauth_uri"}` (QR строит клиент) | свои | уточнить по коду AGENT-01 |
+| POST | `/auth/2fa/confirm` | тело `code` → привязка завершена; ответ `{"recovery_codes": [...]}` — **показываются один раз** | свои | уточнить по коду AGENT-01 |
+| POST | `/auth/step-up` | свежий `code` для чувствительных команд; сервер, требуя его, отвечает `403` с кодом `fresh_mfa_required` | все | уточнить по коду AGENT-01 |
+| POST | `/auth/password/change` | `current_password`, `new_password` | свои | уточнить по коду AGENT-01 |
+| PATCH | `/auth/me/preferences` | `language` (`ru`/`en`/`tg`), `theme` (`light`/`dark`/`system`) | свои | уточнить по коду AGENT-01 |
+| GET | `/auth/sessions` ; POST `/auth/sessions/{id}/revoke` | свои активные сессии (устройство, IP, последнее действие, `is_current`) | свои | уточнить по коду AGENT-01 |
+| GET, POST | `/users` | список / создание пользователя | CEO ⚑ | уточнить по коду AGENT-01 |
+| GET, PATCH | `/users/{id}` | карточка / изменение (ФИО, контакты) | CEO | уточнить по коду AGENT-01 |
+| POST | `/users/{id}/set-role` | смена роли | CEO ⚑ | уточнить по коду AGENT-01 |
+| POST | `/users/{id}/grant` , `/revoke` | точечные разрешения (например, `requests.create` для `ENG`) | CEO ⚑ | уточнить по коду AGENT-01 |
+| POST | `/users/{id}/deactivate` , `/activate` , `/reset-2fa` , `/force-logout` | управление доступом | CEO ⚑ | уточнить по коду AGENT-01 |
+| GET | `/auth/login-history` | журнал входов (свои; все — CEO) | все own / CEO * | уточнить по коду AGENT-01 |
+
+Целевой вид `GET /auth/me` (поля `permissions`, `theme`, `two_factor_enabled`, `company` — уточнить по коду AGENT-01; сейчас ответ — как в таблице выше).
 
 `GET /auth/me` (фрагмент):
 
@@ -283,7 +289,12 @@ UI строит навигацию по `permissions`, но это только 
   "amount_base": "10925.00", "money_account_id": "…", "project_id": null, "payment_request_id": null }
 ```
 
-Операция в закрытом периоде → `409 period_closed`.
+Операция в закрытом периоде → `409 period_closed`. **Исключение (v0.3, решение №37):** признание расхода при проверке документа,
+`fact_date` которого попадает в закрытый период, не отклоняется — проводка создаётся в текущем открытом периоде
+(`entry_date` = дата проверки), `fact_date` сохраняется; ответ содержит `warnings: posted_in_current_period`.
+
+**v0.3.** Проводка в ответе содержит `entry_date` (дата учёта) и `fact_date` (фактическая дата хозяйственной операции; для признания
+расхода — подтверждённая дата получения товара или услуги, решение №27; иначе `null`). Фильтры журнала: `fact_date_from/to`.
 
 **v0.2.** Проводка в ответе содержит `operation_type` (код из `ACCOUNTING_RULES.md`), `is_confidential`, `is_historical`,
 `doc_confirmation` (`CONFIRMED`, `UNCONFIRMED`, `NOT_APPLICABLE`), `fiscal_year`, `status` (`POSTED`, `REVERSED`), `reversed_by_id`.
@@ -393,11 +404,16 @@ UI строит навигацию по `permissions`, но это только 
 | GET | `/reservations/summary` | **v0.2**: остаток / резерв обеспеченный / необеспеченные обязательства / свободно — **по валютам** (фонд компании); по счетам резерв не ведётся | CEO |
 
 Резервы создаются и освобождаются только командами заявок (утверждение, оплата, отмена). Ручного API нет.
+**v0.3 (решение №6, сверено с `LEDGER_IMPLEMENTATION_NOTES.md`).** Резерв ведётся по фонду валюты компании; в ресурсе резерва счёта нет
+(`money_account_id` в схеме — справочное поле и в API не возвращается). Свободные средства (`free`) видит только `CEO`.
+Остальным ролям перед оплатой доступен только `GET /money-accounts/{id}/sufficiency?amount=…&currency=…` → `{"sufficient": true|false}`
+без сумм и остатков (сервис `treasury.has_sufficient_funds`); доступность этого сигнала бухгалтеру — открытый вопрос 11, до решения
+эндпоинт отвечает только `CEO` и `CSH` по своей кассе.
 `funding_mode: "FUTURE_FUNDING"` — обязательство с будущим финансированием (не обеспечено наличными).
 
 ---
 
-## 8. `requests` — финансовые заявки (AGENT-02)
+## 8. `requests` — финансовые заявки (AGENT-03, канон §10.1)
 
 ### 8.1. Ресурс
 
@@ -412,7 +428,7 @@ UI строит навигацию по `permissions`, но это только 
 | GET | `/payment-requests/{id}/print` | печатная форма (PDF) | по правам на объект |
 | GET, POST, PATCH, DELETE | `/payment-requests/{id}/items[/{item_id}]` | позиции (изменение — только в черновике) | инициатор |
 
-Поля: `number`, `date`, `initiator_id`, `responsible_id`, `project_id?`, `expense_category_id`, `budget_item?`, `purpose`,
+Поля: `number`, `date`, `initiator_id`, `responsible_id`, `project_id?`, `expense_category_id`, `budget_item?` (включая `LABOR`, решение №8), `purpose`,
 `supplier_id?`, `currency`, `requested_amount`, `approved_amount`, `due_date`, `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`),
 `approval_status`, `payment_status`, `document_status`, `is_closed`, `closed_at`, `closed_by`, `recurring_schedule_id?`, `version`.
 
@@ -423,25 +439,32 @@ UI строит навигацию по `permissions`, но это только 
 ```json
 "totals": {
   "approved": "30000.00", "issued_accountable": "22000.00", "paid": "22000.00",
-  "expense_recognized": "24000.00",
-  "paid_without_documents": "4000.00",
-  "recognized_unpaid": "6000.00",
-  "remaining_to_pay": "8000.00", "to_return": "0.00", "returned": "0.00",
+  "expense_recognized": "18000.00",
+  "documents_pending_verification": "4000.00",
+  "paid_without_verified_documents": "4000.00",
+  "recognized_unpaid": "0.00",
+  "refunded": "0.00",
+  "remaining_to_pay": "8000.00", "to_return": "0.00",
   "reserved": "8000.00", "over_limit": "0.00"
 }
 ```
 
-**v0.2** (канон §9.2 — расход признаётся по документу, а не по оплате). Показатели расхода:
+**v0.3** (решения №2, №27, №37 — расход признаётся **после проверки** подтверждающего документа, с фактической датой операции):
 
 | Поле | Смысл | Счёт |
 |---|---|---|
-| `expense_recognized` | расход признан: есть документ о получении товара или услуги | обороты 5010 / 6010 / 1500 |
-| `paid` | деньги ушли по заявке | — |
-| `paid_without_documents` | оплачено, документа нет — аванс поставщику, **не расход** | сальдо 1210 |
-| `recognized_unpaid` | документ есть, не оплачено — долг поставщику | сальдо 2010 |
+| `approved` | утверждено директором | — |
+| `paid` | деньги ушли по заявке (за вычетом возвратов) | — |
+| `expense_recognized` | расход признан: только по **проверенным** документам | обороты 5010 / 5020 / 6010 / 1500 |
+| `documents_pending_verification` | сумма зарегистрированных, но ещё не проверенных документов; **расходом не является** | — (проводок нет) |
+| `paid_without_verified_documents` | оплачено, проверенного документа нет — аванс поставщику, **не расход** | сальдо 1210 |
+| `recognized_unpaid` | расход признан, не оплачено — долг поставщику | сальдо 2010 |
+| `refunded` | возвращено поставщиком | — |
 
-Тождество, проверяемое сервером: `expense_recognized = paid − paid_without_documents + recognized_unpaid` (в примере: 22 000 − 4 000 + 6 000 = 24 000).
-Прежние поля `documented` / `undocumented` из контракта исключены.
+Тождество, проверяемое сервером: `expense_recognized = paid − paid_without_verified_documents + recognized_unpaid`
+(в примере: 22 000 − 4 000 + 0 = 18 000). Документ на оставшиеся 4 000 зарегистрирован, но ещё не проверен:
+он показан в `documents_pending_verification` и до проверки расходом не является, а оплата остаётся авансом на 1210.
+Прежние поля `documented` / `undocumented` / `paid_without_documents` / `returned` из контракта исключены.
 
 Для `REQ` и `ENG` из `totals` возвращаются только `approved`, `paid`, `remaining_to_pay`; поля `reserved`, сведения о кассах-источниках и бюджете отсутствуют.
 Заявка также возвращает `close_mode` (`ACCOUNTANT_SELF`, `CEO`) после закрытия и `can_self_close` (для `ACC`) — может ли бухгалтер закрыть её сам (§8.2).
@@ -452,7 +475,7 @@ UI строит навигацию по `permissions`, но это только 
 |---|---|---|
 | `submit` | `DRAFT`/`RETURNED` → `SUBMITTED`; уходит непосредственно директору | инициатор |
 | `withdraw` | `SUBMITTED` → `DRAFT` (до решения) | инициатор |
-| `approve` **$ ⚑** | → `APPROVED`; тело: `approved_amount`, `funding_source?` (счёт/валюта), `allow_unfunded?`, `allow_budget_overrun?`, `comment`. Автоматически создаёт резерв | **CEO** |
+| `approve` **$ ⚑** | → `APPROVED`; тело: `approved_amount`, `fund_currency?` (**v0.3, решение №6**: только валюта фонда; счёт при утверждении не указывается, касса оплаты назначается отдельной командой `assign` и резерв не привязывает), `allow_unfunded?`, `allow_budget_overrun?`, `comment`. Автоматически создаёт резерв | **CEO** |
 | `return` | → `RETURNED` с замечаниями | CEO |
 | `reject` | → `REJECTED`, `reason` | CEO |
 | `cancel` **$** | → `CANCELLED`; освобождает неиспользованный резерв; запрещено при невозвращённых суммах | CEO; инициатор — только до утверждения |
@@ -462,11 +485,11 @@ UI строит навигацию по `permissions`, но это только 
 | `payments` **$** | зарегистрировать оплату (см. 8.3) | CSH, ACC (назначенные), CEO |
 | `supplier-refunds` **$** | возврат от поставщика: `amount`, `received_by` — деньги попадают подотчётному лицу и подлежат возврату кассиру; автоматическое использование на другую закупку запрещено | ACC, CSH, CEO |
 | `submit-for-verification` | документы собраны → очередь проверки | ACC |
-| `verify` | итог проверки документов: `VERIFIED` / `DISCREPANCY` | ACC (свои и назначенные), CEO. **v0.2**: запрета на проверку собственных оплат в `RBAC_MATRIX.md` нет — разделение обязанностей обеспечивается лимитом самостоятельного закрытия и вопросом директору (§26) |
+| `documents/{doc_id}/verify` **$** | **v0.3 (решение №37)**: проверка **конкретного документа**; тело `result` (`VERIFIED` / `DISCREPANCY`), `received_on`, `comment`. `VERIFIED` в той же транзакции признаёт расход (см. 8.4). Проверки на уровне заявки нет | CEO; ACC — свои и назначенные заявки, **кроме документов по оплатам, которые он провёл сам** (строгий вариант до решения вопроса 43 → `422 self_verification_forbidden`) |
+| `documents/{doc_id}/reject` | **v0.3**: отклонить документ: `reason`; документ получает статус `REJECTED`, расход не признаётся, сумма уходит из `documents_pending_verification` | те же, что `verify` |
 | `resolve-discrepancy` | решение по расхождению | CEO |
-| `recognize-expense` **$** | **v0.2**: признать расход по подтверждающему документу (см. 8.4) | ACC (свои и назначенные), CEO |
-| `close-check` (GET) | что мешает закрытию: недостающие документы, непогашенный подотчёт, расхождения, оплата без документов (сальдо 1210), AI-проверка недоступна, **заявка выше лимита самостоятельного закрытия** (`requires_ceo: true`) | ACC, CEO |
-| `close` **$** | закрытие; блокируется при `missing_required_documents`, `unreturned_accountable_funds`, `unresolved_discrepancy`, `paid_without_documents_outstanding`. **v0.2**: для `ACC` дополнительно — сумма заявки в TJS-эквиваленте ≤ `accountant_self_close_limit`, `document_status = VERIFIED`, нет `over_limit` и превышения бюджета; иначе `422 self_close_limit_exceeded` (в ответе нет значения лимита, только «закрывает генеральный директор») | ACC (в пределах лимита, OL-10), CEO |
+| `close-check` (GET) | что мешает закрытию: недостающие документы, непогашенный подотчёт, расхождения, оплата без проверенных документов (сальдо 1210), документы на проверке, AI-проверка недоступна, **заявка выше лимита самостоятельного закрытия** (`requires_ceo: true`) | ACC, CEO |
+| `close` **$** | закрытие; блокируется при `missing_required_documents`, `unreturned_accountable_funds`, `unresolved_discrepancy`, `paid_without_verified_documents_outstanding`. **v0.2**: для `ACC` дополнительно — сумма заявки в TJS-эквиваленте ≤ `accountant_self_close_limit`, `document_status = VERIFIED`, нет `over_limit` и превышения бюджета; иначе `422 self_close_limit_exceeded` (в ответе нет значения лимита, только «закрывает генеральный директор») | ACC (в пределах лимита, OL-10), CEO | **v0.3 (решение №7)**: начальное значение `accountant_self_close_limit` = 0 TJS, поэтому `can_self_close` для `ACC` всегда `false` и все заявки закрывает `CEO`, пока директор не изменит настройку.
 | `reopen` **⚑** | повторное открытие закрытой заявки, `reason` | CEO |
 
 Ответ `approve` при нехватке свободных средств без `allow_unfunded`: `422 insufficient_free_funds` с расчётом
@@ -493,7 +516,7 @@ AI **не имеет** доступа к командам этого разде�
 ```
 
 - **v0.2**: `source_money_account_id` — счёт вида `OFFICE_CASH`, `BANK` (кассир, назначенный бухгалтер), `ACCOUNTABLE` (бухгалтер из своего подотчёта), `CEO_ON_HAND` / `HOME_CASH` (только CEO).
-- **v0.2**: оплата сама по себе расход не признаёт. Если к оплате не привязан подтверждающий документ, она учитывается как аванс поставщику (Дт 1210) и ответ содержит `warnings: paid_without_document`. Необязательное поле `document_id` позволяет одной операцией зарегистрировать оплату и признать расход (покупка за наличные с чеком).
+- **v0.3**: оплата расход не признаёт никогда; расход появляется только после проверки документа (8.4). **v0.2**: оплата сама по себе расход не признаёт. Если к оплате не привязан подтверждающий документ, она учитывается как аванс поставщику (Дт 1210) и ответ содержит `warnings: paid_without_document`. Необязательное поле `document_id` позволяет одной операцией зарегистрировать оплату и признать расход (покупка за наличные с чеком).
 - Сумма сверх `approved_amount` без дополнительного утверждения → `422 exceeds_approved_amount`.
 - Если оплата фактически уже произведена вне платформы с нарушением лимита: `performed_outside_platform: true` +
   `violation_reason` — операция регистрируется, `payment_status: OVERPAID`, `warnings: limit_violation_recorded`, немедленное уведомление CEO.
@@ -507,36 +530,42 @@ AI **не имеет** доступа к командам этого разде�
 
 `PATCH`/`DELETE` оплаты отсутствуют.
 
-### 8.4. Признание расхода по документу (v0.2, канон §9.2)
+### 8.4. Документы заявки и признание расхода (v0.3, решения №2, №27, №37)
 
-`POST /payment-requests/{id}/recognize-expense` **$**:
+Отдельной команды признания расхода **нет** (прежняя `recognize-expense` исключена). Порядок:
+
+1. **Регистрация документа** — `POST /payment-requests/{id}/documents` **$**: `document_id` (загруженный файл, §5), `doc_type`,
+   `amount`, `currency`, `document_date`, `received_on?`, `supplier_id?`, `payment_id?`. Проводок не создаёт; документ получает
+   статус `PENDING_VERIFICATION`, сумма попадает в `documents_pending_verification`.
+2. **Проверка документа** — `POST /payment-requests/{id}/documents/{doc_id}/verify` **$**:
 
 ```json
-{
-  "document_id": "…",
-  "allocation_id": "…",
-  "amount": "6000.00", "currency": "TJS",
-  "received_on": "2027-01-16",
-  "expense_category_id": "…", "budget_item": "MATERIALS"
-}
+{ "result": "VERIFIED", "received_on": "2027-01-16", "comment": "" }
 ```
 
+- `VERIFIED` — в той же транзакции сервер признаёт расход: проводка Дт расход (5010 / 5020 / 6010 / 1500) Кт 2010 с
+  `fact_date = received_on` (подтверждённая дата получения, решение №27) и автоматический зачёт аванса в пределах заявки и
+  поставщика (Дт 2010 Кт 1210). В ответе — обновлённая заявка с `totals` и созданное признание.
+- `DISCREPANCY` — расход не признаётся, `document_status` заявки → `DISCREPANCY`, решение — `resolve-discrepancy` (CEO).
+- Период `fact_date` закрыт → проводка в текущем открытом периоде, `fact_date` сохраняется, `warnings: posted_in_current_period` (не `409`).
 - Документ должен подтверждать получение товара или услуги (`confirms_receipt: true`: накладная, акт, чек с товаром). Договор и счёт расход не признают → `422 document_does_not_confirm_receipt`.
-- Одно распределение документа признаётся один раз (`409 already_recognized`); сумма признания ≤ суммы распределения (`422 recognition_exceeds_document`).
-- Дата признания — `received_on` (дата документа), а не дата оплаты; закрытый период → `409 period_closed` (исправление — через корректировку).
-- Сервер создаёт проводку Дт расход (5010 / 6010 / 1500) Кт 2010 и автоматически зачитывает аванс в пределах заявки и поставщика (Дт 2010 Кт 1210).
-- Ответ: обновлённая заявка с `totals` и список созданных признаний.
+- Одно распределение документа признаётся один раз (`409 already_recognized`); сумма ≤ суммы распределения (`422 recognition_exceeds_document`).
+- Признание расхода без документа решением директора не публикуется (вопрос 38 открыт).
+
+Ресурс документа заявки: `id`, `doc_type`, `amount`, `currency`, `document_date`, `received_on`, `fact_date` (заполняется при проверке),
+`verification_status` (`PENDING_VERIFICATION`, `VERIFIED`, `DISCREPANCY`, `REJECTED`), `verified_by`, `verified_at`, `registered_by`.
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/payment-requests/{id}/expense-recognitions` | признания расхода по заявке: документ, сумма, дата, зачтённый аванс | по правам на заявку |
-| GET | `/expense-recognition/summary?project_id=…&supplier_id=…` | четыре показателя (§8.1) в разрезе проекта, категории, поставщика, ответственного; давность оплат без документов | CEO; ACC — по своим заявкам |
+| GET | `/payment-requests/{id}/documents` | документы заявки со статусом проверки | по правам на заявку |
+| GET | `/payment-requests/{id}/expense-recognitions` | признания расхода по заявке: документ, сумма, `fact_date`, `entry_date`, кто и когда проверил, зачтённый аванс | по правам на заявку |
+| GET | `/expense-recognition/summary?project_id=…&supplier_id=…` | показатели расхода (§8.1), включая документы на проверке, в разрезе проекта, категории, поставщика, ответственного; давность оплат без документов | CEO; ACC — по своим заявкам |
 
 Точные имена таблиц и проводки — `DATABASE_SCHEMA.md` §7a и `ACCOUNTING_RULES.md` (владельцы AGENT-01, AGENT-02); здесь — контракт для интерфейса.
 
 ---
 
-## 9. `accountable` — подотчётные средства (AGENT-02)
+## 9. `accountable` — подотчётные средства (AGENT-03, канон §10.1)
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
@@ -583,7 +612,7 @@ AI **не имеет** доступа к командам этого разде�
 | POST | `/projects/{id}/budget/versions/{vid}/approve` **⚑** | утверждение бюджета | CEO |
 | GET, POST | `/project-funding-allocations` **$** | межпроектное финансирование: `source_project_id?`, `target_project_id?` / `target: ADMINISTRATIVE`, `amount`, `basis`, `decision_note` — управленческая аналитика источника денег, **доходы/расходы проектов не меняет** | CEO |
 
-`budget_item`: `EQUIPMENT`, `MATERIALS`, `INSTALLATION`, `SUBCONTRACTORS`, `TRANSPORT`, `MEALS`, `TRAVEL`, `EQUIPMENT_RENTAL`, `OTHER`.
+`budget_item`: `LABOR` (решение №8), `EQUIPMENT`, `MATERIALS`, `INSTALLATION`, `SUBCONTRACTORS`, `TRANSPORT`, `MEALS`, `TRAVEL`, `EQUIPMENT_RENTAL`, `OTHER`.
 Статья `LABOR` в канон не внесена — ждёт решения директора.
 
 **v0.2.** Статус проекта: `PLANNED`, `ACTIVE`, `SUSPENDED`, `COMPLETED`, `CANCELLED`. Проекты, договоры, этапы, бюджет и бюджетный контроль
@@ -922,3 +951,14 @@ AI **не имеет** доступа к командам этого разде�
 | §23 | статус запуска и результат проверки AI раздельно |
 | §24 | исторический учёт 2026, источник остатков, сверка на 31.12.2026 |
 - Круг исправлений по находкам перекрёстной проверки (канон §9.7): `POST /work-acceptances` в `receivables` с автозачётом аванса и ручным зачётом для исключений; `receipt.kind` = `ADVANCE`, `PARTIAL`, `STAGE`, `FINAL`, `REFUND`; договор — `PATCH` до первой операции, далее `amendments`; команды смены статуса проекта; `warn_threshold_pct`, `status` версии и `limit_state` бюджета; три команды `director`; `pay_scheme`; `terminate` → `EXPIRED`.
+
+## 28. Сводка изменений v0.3 (решения директора от 11.12.2026, `CLAUDE.md` §10)
+
+| Раздел | Изменение | Основание |
+|---|---|---|
+| §2 | Раздел сверен с кодом `identity`: добавлен `GET /auth/csrf`, фактические ответы `login` и `me`; 2FA, сессии, пользователи — контракт «уточнить по коду AGENT-01» | код фундамента |
+| §6 | `entry_date` и `fact_date` в проводке; исключение из `409 period_closed` для признания расхода | №27, №37, находки S-01, S-02 |
+| §7.5 | резерв только по фонду валюты, без счёта; сигнал достаточности без сумм | №6 |
+| §8 | владелец — AGENT-03; `LABOR`; агрегаты `documents_pending_verification`, `paid_without_verified_documents`, `refunded`; `approve` — только валюта фонда; проверка и отклонение **на уровне документа**; команда `recognize-expense` исключена; бухгалтер не проверяет документы по собственным оплатам; лимит 0 → `can_self_close: false` | №2, №6, №7, №8, №27, №37, `API_ROUTE_CONFIRMATION_A03.md` |
+| §9 | владелец — AGENT-03 | §10.1 |
+

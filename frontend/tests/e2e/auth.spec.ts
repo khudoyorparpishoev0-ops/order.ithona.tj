@@ -10,10 +10,10 @@ test("без сессии любой адрес ведёт на вход", async
 
 test("неверный пароль: общее сообщение, без входа", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Логин").fill("ceo");
+  await page.getByLabel("Электронная почта").fill("ceo@demo.test");
   await page.getByLabel("Пароль").fill("wrong");
   await page.getByRole("button", { name: "Войти" }).click();
-  await expect(page.getByTestId("form-error")).toHaveText("Неверный логин или пароль.");
+  await expect(page.getByTestId("form-error")).toHaveText("Неверный адрес или пароль.");
   await expect(page).toHaveURL(/\/login$/);
 });
 
@@ -25,7 +25,7 @@ test("пустые поля не отправляются", async ({ page }) => 
 
 test("после пароля без второго фактора приложение недоступно", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Логин").fill("ceo");
+  await page.getByLabel("Электронная почта").fill("ceo@demo.test");
   await page.getByLabel("Пароль").fill("demo-password");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page).toHaveURL(/\/login\/2fa$/);

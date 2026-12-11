@@ -352,6 +352,16 @@
       "TRAVEL": "Business travel",
       "EQUIPMENT_RENTAL": "Equipment rental",
       "OTHER": "Other expenses"
+    },
+    "overrun": {
+      "title": "Budget overrun approvals",
+      "empty": "No approvals.",
+      "date": "Date",
+      "amount": "Overrun amount",
+      "reason": "Reason",
+      "submit": "Approve overrun",
+      "done": "Approval recorded.",
+      "hint": "Only the CEO grants an approval. The record cannot be changed or deleted."
     }
   },
   "money": {
@@ -455,6 +465,26 @@
       "date": "Date",
       "needTwo": "An exchange requires two available accounts: one in TJS and one in a foreign currency.",
       "history": "Posted exchanges"
+    },
+    "fxRates": {
+      "title": "Exchange rates",
+      "hint": "The rate is the number of somoni per unit of currency. Past rates are never changed; a new rate is added as a separate record.",
+      "empty": "No rates.",
+      "date": "Rate date",
+      "onDate": "On date",
+      "rate": "Rate, TJS",
+      "source": "Source",
+      "add": "New rate",
+      "submit": "Record rate",
+      "done": "Rate recorded.",
+      "currencyHint": "Three-letter currency code, for example USD",
+      "rateHint": "Up to eight decimal places",
+      "sources": {
+        "NBT": "National Bank of Tajikistan",
+        "MANUAL": "Entered manually",
+        "ACTUAL_DEAL": "Actual deal",
+        "CARRYING": "Carrying"
+      }
     }
   },
   "recon": {
@@ -486,7 +516,9 @@
       "MATCHED": "Matched",
       "DISCREPANCY": "Discrepancy",
       "OPEN": "Open"
-    }
+    },
+    "requestAdjustment": "Request adjustment",
+    "adjTarget": "Cash reconciliation"
   },
   "moneyCeo": {
     "title": "Company money",
@@ -502,7 +534,8 @@
       "free": "Free",
       "inTransit": "In transit",
       "accountable": "Accountable",
-      "reservedFuture": "Commitments with future funding"
+      "reservedFuture": "Commitments with future funding",
+      "withTransit": "Including money in transit"
     },
     "inTransitTitle": "Money in transit",
     "inTransitEmpty": "No such transfers.",
@@ -659,7 +692,8 @@
         "ACKNOWLEDGEMENT": "Acknowledgement of receipt",
         "PAYROLL_SHEET": "Payroll sheet"
       }
-    }
+    },
+    "print": "Printable form"
   },
   "reqOps": {
     "check": "Check",
@@ -863,5 +897,198 @@
       "OTHER": "Other expenses"
     },
     "budgetItem": "Budget item"
+  },
+  "adj": {
+    "title": "Adjustments",
+    "hint": "Posted operations are never edited. A correction is a reversing or correcting entry approved by the CEO.",
+    "empty": "No adjustment requests.",
+    "number": "Number",
+    "target": "Object",
+    "kindLabel": "Kind",
+    "reason": "Reason",
+    "requestedAt": "Requested",
+    "decidedAt": "Decided",
+    "decisionComment": "Decision comment",
+    "postedAt": "Posted",
+    "statusLabel": "Status",
+    "request": "Request adjustment",
+    "requested": "The request has been sent to the CEO.",
+    "cardTitle": "Adjustment {number}",
+    "before": "Before",
+    "after": "After",
+    "entryPreview": "Entry",
+    "account": "Account",
+    "side": "Side",
+    "amount": "Amount",
+    "selfApproved": "The request was approved by the person who created it.",
+    "fromRecon": "Adjustment for a reconciliation discrepancy",
+    "status": {
+      "REQUESTED": "Requested",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "POSTED": "Posted"
+    },
+    "targets": {
+      "journal_entry": "Journal entry",
+      "transfer": "Money transfer"
+    },
+    "kinds": {
+      "REVERSAL": "Reversal",
+      "CORRECTION": "Reversal and correction",
+      "CASH_SHORTAGE": "Cash shortage",
+      "CASH_SURPLUS": "Cash surplus",
+      "TRANSFER_DISCREPANCY": "Transfer discrepancy",
+      "TRANSFER_DISC_RETURN": "Return to sender",
+      "TRANSFER_DISC_LOSS": "Loss in transfer"
+    },
+    "sides": {
+      "DEBIT": "Debit",
+      "CREDIT": "Credit"
+    },
+    "accounts": {
+      "money": "Money account",
+      "source": "Sender account"
+    },
+    "fields": {
+      "number": "Number",
+      "entry_date": "Entry date",
+      "fact_date": "Fact date",
+      "operation_type": "Operation",
+      "description": "Description",
+      "day": "Day",
+      "calculated": "Calculated balance",
+      "actual": "Actual balance",
+      "difference": "Difference",
+      "amount": "Amount",
+      "balance_after": "Balance after adjustment",
+      "received_amount": "Received",
+      "currency": "Currency",
+      "resolution": "Resolution",
+      "fiscal_year": "Fiscal year",
+      "money_account_id": "Account"
+    }
+  },
+  "adjCeo": {
+    "reverseEntry": "Reverse an entry",
+    "entryId": "Entry identifier",
+    "entryIdHint": "From the journal",
+    "approveTitle": "Approve",
+    "approve": "Approve and post",
+    "approveHint": "Approval immediately creates a reversing or correcting entry. The original record is not changed.",
+    "rejectTitle": "Reject",
+    "reject": "Reject request",
+    "fromTransfer": "Adjustment for a transfer discrepancy",
+    "resolution": "Discrepancy resolution",
+    "resolutions": {
+      "RETURN": "Return the difference to the sender",
+      "LOSS": "Recognise as a loss"
+    }
+  },
+  "periods": {
+    "title": "Fiscal periods",
+    "openingSource": "Opening balance source",
+    "invariantBroken": "Invariant broken: more or fewer than one balance source is active.",
+    "modes": {
+      "NONE": "not set",
+      "PROVISIONAL": "provisional balances",
+      "HISTORICAL": "2026 history",
+      "FINAL_NO_HISTORY": "final without history"
+    },
+    "closeTitle": "Close a period",
+    "type": "Type",
+    "types": {
+      "DAY": "Day",
+      "MONTH": "Month",
+      "YEAR": "Year"
+    },
+    "start": "Period start",
+    "startHint": "First day of the month or year",
+    "end": "Period end",
+    "check": "Check",
+    "checkFirst": "Run the check first: only a period without blocking items can be closed.",
+    "noIssues": "No issues.",
+    "blocking": "blocks closing",
+    "warning": "warning",
+    "cannotClose": "The period cannot be closed while blocking items remain.",
+    "close": "Close period",
+    "closed": "Period closed.",
+    "listTitle": "Periods",
+    "empty": "No closed periods yet.",
+    "statusLabel": "Status",
+    "status": {
+      "OPEN": "Open",
+      "CLOSED": "Closed",
+      "REOPENED": "Reopened"
+    },
+    "reopen": "Reopen",
+    "reopenTitle": "Reopen the period starting {start}",
+    "reopenReason": "Reason for reopening"
+  },
+  "settings": {
+    "title": "Financial rules",
+    "hint": "Only the CEO can change these. Every change is written to the audit log.",
+    "save": "Save",
+    "saved": "Settings saved.",
+    "noChanges": "No changes.",
+    "amountInvalid": "Enter an amount with at most two decimal places.",
+    "fields": {
+      "accountant_self_close_limit": "Accountant self-close limit for requests, TJS",
+      "fx_exchange_limit_per_operation": "Currency exchange limit per operation, TJS",
+      "fx_exchange_limit_per_day": "Currency exchange limit per day, TJS",
+      "budget_warn_threshold_pct": "Budget warning threshold, %",
+      "accountable_report_days": "Accountable funds reporting term, days",
+      "transfer_confirm_hours": "Transfer confirmation term, hours",
+      "cash_day_close_time": "Cash day closing time"
+    },
+    "hints": {
+      "accountant_self_close_limit": "0 — the accountant closes no requests alone.",
+      "fx_exchange_limit_per_operation": "Empty — no limit set: only the CEO performs exchanges.",
+      "fx_exchange_limit_per_day": "Empty — no limit set: only the CEO performs exchanges."
+    }
+  },
+  "cards": {
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "save": "Save",
+    "saved": "Saved.",
+    "party": {
+      "name": "Name",
+      "short_name": "Short name",
+      "tax_id": "Tax ID",
+      "contact_person": "Contact person",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "notes": "Notes",
+      "default_currency": "Settlement currency",
+      "payment_terms_days": "Payment terms, days",
+      "created_at": "Created"
+    }
+  },
+  "cardsCeo": {
+    "receiptTitle": "Receipt {number}",
+    "user": {
+      "email": "Email",
+      "full_name": "Name",
+      "role": "Role",
+      "language": "Language",
+      "is_active": "Active",
+      "mfa_enrolled": "2FA enrolled",
+      "requires_credential_change": "Password change required",
+      "last_login": "Last sign-in",
+      "created_at": "Created"
+    },
+    "receipt": {
+      "number": "Number",
+      "kind": "Kind",
+      "method": "Method",
+      "received_on": "Received on",
+      "amount": "Amount",
+      "advance": "Recorded as advance",
+      "paid_for_accepted_work": "Paid for accepted work",
+      "comment": "Comment",
+      "created_at": "Registered"
+    }
   }
 }

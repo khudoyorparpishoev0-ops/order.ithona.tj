@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
@@ -61,7 +62,7 @@ export function ReceiptsScreen() {
               <Table
                 caption={t("recv.receiptsTitle")} rows={data.results} rowKey={(r) => r.id}
                 columns={[
-                  { key: "n", header: t("req.number"), cell: (r) => r.number },
+                  { key: "n", header: t("req.number"), cell: (r) => <Link className="underline num" data-testid={`receipt-link-${r.number}`} href={`/receipts/${r.id}`}>{r.number}</Link> },
                   { key: "d", header: t("recv.receivedOn"), cell: (r) => formatDate(r.received_on, locale) },
                   { key: "c", header: t("recv.contract"), cell: (r) => numberOf(r.contract_id) },
                   { key: "k", header: t("recv.kind"), cell: (r) => t(`recv.kinds.${r.kind}`) },

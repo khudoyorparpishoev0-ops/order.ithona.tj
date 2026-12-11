@@ -1049,10 +1049,20 @@ AI **не имеет** доступа к командам этого разде�
 | № | Наблюдение | Как учтено в клиенте | Кому |
 |---|---|---|---|
 | 1 | Признак временного пароля в `/auth/me`, ответе входа и `/users*` называется `requires_credential_change` | читается в одном месте — `frontend/src/lib/api/me.ts` | — |
-| 2 | Документ заявки: файл загружается в `POST /documents/files`, затем `POST /payment-requests/{id}/documents` получает `document_id` и `file_sha256` от клиента; владелец `payment_request` в `documents.access` не зарегистрирован | одна точка — `registerRequestDocument` в `frontend/src/lib/api/upload.ts`; при переходе на серверную привязку меняется только она | AGENT-03 |
+| 2 | Документ заявки: файл загружается в `POST /documents/files`, затем `POST /payment-requests/{id}/documents` получает `file_ids` (контрольную сумму считает сервер); без файла — 422; ответ содержит `files[]` | единственная точка — `frontend/src/lib/api/upload.ts` (`registerRequestDocument`); файл в форме обязателен; скачивание — `/documents/files/{file_id}/content` | — |
 | 3 | Оплата по заявке без поставщика требует `recipient_supplier_id` | форма оплаты показывает выбор получателя, когда в заявке поставщика нет | — |
 | 4 | Списки отдают `{results}` не более 200 строк, без курсора | показывается то, что пришло; постраничной подгрузки нет | AGENT-03 |
 | 5 | История заявки содержит только `actor_id`; имена сотрудников в подотчёте доступны только CEO | имена не показываются там, где сервер их не отдаёт | AGENT-03 |
 | 6 | Статья бюджета заявителю, инженеру и кассиру в форме не предлагается: сервер берёт её из категории расхода | названия статей бюджета есть только в словарях CEO и бухгалтера | — |
 | 7 | `POST /customer-refunds` есть, экрана нет; этап в поступлении и приёмке не выбирается | отложено | AGENT-04 |
 | 8 | CEO-only маршруты отвечают остальным ролям 404 | сценарий проверяет 404 для `/customer-receipts` | — |
+| 9 | Выдача под отчёт кассиром из своей кассы создаётся сразу в статусе `SENT` (отдельной команды `send` не требуется) | кнопка «Передать деньги» показывается только для `CREATED` | — |
+| 10 | Оплата по заявке без поставщика и без получателя: `422 supplier_required` | сообщение сервера показывается в форме | — |
+| 11 | Корректировки: `POST /adjustments` (`target_type`: `journal_entry`, `cash_reconciliation`, `transfer`), `POST /cash-reconciliations/{id}/request-adjustment`; для расхождения передачи `corrected_data.resolution` = `RETURN` или `LOSS` | экраны P-058/P-059, запрос из истории сверок и из карточки передачи | исправление оплаты/расхода по заявке через `/adjustments` — AGENT-03, в работе |
+| 12 | Периоды: `GET /periods/close-check?type&start`, `POST /periods/close`, `POST /periods/{id}/reopen`; источник остатков — `GET /history/opening-source` | экран P-140 | — |
+| 13 | `PATCH /settings/company` принимает только изменённые поля; суммы строкой; пустой лимит обмена — `null` | экран P-182 | — |
+| 14 | `/treasury/summary` отдаёт `balance_on_accounts`, `in_transit`, `balance_with_transit`; `balance_total` сохранён и равен `balance_on_accounts` | сводка показывает обе величины раздельно | — |
+| 15 | `GET /fx-rates` доступен ролям с денежными разделами, `POST` — только CEO (остальным 404); свежий второй фактор не запрашивается | экран P-032 | AGENT-02: нужен ли step-up — на решение |
+| 16 | Печатная форма `GET /payment-requests/{id}/print` — HTML с собственной политикой содержимого | ссылка из карточки заявки; прокси frontend передаёт заголовок `Content-Security-Policy` | страница P-045 остаётся заглушкой |
+| 17 | Не подключены на клиенте: `reopen`, `request-additional-approval`, `decline-additional`, `submit-for-verification`, фильтры `awaiting=` и `overdue=true`, `/history/summary`, `/history/provisional-balances`, `/history/reconciliation`, `/fx-revaluations`, `/fx-rates/sync` | отложено | AGENT-04 |
+| 18 | `/cash-reconciliations` для бухгалтера — 404 | сценарий принимает 404; экран сверки бухгалтеру и раньше не существовал | — |

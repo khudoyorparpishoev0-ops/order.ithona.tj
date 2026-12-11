@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 export const dynamic = "force-dynamic";
 
 const FORWARD_REQUEST = ["accept", "accept-language", "content-type", "cookie", "x-csrftoken", "idempotency-key", "x-otp-code", "if-match", "user-agent"];
-const FORWARD_RESPONSE = ["content-type", "content-disposition", "etag", "retry-after", "x-request-id"];
+const FORWARD_RESPONSE = ["content-type", "content-disposition", "content-security-policy", "x-content-type-options", "etag", "retry-after", "x-request-id"];
 
 async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";

@@ -30,14 +30,14 @@ export interface DocumentFields { doc_type: string; number: string; document_dat
 
 /**
  * Единственная точка привязки документа к заявке: сначала файл уходит в хранилище documents, затем документ
- * регистрируется в заявке со ссылкой на сохранённый файл. Если backend изменит маршрут или состав полей
- * (серверная привязка к хранилищу — в работе), меняется только эта функция.
+ * регистрируется в заявке со ссылкой на сохранённый файл (`file_ids`; контрольную сумму считает сервер).
+ * Без файла сервер документ не принимает. Если backend изменит маршрут или состав полей, меняется только эта функция.
  */
 export async function registerRequestDocument<T>(requestId: string, file: File | null, fields: DocumentFields, idempotencyKey: string): Promise<T> {
   const stored = file ? await uploadFile(file) : null;
   return apiFetch<T>(`/payment-requests/${encodeURIComponent(requestId)}/documents`, {
     method: "POST",
     idempotencyKey,
-    body: { ...fields, ...(stored ? { document_id: stored.id, file_sha256: stored.sha256 } : {}) },
+    body: { ...fields, ...(stored ? { file_ids: [stored.id] } : {}) },
   });
 }

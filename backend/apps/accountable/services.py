@@ -111,7 +111,10 @@ def send_issue(issue_id, idempotency_key):
         return row
     transfer = treasury.send_transfer(company_id=row.company_id, actor_id=current_user_id(),
                                       transfer_id=row.transfer_id, idempotency_key=f"accountable:send:{row.pk}")
-    return _sync(row, transfer)
+    row = _sync(row, transfer)
+    audit.record("accountable.issue_sent", object_type="payment_request", object_id=row.request_id,
+                 data={"issue_id": str(row.pk)})
+    return row
 
 
 @transaction.atomic
@@ -143,7 +146,10 @@ def cancel_issue(issue_id):
         raise err("invalid_state", "Отменить можно только неотправленную выдачу", status=409)
     transfer = treasury.cancel_transfer(company_id=row.company_id, actor_id=current_user_id(),
                                         transfer_id=row.transfer_id)
-    return _sync(row, transfer)
+    row = _sync(row, transfer)
+    audit.record("accountable.issue_cancelled", object_type="payment_request", object_id=row.request_id,
+                 data={"issue_id": str(row.pk)})
+    return row
 
 
 @transaction.atomic

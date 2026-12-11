@@ -63,3 +63,36 @@ access.register("payment_request", can_view=lambda user, owner_id: ..., can_atta
 - `manage.py cleanup_orphan_files [--min-age-hours 24] [--delete] [--database owner]` — объекты хранилища без записи в БД. Работает только под ролью, не подчинённой RLS; без `--delete` — отчёт.
 - `manage.py check_db_security` — роль соединения и RLS, включая таблицы `identity_*`.
 - `infra/security/secret_scan.sh` — поиск секретов в отслеживаемых файлах (в CI — задание `security`).
+
+## Дополнения (пакет 4)
+
+### Защита таблиц на уровне БД — `apps.core.rls`
+
+- `register_no_delete(*tables)` — вызывается в `AppConfig.ready()` модуля-владельца для таблиц, строки которых приложение никогда не удаляет. После миграций (`post_migrate`) у роли приложения отзывается `DELETE`, а на таблицу ставится запрет `TRUNCATE`. Пример для дефекта D-16:
+
+  ```python
+  # apps/ledger/apps.py, ready():
+  from apps.core.rls import register_no_delete
+  register_no_delete("ledger_journal_entry", "ledger_account", "ledger_fiscal_period", "ledger_opening_source")
+  # apps/treasury/apps.py, ready():
+  register_no_delete("treasury_transfer", "treasury_reservation", "treasury_money_account",
+                     "treasury_money_account_balance")
+  ```
+
+- `forbid_truncate_sql(table) -> (sql, reverse_sql)` — триггер уровня оператора `BEFORE TRUNCATE`; действует и для владельца таблиц (D-14). Вызывать вручную не нужно: `post_migrate` ставит его на все таблицы с триггером `<таблица>_immutable` и на таблицы из `register_no_delete`. Единственное исключение — очистка тестовой базы: имя базы `test_*` **и** флаг сеанса `fin.test_flush`, который выставляет только команда `flush` под pytest.
+- Тесты с `transaction=True` по-прежнему обязаны указывать `serialized_rollback=True`.
+
+### Документы — `apps.documents.selectors`
+
+- `content_registered(sha256, *, exclude_document_id=None) -> bool` — содержимое уже зарегистрировано как документ компании.
+- `files_of_document(document_id) -> tuple[FileInfo, ...]` — файлы документа с серверными `sha256` и `av_status`; для сервисов, уже проверивших права на объект-владелец.
+- Тестовая фикстура `documents/tests/conftest.py` больше не снимает чужие регистрации `documents.access` (в том числе `payment_request`): восстанавливает реестр в состояние до теста.
+
+### Настройки
+
+- `settings.BACKUP_DIR` (переменная окружения `BACKUP_DIR`) — каталог копий `infra/backup/backup.sh`; пусто — копий на узле нет. В production compose том подключён только на чтение в `/backups`.
+- `settings.MFA_ENCRYPTION_KEYS_OLD` — прежние ключи 2FA на время ротации; команда `manage.py rotate_mfa_key [--apply]`.
+
+### Прогон тестов под ролью приложения
+
+`TEST_AS_APP_ROLE=1 pytest -q` — каждый HTTP-запрос теста целиком выполняется пользователем сеанса `fin_app` (без SUPERUSER и BYPASSRLS), как при `DB_APP_ROLE_LOGIN=1`. Подготовка данных в теле теста и прямые вызовы сервисов остаются под владельцем схемы.

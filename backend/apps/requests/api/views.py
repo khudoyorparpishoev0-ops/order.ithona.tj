@@ -35,6 +35,10 @@ class RequestListView(APIView):
         for field in ("approval_status", "payment_status", "document_status", "project_id"):
             if request.query_params.get(field):
                 qs = qs.filter(**{field: request.query_params[field]})
+        if request.query_params.get("awaiting") == "additional_approval":
+            qs = qs.filter(additional_requested_amount__isnull=False)
+        elif request.query_params.get("awaiting") == "verification":
+            qs = qs.filter(verification_requested_at__isnull=False)
         if request.query_params.get("is_closed") in ("true", "false"):
             qs = qs.filter(is_closed=request.query_params["is_closed"] == "true")
         return Response({"results": [s.request_out(r) for r in qs[:200]]})
@@ -77,6 +81,14 @@ class RequestCommandView(APIView):
             req = services.cancel(pk, body.get("reason", ""))
         elif self.command == "assign":
             req = services.assign(pk, _valid(s.AssignIn, request)["responsible_id"])
+        elif self.command == "reopen":
+            req, warnings = services.reopen(pk, _valid(s.ReasonIn, request)["reason"])
+        elif self.command == "request-additional-approval":
+            req = services.request_additional_approval(pk, **_valid(s.AdditionalRequestIn, request))
+        elif self.command == "decline-additional":
+            req = services.decline_additional(pk, _valid(s.ReasonIn, request)["reason"])
+        elif self.command == "submit-for-verification":
+            req = services.submit_for_verification(pk)
         elif self.command == "approve":
             req, warnings = services.approve(pk, **_valid(s.ApproveIn, request))
         elif self.command == "approve-additional":

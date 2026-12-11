@@ -35,6 +35,7 @@ from .models import (
     DocumentAllocation,
     DocumentStatus,
     ExpenseRecognition,
+    OperationReversal,
     Payment,
     PaymentRequest,
     PaymentRequestItem,
@@ -126,6 +127,8 @@ def _refresh_statuses(req):
         req.payment_status = PaymentStatus.PARTIALLY_PAID
     allocations = list(DocumentAllocation.objects.filter(request=req).exclude(status=V.REJECTED)
                        .select_related("document"))
+    if req.verification_requested_at and not any(a.status == V.PENDING_VERIFICATION for a in allocations):
+        req.verification_requested_at, req.verification_requested_by_id = None, None
     receipts = [a for a in allocations if a.confirms_receipt]
     target = req.paid_net if req.paid_net > 0 else (approved or req.requested_amount)
     registered = sum((a.amount for a in receipts), ZERO)
@@ -238,6 +241,8 @@ def update_request(request_id, data: dict):
     req.save()
     if "items" in data:
         _replace_items(req, data["items"])
+    audit.record("request.updated", object_type="payment_request", object_id=req.pk,
+                 data={"fields": sorted(data.keys())})
     return req
 
 
@@ -269,6 +274,7 @@ def withdraw(request_id):
     req.approval_status = ApprovalStatus.DRAFT
     req.save(update_fields=["approval_status"])
     _event(req, "WITHDRAWN")
+    audit.record("request.withdrawn", object_type="payment_request", object_id=req.pk)
     return req
 
 
@@ -328,9 +334,24 @@ def _check_budget(req, amount, allow_overrun, overrun_reason):
 
 def _fund_spent(req) -> Decimal:
     """Сколько денег по заявке покинуло фонд валюты: прямые оплаты − возвраты в фонд + выданное под отчёт."""
-    direct = sum((p.amount for p in Payment.objects.filter(request=req) if p.source_kind in FUND_KINDS), ZERO)
-    back = sum((r.amount for r in SupplierRefund.objects.filter(request=req) if r.target_kind in FUND_KINDS), ZERO)
+    direct = sum((p.amount for p in selectors.active_payments(request=req) if p.source_kind in FUND_KINDS), ZERO)
+    back = sum((r.amount for r in selectors.active_refunds(request=req) if r.target_kind in FUND_KINDS), ZERO)
     return direct - back + (_fund_outflow(req) if _fund_outflow else ZERO)
+
+
+def _mirror_reserve(req, kind, payment, refund_row, entry_id):
+    company_id, uid = current_company_id(), current_user_id()
+    if kind == "PAYMENT" and payment.source_kind in FUND_KINDS:
+        restored = treasury.restore_reservation(
+            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=payment.amount,
+            reason=f"Сторно оплаты по заявке №{req.number}", entry_id=entry_id)
+        if restored is None:  # активного резерва нет (заявка открыта повторно) — пересчёт от фактического оттока
+            return _reserve(req, allow_unfunded=True)
+    elif kind == "REFUND" and refund_row.target_kind in FUND_KINDS:
+        treasury.consume_reservation(
+            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=refund_row.amount,
+            reason=f"Сторно возврата поставщика по заявке №{req.number}", entry_id=entry_id)
+    return []
 
 
 def _reserve(req, allow_unfunded):
@@ -399,11 +420,105 @@ def approve_additional(request_id, *, new_amount, allow_unfunded=False, allow_bu
     req.approved_amount = amount
     warnings = _check_budget(req, amount, allow_budget_overrun, overrun_reason)
     warnings += _reserve(req, allow_unfunded)
+    _clear_additional(req)
     _refresh_statuses(req)
     req.save()
     _event(req, "APPROVED_ADDITIONAL", comment, before=before, after=amount)
     audit.record("request.approved_additional", object_type="payment_request", object_id=req.pk,
                  data={"before": str(before), "after": str(amount)})
+    return req, warnings
+
+
+def _clear_additional(req):
+    req.additional_requested_amount = None
+    req.additional_requested_by_id = None
+    req.additional_requested_at = None
+    req.additional_request_reason = ""
+
+
+@transaction.atomic
+def request_additional_approval(request_id, *, new_amount, reason):
+    """Запрос директору на увеличение утверждённой суммы (ТЗ п. 13). Проводок и резерва не создаёт:
+    до решения CEO оплата сверх утверждённого по-прежнему отклоняется."""
+    req = _lock(request_id)
+    role, uid = current_role(), current_user_id()
+    payer = role == "CASHIER" and selectors.active_payments(request=req, paid_by_id=uid).exists()
+    if not (role == "CEO" or uid in (req.initiator_id, req.responsible_id) or payer):
+        raise not_found()
+    _open_approved(req)
+    amount = _amount(new_amount, "new_amount")
+    if amount <= req.approved_amount:
+        raise err("invalid_amount", "Новая сумма должна быть больше утверждённой")
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину увеличения")
+    if req.additional_requested_amount == amount and req.additional_request_reason == reason.strip():
+        return req
+    req.additional_requested_amount, req.additional_request_reason = amount, reason.strip()
+    req.additional_requested_by_id, req.additional_requested_at = uid, timezone.now()
+    req.save()
+    _event(req, "ADDITIONAL_REQUESTED", reason, before=req.approved_amount, after=amount)
+    audit.record("request.additional_requested", object_type="payment_request", object_id=req.pk,
+                 data={"approved": str(req.approved_amount), "requested": str(amount), "reason": reason})
+    return req
+
+
+@transaction.atomic
+def decline_additional(request_id, reason):
+    """Отказ директора в увеличении суммы: утверждённая сумма и резерв не меняются."""
+    _require_ceo()
+    req = _lock(request_id)
+    if req.additional_requested_amount is None:
+        raise err("invalid_state", "Запроса на дополнительное утверждение нет", status=409)
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину")
+    asked = req.additional_requested_amount
+    _clear_additional(req)
+    req.save()
+    _event(req, "ADDITIONAL_DECLINED", reason, before=asked, after=req.approved_amount)
+    audit.record("request.additional_declined", object_type="payment_request", object_id=req.pk,
+                 data={"requested": str(asked), "reason": reason})
+    return req
+
+
+@transaction.atomic
+def submit_for_verification(request_id):
+    """Ответственный сообщает, что документы приложены: заявка попадает в очередь проверки. Проводок нет."""
+    req = _lock(request_id)
+    if not _can_register(req):
+        raise not_found()
+    _open_approved(req)
+    pending = DocumentAllocation.objects.filter(request=req, status=V.PENDING_VERIFICATION).exists()
+    if not pending:
+        raise err("no_documents_to_verify", "Нет документов, ожидающих проверки", status=409)
+    if req.verification_requested_at is not None:
+        return req
+    req.verification_requested_at, req.verification_requested_by_id = timezone.now(), current_user_id()
+    req.save(update_fields=["verification_requested_at", "verification_requested_by"])
+    _event(req, "SUBMITTED_FOR_VERIFICATION")
+    audit.record("request.submitted_for_verification", object_type="payment_request", object_id=req.pk)
+    return req
+
+
+@transaction.atomic
+def reopen(request_id, reason):
+    """Повторное открытие закрытой заявки — только CEO, с причиной. Резерв на неоплаченную утверждённую сумму
+    восстанавливается по фонду валюты; при нехватке свободных средств — как обязательство с будущим
+    финансированием (предупреждение), а не как обеспеченный резерв."""
+    _require_ceo()
+    req = _lock(request_id)
+    if not req.is_closed:
+        raise err("invalid_state", "Заявка не закрыта", status=409)
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину повторного открытия")
+    previous = {"closed_at": req.closed_at and req.closed_at.isoformat(), "closed_by": str(req.closed_by_id),
+                "mode": req.close_mode}
+    req.is_closed, req.closed_at, req.closed_by_id, req.close_mode = False, None, None, ""
+    warnings = _reserve(req, allow_unfunded=True)
+    _refresh_statuses(req)
+    req.save()
+    _event(req, "REOPENED", reason)
+    audit.record("request.reopened", object_type="payment_request", object_id=req.pk,
+                 data={"reason": reason, "previous": previous, "warnings": warnings})
     return req, warnings
 
 
@@ -553,7 +668,7 @@ def pay(request_id, *, money_account_id, amount, idempotency_key, paid_on=None, 
             raise err("exceeds_approved_amount", "Сумма превышает утверждённую: нужно дополнительное утверждение")
         warnings.append("limit_violation_recorded")
     since = timezone.now() - DUPLICATE_WINDOW
-    if Payment.objects.filter(request=req, amount=amount, supplier_id=sid, created_at__gte=since).exists():
+    if selectors.active_payments(request=req, amount=amount, supplier_id=sid, created_at__gte=since).exists():
         if not confirm_not_duplicate or not (comment or "").strip():
             raise err("duplicate_suspected", "Похоже на повторную оплату: подтвердите и укажите комментарий",
                       status=409)
@@ -840,7 +955,7 @@ def _expense_line(req, amount, base) -> tuple[Line, str]:
 
 def _recognize(req, alloc, fact_date):
     """Дт расход / Кт 2010 фактической датой (№27, №37); закрытый период → текущая дата, fact_date сохраняется."""
-    if ExpenseRecognition.objects.filter(allocation=alloc).exists():
+    if ExpenseRecognition.unscoped.filter(allocation=alloc).exists():
         raise err("already_recognized", "Расход по этому документу уже признан", status=409)
     if req.expense_category.kind == "SUPPLIER_ADVANCE":
         raise err("category_not_expense", "Категория «аванс поставщику» расход не признаёт")
@@ -920,6 +1035,206 @@ def verify_document(request_id, allocation_id, *, result, received_on=None, comm
     return alloc, req, warnings
 
 
+# ---------------------------------------------------------------- сторно операций по корректировке
+
+def _offset_bases(req) -> tuple[Decimal, Decimal]:
+    """Чистые суммы зачёта в TJS по книге: (дебет 2010, кредит 1210) за вычетом уже снятого зачёта."""
+    from apps.ledger.models import EntryLine
+
+    entry_ids = list(SupplierOffset.objects.filter(request=req).values_list("entry_id", flat=True))
+    debit = credit = ZERO
+    for ln in EntryLine.unscoped.filter(company_id=req.company_id, entry_id__in=entry_ids,
+                                        account_code__in=("2010", "1210")):
+        sign = 1 if (ln.account_code, ln.side) in (("2010", "DEBIT"), ("1210", "CREDIT")) else -1
+        if ln.account_code == "2010":
+            debit += sign * ln.amount_base
+        else:
+            credit += sign * ln.amount_base
+    return debit, credit
+
+
+def _unoffset(req, amount, adjustment_id, key):
+    """Снятие зачёта аванса: Дт 1210 / Кт 2010 на сумму, которую после сторно зачесть уже не из чего.
+    Проводится тем же сторно (CORRECTION по утверждённой корректировке), стоимость — доля проведённого зачёта."""
+    debit_total, credit_total = _offset_bases(req)
+    payable_base = _share(debit_total, amount, req.offset_total)   # возвращается на 2010
+    prepaid_base = _share(credit_total, amount, req.offset_total)  # возвращается на 1210
+    common = {"currency": req.currency, "counterparty_id": _supplier_id(req), "payment_request_id": req.pk,
+              "project_id": req.project_id}
+    lines = [Line("1210", "DEBIT", amount, amount_base=prepaid_base, **common),
+             Line("2010", "CREDIT", amount, amount_base=payable_base, **common)]
+    diff = prepaid_base - payable_base  # зеркало курсовой разницы исходного зачёта
+    if diff > 0:
+        lines.append(Line("4030", "CREDIT", diff))
+    elif diff < 0:
+        lines.append(Line("6050", "DEBIT", -diff))
+    seq = SupplierOffset.objects.filter(request=req).count() + 1
+    entry = ledger.post_entry(
+        company_id=req.company_id, actor_id=current_user_id(), operation_type="CORRECTION",
+        entry_date=business_today(), lines=lines, idempotency_key=key, adjustment_id=adjustment_id,
+        approved_by_id=current_user_id(), source_type="payment_request", source_id=req.pk,
+        description=f"Снятие зачёта аванса по заявке №{req.number} (сторно операции)")
+    SupplierOffset.objects.create(request=req, seq=seq, amount=-amount, entry=entry)
+    req.offset_total -= amount
+    req.prepaid_base += prepaid_base
+    req.payable_base += payable_base
+    return entry
+
+
+def lock_for_reversal(entry) -> PaymentRequest | None:
+    """Хук «перед сторно»: первая блокировка — заявка (канон §1.5), до денежных счетов и резерва."""
+    kind = selectors.request_entry_kind(entry)
+    if kind not in ("PAYMENT", "REFUND", "RECOGNITION"):
+        return None
+    request_id = selectors._request_id_of(entry, kind)
+    return PaymentRequest.unscoped.select_for_update().filter(company_id=entry.company_id, pk=request_id).first()
+
+
+def reversal_check(entry) -> None:
+    """Можно ли сторнировать операцию заявки. Вызывается до проводки сторно, под блокировкой заявки."""
+    kind = selectors.request_entry_kind(entry)
+    if kind is None:
+        return
+    if kind in ("OFFSET", "OTHER"):
+        raise err("not_reversible", "Зачёт аванса пересчитывается автоматически и отдельно не сторнируется",
+                  status=409)
+    _require_ceo()
+    req = lock_for_reversal(entry)
+    if req.is_closed:
+        raise err("request_closed", "Заявка закрыта: сначала откройте её повторно", status=409)
+    if req.approval_status != ApprovalStatus.APPROVED:
+        raise err("request_not_approved", "Операция возможна только по утверждённой заявке", status=409)
+    if OperationReversal.unscoped.filter(company_id=entry.company_id, original_entry_id=entry.pk).exists():
+        raise err("already_reversed", "Операция уже сторнирована", status=409)
+    if kind == "PAYMENT":
+        payment = Payment.objects.get(entry_id=entry.pk)
+        if req.paid_net - payment.amount < 0:
+            raise err("refunds_exceed_payments",
+                      "После сторно возвраты поставщика превысят оплаты: сначала сторнируйте возврат", status=409)
+
+
+def on_entry_reversed(entry, reversal, adjustment_id, reason="") -> OperationReversal | None:
+    """Обработчик «после сторно» (в той же транзакции, что и сторнирующая проводка): приводит показатели заявки
+    в соответствие с книгой — оплачено, признано, сальдо 1210/2010, зачёт, резерв, статусы осей, занятость бюджета
+    (она считается из этих же показателей). Исключение откатывает сторно целиком."""
+    kind = selectors.request_entry_kind(entry)
+    if kind not in ("PAYMENT", "REFUND", "RECOGNITION"):
+        return None
+    found = OperationReversal.unscoped.filter(company_id=entry.company_id, original_entry_id=entry.pk).first()
+    if found:
+        return found
+    req = lock_for_reversal(entry)
+    if req.is_closed or req.approval_status != ApprovalStatus.APPROVED:
+        raise err("request_closed", "Заявка закрыта: сначала откройте её повторно", status=409)
+    uid = current_user_id()
+    row = {"request": req, "kind": kind, "original_entry": entry, "reversal_entry": reversal,
+           "adjustment_id": adjustment_id, "reason": reason or "", "reversed_by_id": uid}
+    target_offset = None
+    if kind == "PAYMENT":
+        payment = Payment.objects.get(entry_id=entry.pk)
+        if req.paid_net - payment.amount < 0:
+            raise err("refunds_exceed_payments",
+                      "После сторно возвраты поставщика превысят оплаты: сначала сторнируйте возврат", status=409)
+        row.update(payment=payment, amount=payment.amount, amount_base=payment.amount_base,
+                   is_confidential=payment.is_confidential)
+        target_offset = min(req.paid_net - payment.amount, req.recognized_total)
+    elif kind == "REFUND":
+        refund_row = SupplierRefund.objects.get(entry_id=entry.pk)
+        row.update(refund=refund_row, amount=refund_row.amount, amount_base=refund_row.amount_base)
+    else:
+        rec = ExpenseRecognition.objects.select_related("allocation__document").get(entry_id=entry.pk)
+        row.update(recognition=rec, amount=rec.amount, amount_base=rec.amount_base)
+        target_offset = min(req.paid_net, req.recognized_total - rec.amount)
+    # 1. Снять зачёт, которому после сторно не на что опираться (иначе 1210 или 2010 уйдёт в минус).
+    unoffset_entry, unoffset_amount = None, ZERO
+    if target_offset is not None and req.offset_total > target_offset:
+        unoffset_amount = req.offset_total - target_offset
+        unoffset_entry = _unoffset(req, unoffset_amount, adjustment_id, f"request:{req.pk}:unoffset:{entry.pk}")
+    # 2. Показатели заявки — зеркало сторнирующей проводки.
+    if kind == "PAYMENT":
+        req.paid_total -= payment.amount
+        req.paid_base -= payment.amount_base
+        req.prepaid_base -= payment.amount_base
+    elif kind == "REFUND":
+        req.refunded_total -= refund_row.amount
+        req.paid_base += refund_row.amount_base
+        req.prepaid_base += refund_row.amount_base
+    else:
+        req.recognized_total -= rec.amount
+        req.recognized_base -= rec.amount_base
+        req.payable_base -= rec.amount_base
+        alloc = rec.allocation
+        # Документ, по которому расход признан ошибочно, из заявки выбывает; сумма документа освобождается,
+        # чтобы его можно было распределить на верную заявку. Повторно к этой заявке он не привязывается.
+        stored = StoredDocument.objects.filter(pk=alloc.document.document_id).first()
+        storage_row = stored and stored.allocations.filter(target_type="payment_request",
+                                                           target_id=req.pk).first()
+        if storage_row is not None:
+            document_services.deallocate(storage_row)
+        alloc.status = V.REJECTED
+        alloc.comment = f"Признание расхода сторнировано корректировкой: {reason}".strip()
+        alloc.save(update_fields=["status", "comment"])
+    saved = OperationReversal.objects.create(unoffset_entry=unoffset_entry, unoffset_amount=unoffset_amount, **row)
+    # 3. Оставшийся аванс и долг снова зачитываются (например, сторно возврата увеличивает 1210).
+    _offset(req)
+    req.has_over_limit = selectors.active_payments(request=req, over_limit=True).exists()
+    # 4. Резерв — зеркало исходного изменения: сторно оплаты из фонда возвращает резерв, сторно возврата
+    #    в фонд снова уменьшает его. Оплата из подотчёта резерв не трогала (он уменьшен при выдаче) —
+    #    деньги снова числятся за сотрудником, резерв восстановится при их сдаче в кассу.
+    warnings = _mirror_reserve(req, kind, payment if kind == "PAYMENT" else None,
+                               refund_row if kind == "REFUND" else None, reversal.pk)
+    _refresh_statuses(req)
+    req.save()
+    _event(req, f"{kind}_REVERSED", reason, before=row["amount"], after=ZERO)
+    audit.record("request.operation_reversed", object_type="payment_request", object_id=req.pk,
+                 data={"kind": kind, "operation_id": str((row.get("payment") or row.get("refund")
+                                                          or row.get("recognition")).pk),
+                       "adjustment_id": str(adjustment_id), "reason": reason,
+                       "unoffset": str(unoffset_amount), "warnings": warnings})
+    return saved
+
+
+def before_entry_reversal(entry, adjustment=None) -> None:
+    """Точка подключения к adjustments: блокировка заявки в порядке канона и проверка допустимости.
+    Для операций заявок допустимо только чистое сторно; верная операция затем вводится обычной командой."""
+    if selectors.request_entry_kind(entry) is None:
+        return
+    if adjustment is not None and getattr(adjustment, "kind", "REVERSAL") != "REVERSAL":
+        raise err("not_reversible", "Операция заявки исправляется сторно и повторным вводом, а не заменой проводки",
+                  status=409)
+    reversal_check(entry)
+
+
+def after_entry_reversal(entry, reversal, adjustment) -> None:
+    on_entry_reversed(entry, reversal, adjustment.pk, getattr(adjustment, "reason", ""))
+
+
+@transaction.atomic
+def reverse_operation(request_id, *, kind, operation_id, adjustment_id, reason):
+    """Сторно оплаты, возврата поставщика или признания расхода по утверждённой директором корректировке —
+    одна транзакция: заявка → сторнирующая проводка → пересчёт заявки. Только CEO.
+    Используется обработчиком корректировок; сама команда через API не публикуется."""
+    _require_ceo()
+    req = _lock(request_id)
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину")
+    model = {"PAYMENT": Payment, "REFUND": SupplierRefund, "RECOGNITION": ExpenseRecognition}.get(kind)
+    target = model and model.objects.filter(pk=operation_id, request=req).select_related("entry").first()
+    if target is None:
+        raise not_found()
+    entry = target.entry
+    found = OperationReversal.objects.filter(original_entry=entry).first()
+    if found:
+        return found, req
+    reversal_check(entry)
+    reversal = ledger.reverse_entry(
+        company_id=req.company_id, actor_id=current_user_id(), entry_id=entry.pk, adjustment_id=adjustment_id,
+        idempotency_key=f"request:{req.pk}:reverse:{entry.pk}", reason=reason,
+        entry_date=ledger_selectors.posting_date_for(req.company_id, entry.entry_date))
+    saved = on_entry_reversed(entry, reversal, adjustment_id, reason)
+    return saved, PaymentRequest.objects.get(pk=req.pk)
+
+
 # ---------------------------------------------------------------- закрытие
 
 def close_blockers(req) -> list[str]:
@@ -941,7 +1256,7 @@ def close_blockers(req) -> list[str]:
     if req.paid_net <= 0:
         reasons.append("nothing_paid")
     verified = {a.document.doc_type for a in allocations if a.status == V.VERIFIED}
-    form = "NONCASH" if Payment.objects.filter(request=req, source_kind="BANK").exists() else "CASH"
+    form = "NONCASH" if selectors.active_payments(request=req, source_kind="BANK").exists() else "CASH"
     need = expense_selectors.required_documents(req.expense_category_id, req.paid_base, form)
     has_alternative = bool(verified & set(need["alternatives"])) or (
         need["acknowledgement_allowed"] and "ACKNOWLEDGEMENT" in verified)

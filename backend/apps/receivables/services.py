@@ -225,8 +225,6 @@ def refund_customer(data: dict, idempotency_key: str):
         raise err("reason_required", "Укажите причину возврата")
     refunded_on = _date(data.get("refunded_on"), "refunded_on")
     company_id, uid, currency = current_company_id(), current_user_id(), contract.currency_id
-    if currency != BASE:
-        raise err("currency_not_supported", "Возврат аванса в иностранной валюте пока не поддерживается")
     pos = selectors.contract_position(contract.pk)
     if amount > pos.advance_balance:
         raise err("refund_exceeds_advance", "Возврат больше остатка аванса по договору")
@@ -236,15 +234,19 @@ def refund_customer(data: dict, idempotency_key: str):
         raise err("unknown_account", "Счёт не найден") from exc
     if account.kind not in METHOD or account.currency != currency:
         raise err("invalid_account", "Возврат выполняется со счёта директора или банковского счёта в валюте договора")
-    entry = ledger.post_entry(
-        company_id=company_id, actor_id=uid, operation_type="CUST_REFUND_ADV", entry_date=refunded_on,
+    # Возвращаемая часть аванса списывается по стоимости, по которой аванс получен (доля сальдо 2020 в TJS);
+    # разницу с балансовой стоимостью валюты на счёте казначейство проводит как реализованную курсовую.
+    base = amount if currency == BASE else _share(pos.advance_base, amount, pos.advance_balance)
+    debit = Line("2020", "DEBIT", amount, currency, counterparty_id=project.customer_id, project_id=project.pk,
+                 **({} if currency == BASE else {"amount_base": base}))
+    entry = treasury.pay_out_from_account(
+        company_id=company_id, actor_id=uid, money_account_id=account.pk, amount=amount, debit_line=debit,
+        operation_type="CUST_REFUND_ADV", entry_date=refunded_on,
         idempotency_key=f"customer-refund:{idempotency_key}", description="Возврат аванса заказчику",
-        approved_by_id=uid,
-        lines=[Line("2020", "DEBIT", amount, currency, counterparty_id=project.customer_id, project_id=project.pk),
-               Line(account.ledger_code, "CREDIT", amount, currency, money_account_id=account.pk)])
+        approved_by_id=uid, source_type="customer_refund")
     row = CustomerRefund.objects.create(
         customer_id=project.customer_id, project=project, contract=contract, amount=amount, currency=currency,
-        amount_base=amount, money_account_id=account.pk, refunded_on=refunded_on, entry=entry,
+        amount_base=base, money_account_id=account.pk, refunded_on=refunded_on, entry=entry,
         comment=data["reason"].strip(), created_by_id=uid, idempotency_key=idempotency_key)
     audit.record("receivables.customer_refund", object_type="customer_refund", object_id=row.pk,
                  data={"reason": row.comment})

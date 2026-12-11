@@ -21,22 +21,41 @@ TRANSFER_STATUS = {"CREATED": MoveStatus.CREATED, "SENT": MoveStatus.SENT, "AWAI
                    "CANCELLED": MoveStatus.CANCELLED}
 
 
-def sync_moves(request_id=None) -> None:
-    """Статус выдачи и возврата — производная от передачи казначейства. Если передачу подтвердили, отменили или
-    разрешили расхождение напрямую через API казначейства, незавершённые строки подтягиваются здесь, перед любым
-    расчётом и показом. Сотрудник — сторона каждой такой передачи, поэтому читаем её его глазами."""
+def apply_transfer_state(info) -> None:
+    """Переносит состояние передачи казначейства (TransferInfo, без счетов и участников) на выдачу/возврат."""
+    status = TRANSFER_STATUS.get(info.status)
+    if status is None:
+        return
     for model in (AccountableIssue, AccountableReturn):
-        rows = model.unscoped.filter(company_id=current_company_id(), status__in=OPEN)
+        model.unscoped.filter(company_id=info.company_id, transfer_id=info.id).exclude(
+            status=status, received_amount=info.received_amount).update(
+            status=status, received_amount=info.received_amount)
+
+
+def on_transfer_event(event, info) -> None:
+    """Слушатель treasury.hooks: вызывается в транзакции команды казначейства, поэтому статус выдачи не устаревает,
+    даже если передачу подтвердили, отменили или разрешили расхождение напрямую через API казначейства."""
+    if info.kind in ("ADVANCE_ISSUE", "ADVANCE_RETURN"):
+        apply_transfer_state(info)
+
+
+def sync_moves(request_id=None) -> None:
+    """Страховка к слушателю: незавершённые строки сверяются с казначейством через независимый от роли селектор
+    `treasury.selectors.transfer_states` (состояние без счетов и участников) перед расчётом и показом."""
+    company_id = current_company_id()
+    for model in (AccountableIssue, AccountableReturn):
+        rows = model.unscoped.filter(company_id=company_id, status__in=OPEN)
         if request_id is not None:
             rows = rows.filter(request_id=request_id)
+        rows = list(rows)
+        if not rows:
+            continue
+        states = treasury_selectors.transfer_states(company_id, [r.transfer_id for r in rows])
         for row in rows:
-            try:
-                transfer = treasury_selectors.get_transfer(row.company_id, row.employee_id, row.transfer_id)
-            except Exception:  # noqa: BLE001, S112 — передача недоступна: оставляем сохранённый статус
-                continue
-            status = TRANSFER_STATUS[transfer.status]
-            if (status, transfer.received_amount) != (row.status, row.received_amount):
-                model.unscoped.filter(pk=row.pk).update(status=status, received_amount=transfer.received_amount)
+            info = states.get(row.transfer_id)
+            status = TRANSFER_STATUS.get(info.status) if info else None
+            if status and (status, info.received_amount) != (row.status, row.received_amount):
+                model.unscoped.filter(pk=row.pk).update(status=status, received_amount=info.received_amount)
 
 
 def _sum(qs, field="amount"):

@@ -48,6 +48,14 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 
+    def iter_keys(self):
+        """Все объекты хранилища: (ключ, время изменения в секундах эпохи)."""
+        if not self.root.is_dir():
+            return
+        for path in self.root.rglob("*"):
+            if path.is_file():
+                yield path.relative_to(self.root).as_posix(), path.stat().st_mtime
+
 
 class S3Storage:
     """S3-совместимое хранилище. Клиент (интерфейс boto3: put_object/get_object/delete_object/head_object)
@@ -78,6 +86,18 @@ class S3Storage:
             return True
         except Exception:  # noqa: BLE001
             return False
+
+    def iter_keys(self):
+        """Все объекты бакета: (ключ, время изменения в секундах эпохи). Интерфейс boto3 list_objects_v2."""
+        token = None
+        while True:
+            kwargs = {"Bucket": self.bucket, **({"ContinuationToken": token} if token else {})}
+            page = self.client.list_objects_v2(**kwargs)
+            for item in page.get("Contents", []):
+                yield item["Key"], item["LastModified"].timestamp()
+            token = page.get("NextContinuationToken")
+            if not token:
+                return
 
 
 _s3_client = None

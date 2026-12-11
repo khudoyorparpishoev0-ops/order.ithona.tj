@@ -30,3 +30,22 @@ jobs:
       - run: uv run ruff check .
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run pytest -q
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Секреты в репозитории
+        run: bash infra/security/secret_scan.sh
+      - uses: astral-sh/setup-uv@v5
+      - name: Уязвимости зависимостей Python
+        working-directory: backend
+        run: |
+          uv venv && uv pip install -r pyproject.toml
+          uv pip freeze | grep -E '^[A-Za-z0-9_.-]+==' > /tmp/req.txt
+          uvx pip-audit -r /tmp/req.txt --no-deps --disable-pip
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Уязвимости зависимостей frontend
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high

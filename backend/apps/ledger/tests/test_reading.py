@@ -126,6 +126,66 @@ def test_selectors_hide_confidential_from_non_ceo(company, ceo, users, book):
     assert entries and not [e for e in entries if e.is_confidential]
 
 
+def test_account_lines_drill_down_equals_turnover_and_pages(company, ceo, book):
+    with as_user(ceo):
+        full = selectors.account_lines(company.pk, "5010", TODAY, TODAY)
+        by_project = selectors.account_lines(company.pk, "5010", None, None, project_id=book["p2"])
+        page = selectors.account_lines(company.pk, "5010", TODAY, TODAY, limit=1, offset=1)
+        total = selectors.turnover(company.pk, "5010", TODAY, TODAY)
+    assert full["total"] == 2 and len(full["rows"]) == 2
+    assert full["debit"] == total["debit"].amount_base == line_sum(company, account_code="5010", side="DEBIT")
+    assert sum(r["signed_base"] for r in full["rows"]) == full["net"] == D("500.55")
+    assert [r["amount_base"] for r in by_project["rows"]] == [D("200.55")]
+    row = by_project["rows"][0]
+    assert row["project_id"] == book["p2"] and row["budget_item"] == "TRANSPORT"
+    assert row["operation_type"] == "EXPENSE_RECOGNIZE" and row["entry_number"] and row["side"] == "DEBIT"
+    # страница не меняет итогов: суммы считаются по всему отбору
+    assert len(page["rows"]) == 1 and page["total"] == 2 and page["net"] == D("500.55")
+    # кредитовый счёт: знак естественный
+    with as_user(ceo):
+        ap = selectors.account_lines(company.pk, "2010", TODAY, TODAY, payment_request_id=book["req"])
+    assert ap["net"] == D("500.55") and ap["rows"][0]["signed_base"] == D("500.55")
+    with as_user(ceo), pytest.raises(ValueError):
+        selectors.account_lines(company.pk, "5010", None, None, description="x")
+
+
+def test_account_lines_hide_confidential_from_non_ceo(company, ceo, users, book):
+    with as_user(users["CASHIER"]):
+        hidden = selectors.account_lines(company.pk, "1010", None, None)
+        office = selectors.account_lines(company.pk, "1020", None, None)
+    assert hidden == {"total": 0, "debit": ZERO, "credit": ZERO, "net": ZERO, "rows": []}
+    with as_user(ceo):
+        office_ceo = selectors.account_lines(company.pk, "1020", None, None)
+        home = selectors.account_lines(company.pk, "1010", None, None)
+    assert home["total"] > 0
+    # кассир не видит строк своей кассы из конфиденциальных проводок, CEO видит все
+    assert office["total"] <= office_ceo["total"]
+    assert all(r["entry_id"] in {x["entry_id"] for x in office_ceo["rows"]} for r in office["rows"])
+
+
+def test_excluded_operation_types_leave_period_pnl_without_year_close(company, ceo, book):
+    """Проводка закрытия года, попавшая в период, не должна входить в P&L периода."""
+    with as_user(ceo):
+        post(company, ceo, op="YEAR_CLOSE", entry_date=TODAY, lines=[
+            Line("3020", "DEBIT", D("500.55")),
+            Line("5010", "CREDIT", D("300.00"), project_id=book["p1"], budget_item="MATERIALS"),
+            Line("5010", "CREDIT", D("200.55"), project_id=book["p2"], budget_item="TRANSPORT")])
+        raw = selectors.turnover(company.pk, "5010", TODAY, TODAY)
+        clean = selectors.turnover(company.pk, "5010", TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))
+        chart = {r["code"]: r for r in selectors.chart_with_turnover(
+            company.pk, TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))}
+        by = selectors.turnover_by(company.pk, "5010", TODAY, TODAY, "project_id",
+                                   exclude_operation_types=("YEAR_CLOSE",))
+        lines = selectors.account_lines(company.pk, "5010", TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))
+        balance = selectors.account_balance(company.pk, "5010")
+    assert raw["credit"].amount_base == D("500.55") and clean["credit"].amount_base == ZERO
+    assert clean["debit"].amount_base == D("500.55")
+    assert chart["5010"]["debit"] == D("500.55") and chart["5010"]["credit"] == ZERO
+    assert sum(r["net"] for r in by) == lines["net"] == D("500.55")
+    assert all(r["operation_type"] != "YEAR_CLOSE" for r in lines["rows"])
+    assert balance.amount_base == ZERO  # сальдо счёта исключение не затрагивает
+
+
 # ------------------------------------------------------------------ API
 
 def get(client, url):

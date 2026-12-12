@@ -301,7 +301,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "world": "flow",
         "body": lambda w: {"purpose": "QA: матрица", "expense_category_id": w["category"]["id"],
                            "requested_amount": "10.00"},
-        "deviation": {"CASHIER": "D-19", "CHIEF_ENGINEER": "D-20"},
+        "deviation": {"CHIEF_ENGINEER": "D-20"},  # D-19 исправлена: кассиру 404
     },
     (PR1, "GET"): {"access": MONEY_ROLES, "world": "flow", "path": lambda w: f"payment-requests/{w['req_approved']}"},
     (PR1, "PATCH"): {

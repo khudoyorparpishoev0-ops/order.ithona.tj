@@ -28,7 +28,10 @@ def _get(pk):
 
 
 class RequestListView(APIView):
-    permission_classes = [roles_or_404(*ALL_ROLES)]
+    # RBAC_MATRIX §3.3: создавать заявки кассиру не дано (D-19); главный инженер — пока без механизма
+    # разрешения (D-20, ждёт директора).
+    permission_classes = [method_roles({"GET": ALL_ROLES,
+                                        "POST": ("CEO", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER")})]
 
     def get(self, request):
         qs = selectors.visible_requests().order_by("-created_at")

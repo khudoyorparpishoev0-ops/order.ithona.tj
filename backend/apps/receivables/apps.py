@@ -13,3 +13,6 @@ class ReceivablesConfig(AppConfig):
 
         # Договор с операциями (поступления, приёмки) не правится — только допсоглашением.
         project_services.register_contract_operations_check(selectors.contract_has_operations)
+        from apps.ledger import hooks as ledger_hooks
+
+        ledger_hooks.register_reversal_guard(selectors.reversal_guard)

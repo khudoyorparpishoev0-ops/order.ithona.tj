@@ -6,6 +6,7 @@
 import calendar
 import datetime as dt
 import hashlib
+import inspect
 import io
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
@@ -70,6 +71,22 @@ def _money(value, *, allow_zero=False) -> Decimal:
     if not value.is_finite() or value != value.quantize(CENT) or value < 0 or (value == 0 and not allow_zero):
         raise err("invalid_amount", "Сумма должна быть положительной, не более двух знаков")
     return value
+
+
+def _confidential(fn, flag: bool) -> dict:
+    """Аргумент is_confidential для проводки конфиденциального сотрудника. Пока сервис книги/казначейства не
+    принимает признак, такая проводка не создаётся вовсе: иначе она была бы видна не-CEO в главной книге."""
+    if not flag:
+        return {}
+    if "is_confidential" not in inspect.signature(fn).parameters:
+        raise err("confidential_posting_unavailable",
+                  "Проводки по конфиденциальным сотрудникам временно недоступны: ждут доработки главной книги", 409)
+    return {"is_confidential": True}
+
+
+def _is_director(emp) -> bool:
+    """Сотрудник — сам генеральный директор: его зарплата ведётся в модуле director (2030 → 2060)."""
+    return bool(emp.user_id) and User.objects.filter(pk=emp.user_id, role="CEO").exists()
 
 
 def _period(value: dt.date) -> dt.date:
@@ -304,6 +321,9 @@ def create_sheet(data: dict, idempotency_key: str):
         for emp in employees:
             if emp.pk in taken:
                 continue
+            if _is_director(emp):
+                skipped.append({"employee_id": emp.pk, "reason": "director_salary_separate"})
+                continue
             if emp.pay_scheme != SUPPORTED[scope]:
                 skipped.append({"employee_id": emp.pk, "reason": "pay_scheme_not_supported"})
                 continue
@@ -324,6 +344,9 @@ def create_sheet(data: dict, idempotency_key: str):
             emp = emp_map.get(ln.employee_id)
             if emp is None or ln.employee_id in taken:
                 bad.setdefault(ln.employee_id, "already_in_sheet" if ln.employee_id in taken else "not_active")
+                continue
+            if _is_director(emp):
+                bad[emp.pk] = "director_salary_separate"
                 continue
             if emp.pay_scheme != SUPPORTED[scope]:
                 bad[emp.pk] = "pay_scheme_not_supported"
@@ -488,7 +511,8 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
             company_id=company_id, actor_id=uid, operation_type=op, entry_date=entry_date, fact_date=end,
             lines=entry_lines, idempotency_key=_entry_key(sheet, suffix), approved_by_id=uid,
             source_type="payroll_sheet", source_id=sheet.pk,
-            description=f"Ведомость №{sheet.number} за {sheet.period:%m.%Y}")
+            description=f"Ведомость №{sheet.number} за {sheet.period:%m.%Y}",
+            **_confidential(ledger.post_entry, sheet.is_confidential))
 
     accrual, bonus, deduct, offset = [], [], [], []
     advances = defaultdict(list)
@@ -506,7 +530,8 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
             bonus.append(Line("2030", "CREDIT", ln.bonus, employee_id=emp))
         if ln.deduction > 0:
             deduct.append(Line("2030", "DEBIT", ln.deduction, employee_id=emp))
-            deduct.append(Line("2070" if ln.deduction_kind == "THIRD_PARTY" else "4020", "CREDIT", ln.deduction))
+            deduct.append(Line("2070" if ln.deduction_kind == "THIRD_PARTY" else "4020", "CREDIT", ln.deduction,
+                               employee_id=emp))
         left = ln.accrued + ln.bonus - ln.deduction
         used = ZERO
         for adv in advances[emp]:
@@ -589,7 +614,8 @@ def pay_out(sheet_id, data: dict, idempotency_key: str):
             debit_line=Line("2030", "DEBIT", amount, employee_id=line.employee_id), operation_type="PAYROLL_PAY",
             entry_date=paid_on, idempotency_key=f"payroll:{sheet.pk}:pay:{idempotency_key}:{line.pk}",
             description=f"Выплата по ведомости №{sheet.number}", approved_by_id=sheet.approved_by_id,
-            source_type="payroll_sheet", source_id=sheet.pk)
+            source_type="payroll_sheet", source_id=sheet.pk,
+            **_confidential(treasury.pay_out_from_account, sheet.is_confidential))
         line.paid += amount
         line.save(update_fields=["paid"])
         payouts.append(PayrollPayout.objects.create(
@@ -612,11 +638,14 @@ def give_advance(data: dict, idempotency_key: str):
     emp = Employee.objects.select_for_update().filter(pk=data["employee_id"]).first()
     if emp is None:
         raise err("unknown_employee", "Сотрудник не найден")
+    if _is_director(emp):
+        raise err("director_salary_separate", "Расчёты с генеральным директором ведутся отдельно")
     amount = _money(data["amount"])
     company_id, uid = current_company_id(), current_user_id()
     account = treasury_selectors.get_account(company_id, uid, data["money_account_id"])
     if account.currency != "TJS":
         raise err("currency_mismatch", "Аванс по зарплате выдаётся в сомони")
+    adv = PayrollAdvance(company_id=company_id, employee=emp)  # идентификатор нужен проводке как source_id
     paid_on = data.get("paid_on") or business_today()
     if paid_on > business_today():
         raise err("invalid_date", "Дата не может быть в будущем")
@@ -624,11 +653,12 @@ def give_advance(data: dict, idempotency_key: str):
         company_id=company_id, actor_id=uid, money_account_id=account.pk, amount=amount,
         debit_line=Line("1220", "DEBIT", amount, employee_id=emp.pk), operation_type="PAYROLL_ADVANCE",
         entry_date=paid_on, idempotency_key=f"payroll:advance:{idempotency_key}",
-        description=f"Аванс по зарплате: {emp.full_name}", approved_by_id=uid, source_type="payroll_advance")
-    adv = PayrollAdvance.objects.create(
-        company_id=company_id, employee=emp, amount=amount, money_account_id=account.pk, paid_by_id=uid,
-        paid_on=paid_on, entry=entry, comment=data.get("comment", ""), idempotency_key=idempotency_key,
-        is_confidential=emp.is_confidential or entry.is_confidential)
+        description=f"Аванс по зарплате: {emp.full_name}", approved_by_id=uid, source_type="payroll_advance",
+        source_id=adv.pk, **_confidential(treasury.pay_out_from_account, emp.is_confidential))
+    adv.amount, adv.money_account_id, adv.paid_by_id, adv.paid_on, adv.entry = amount, account.pk, uid, paid_on, entry
+    adv.comment, adv.idempotency_key = data.get("comment", ""), idempotency_key
+    adv.is_confidential = emp.is_confidential or entry.is_confidential
+    adv.save(force_insert=True)
     _audit("payroll.advance_given", "employee", emp, amount=amount)
     return adv, True
 

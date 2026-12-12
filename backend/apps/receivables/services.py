@@ -25,6 +25,7 @@ BASE = "TJS"
 RECEIPT_KINDS = (ReceiptKind.ADVANCE, ReceiptKind.PARTIAL, ReceiptKind.STAGE, ReceiptKind.FINAL)
 # Наличные от заказчика всегда приходят на 1005 «Деньги у генерального директора», безналичные — на банк (§9.1).
 METHOD = {"CEO_ON_HAND": "CASH", "BANK": "NONCASH"}
+SOURCE_RECEIPT, SOURCE_ACCEPTANCE, SOURCE_REFUND = "customer_receipt", "work_acceptance", "customer_refund"
 
 
 def err(code, message, status=422):
@@ -127,26 +128,30 @@ def register_receipt(data: dict, idempotency_key: str):
     analytics = {"counterparty_id": project.customer_id, "project_id": project.pk}
     common = {"company_id": company_id, "actor_id": uid, "money_account_id": account.pk, "entry_date": received_on}
     number = next_number("customer_receipt")
-    payment_entry = advance_entry = None
+    receipt = CustomerReceipt(company_id=company_id)  # идентификатор нужен проводке как source_id
     receivable_base = advance_base = ZERO
+    credits = []
     if receivable_part > 0:
         receivable_base = _share(pos.receivable_base, receivable_part, pos.receivable)
-        payment_entry = treasury.receive_to_account(
-            amount=receivable_part, operation_type="CUST_PAYMENT", idempotency_key=f"receipt:{idempotency_key}:pay",
-            description=f"Оплата принятых работ, поступление №{number}",
-            credit_line=Line("1200", "CREDIT", receivable_part, currency, amount_base=receivable_base,
-                             fx_rate_source=None if currency == BASE else "CARRYING", **analytics), **common)
+        credits.append(Line("1200", "CREDIT", receivable_part, currency, amount_base=receivable_base,
+                            fx_rate_source=None if currency == BASE else "CARRYING", **analytics))
     if advance_part > 0:
         advance_base = _to_base(advance_part, rate)
-        advance_entry = treasury.receive_to_account(
-            amount=advance_part, operation_type="CUST_ADVANCE", idempotency_key=f"receipt:{idempotency_key}:adv",
-            description=f"Аванс заказчика, поступление №{number}",
-            credit_line=Line("2020", "CREDIT", advance_part, currency, amount_base=advance_base,
-                             fx_rate=None if currency == BASE else rate,
-                             fx_rate_source=None if currency == BASE else "MANUAL", **analytics), **common)
+        credits.append(Line("2020", "CREDIT", advance_part, currency, amount_base=advance_base,
+                            fx_rate=None if currency == BASE else rate,
+                            fx_rate_source=None if currency == BASE else "MANUAL", **analytics))
+    # Одна проводка на поступление (матрица): Дт деньги / Кт 1200 и, сверх дебиторки, Кт 2020.
+    entry = treasury.receive_to_account(
+        amount=amount, operation_type="CUST_PAYMENT" if receivable_part > 0 else "CUST_ADVANCE",
+        idempotency_key=f"receipt:{idempotency_key}", description=f"Поступление от заказчика №{number}",
+        credit_line=credits[0], extra_credit_lines=credits[1:], source_type=SOURCE_RECEIPT, source_id=receipt.pk,
+        **common)
+    payment_entry = entry if receivable_part > 0 else None
+    advance_entry = entry if advance_part > 0 else None
     receipt = CustomerReceipt.objects.create(
-        number=number, customer_id=project.customer_id, project=project, contract=contract, stage=stage, kind=kind,
-        method=METHOD[account.kind], money_account_id=account.pk, received_on=received_on, amount=amount,
+        pk=receipt.pk, number=number, customer_id=project.customer_id, project=project, contract=contract,
+        stage=stage, kind=kind, method=METHOD[account.kind], money_account_id=account.pk,
+        received_on=received_on, amount=amount,
         currency=currency, amount_base=receivable_base + advance_base, receivable_part=receivable_part,
         receivable_base=receivable_base, advance_part=advance_part, advance_base=advance_base,
         payment_entry=payment_entry, advance_entry=advance_entry, comment=data.get("comment", ""),
@@ -176,10 +181,12 @@ def accept_work(data: dict, idempotency_key: str):
     base = _to_base(amount, _rate(currency, accepted_on, data.get("fx_rate")))
     analytics = {"counterparty_id": project.customer_id, "project_id": project.pk}
     number = next_number("work_acceptance")
+    acceptance_id = WorkAcceptance(company_id=company_id).pk  # идентификатор нужен проводкам как source_id
     entry = ledger.post_entry(
         company_id=company_id, actor_id=uid, operation_type="REVENUE_ACCEPT",
         entry_date=ledger_selectors.posting_date_for(company_id, accepted_on), fact_date=accepted_on,
         idempotency_key=f"acceptance:{idempotency_key}", description=f"Приёмка работ №{number}", approved_by_id=uid,
+        source_type=SOURCE_ACCEPTANCE, source_id=acceptance_id,
         lines=[Line("1200", "DEBIT", amount, currency, amount_base=base, **analytics),
                Line("4010", "CREDIT", amount, currency, amount_base=base, **analytics)])
     offset = min(max(pos.advance_balance, ZERO), amount)
@@ -191,16 +198,17 @@ def accept_work(data: dict, idempotency_key: str):
                  Line("1200", "CREDIT", offset, currency, amount_base=rec_base, **analytics)]
         diff = rec_base - adv_base  # аванс получен по иному курсу, чем приняты работы
         if diff > 0:
-            lines.append(Line("6050", "DEBIT", diff))
+            lines.append(Line("6050", "DEBIT", diff, **analytics))
         elif diff < 0:
-            lines.append(Line("4030", "CREDIT", -diff))
+            lines.append(Line("4030", "CREDIT", -diff, **analytics))
         offset_entry = ledger.post_entry(
             company_id=company_id, actor_id=uid, operation_type="ADVANCE_OFFSET", entry_date=entry.entry_date,
             fact_date=accepted_on, idempotency_key=f"acceptance:{idempotency_key}:offset",
-            description=f"Зачёт аванса, приёмка №{number}", lines=lines)
+            description=f"Зачёт аванса, приёмка №{number}", lines=lines, approved_by_id=uid,
+            source_type=SOURCE_ACCEPTANCE, source_id=acceptance_id)
     row = WorkAcceptance.objects.create(
-        number=number, customer_id=project.customer_id, project=project, contract=contract, stage=stage,
-        amount=amount, currency=currency, amount_base=base, accepted_on=accepted_on,
+        pk=acceptance_id, number=number, customer_id=project.customer_id, project=project, contract=contract,
+        stage=stage,         amount=amount, currency=currency, amount_base=base, accepted_on=accepted_on,
         document_id=data.get("document_id"), comment=data.get("comment", ""), entry=entry, offset_entry=offset_entry,
         offset_amount=offset, offset_advance_base=adv_base, offset_receivable_base=rec_base, created_by_id=uid,
         idempotency_key=idempotency_key)
@@ -239,12 +247,14 @@ def refund_customer(data: dict, idempotency_key: str):
     base = amount if currency == BASE else _share(pos.advance_base, amount, pos.advance_balance)
     debit = Line("2020", "DEBIT", amount, currency, counterparty_id=project.customer_id, project_id=project.pk,
                  **({} if currency == BASE else {"amount_base": base}))
+    refund_id = CustomerRefund(company_id=company_id).pk
     entry = treasury.pay_out_from_account(
         company_id=company_id, actor_id=uid, money_account_id=account.pk, amount=amount, debit_line=debit,
         operation_type="CUST_REFUND_ADV", entry_date=refunded_on,
         idempotency_key=f"customer-refund:{idempotency_key}", description="Возврат аванса заказчику",
-        approved_by_id=uid, source_type="customer_refund")
+        approved_by_id=uid, source_type=SOURCE_REFUND, source_id=refund_id)
     row = CustomerRefund.objects.create(
+        pk=refund_id,
         customer_id=project.customer_id, project=project, contract=contract, amount=amount, currency=currency,
         amount_base=base, money_account_id=account.pk, refunded_on=refunded_on, entry=entry,
         comment=data["reason"].strip(), created_by_id=uid, idempotency_key=idempotency_key)

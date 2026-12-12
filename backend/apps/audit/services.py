@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.core.context import get_context
 
+from . import hooks
 from .models import AuditEvent
 
 GENESIS = "0" * 64
@@ -68,6 +69,7 @@ def record(action, *, company_id=None, actor_id=None, actor_role=None, object_ty
         )
         ev.hash = compute_hash(ev)
         ev.save(force_insert=True)
+        hooks.notify(ev)
         return ev
 
 

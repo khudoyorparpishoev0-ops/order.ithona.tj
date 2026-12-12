@@ -47,6 +47,33 @@ def confidential_policy_sql(table: str, flag_column: str = "is_confidential") ->
     return ceo_only_policy_sql(table, flag_column)
 
 
+# Служебный контекст (фоновые задачи без пользователя: загрузка курсов, первичная настройка).
+# В запросах API не выставляется никогда: роль запроса берётся только из учётной записи.
+SYSTEM_ROLE = "SYSTEM"
+
+
+def ceo_write_policy_sql(table: str, events: tuple[str, ...] = ("INSERT",)) -> tuple[str, str]:
+    """Второй слой для правила «записывает только CEO»: ограничительная политика на запись.
+
+    Действует на роль приложения; владелец схемы (миграции, команды развёртывания) не ограничивается.
+    Допускаются роли контекста CEO и служебная SYSTEM. Чтение политика не затрагивает.
+    """
+    cond = "current_setting(''app.role'', true) IN (''CEO'', ''SYSTEM'') OR current_user = %L"
+    fwd, rev = [], []
+    for ev in events:
+        name = f"ceo_write_{ev.lower()}"
+        clause = f"WITH CHECK ({cond})" if ev == "INSERT" else f"USING ({cond}) WITH CHECK ({cond})"
+        if ev == "DELETE":
+            clause = f"USING ({cond})"
+        fwd.append(
+            f"DO $$ BEGIN EXECUTE 'DROP POLICY IF EXISTS {name} ON {table}'; "
+            f"EXECUTE format('CREATE POLICY {name} ON {table} AS RESTRICTIVE FOR {ev} {clause}', "
+            f"current_user{', current_user' if ev == 'UPDATE' else ''}); END $$;"
+        )
+        rev.append(f"DROP POLICY IF EXISTS {name} ON {table};")
+    return "\n".join(fwd), "\n".join(rev)
+
+
 def forbid_mutation_sql(table: str, events: str = "UPDATE OR DELETE") -> tuple[str, str]:
     """Неизменяемость на уровне БД (действует и для CEO, и для владельца таблицы)."""
     name = f"{table}_immutable"
@@ -136,6 +163,8 @@ def grant_app_role(sender=None, **kwargs):
             cur.execute(f'REVOKE UPDATE ON "{table}" FROM "{role}"')
         # Компании создаёт и изменяет только роль-владелец (команды развёртывания).
         cur.execute(f'REVOKE INSERT, UPDATE, DELETE ON core_company FROM "{role}"')
+        # Справочник валют общий для всех компаний и строк RLS не имеет: приложение его только читает.
+        cur.execute(f'REVOKE INSERT, UPDATE, DELETE ON core_currency FROM "{role}"')
 
 
 def append_only_tables(cur, event_bit: int = 8) -> list[str]:

@@ -54,7 +54,7 @@ start_and_check() {
   for s in postgres redis backend; do wait_healthy "$s" 240 || fail "healthy $s"; done
   ok "healthy postgres redis backend"
   [[ "$(docker inspect -f '{{.State.ExitCode}}' "$("${C[@]}" ps -aq migrate)")" == 0 ]] || fail "migrate exit"
-  "${C[@]}" logs migrate | grep -q DB_SECURITY_OK || fail "check_db_security"
+  out=$("${C[@]}" logs migrate); grep -q DB_SECURITY_OK <<<"$out" || fail "check_db_security"
   ok "migrate + check_db_security (DB_SECURITY_OK)"
   wait_url https://localhost/healthz 120 || fail "nginx→backend /healthz"
   [[ "$(curl -sk https://localhost/healthz)" == '{"status": "ok"}' || "$(curl -sk https://localhost/healthz)" == '{"status":"ok"}' ]] \
@@ -69,7 +69,7 @@ start_and_check
 
 # 4. HTTPS-политика nginx.
 code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz); [[ "$code" == 301 ]] || fail "http→https ($code)"
-curl -skI https://localhost/healthz | grep -qi '^strict-transport-security:' || fail "HSTS"
+out=$(curl -skI https://localhost/healthz); grep -qi '^strict-transport-security:' <<<"$out" || fail "HSTS"
 code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/schema/); [[ "$code" == 404 ]] || fail "schema hidden ($code)"
 code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/admin/); [[ "$code" == 404 ]] || fail "admin hidden ($code)"
 code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/auth/me); [[ "$code" =~ ^40[13]$ ]] || fail "api anon ($code)"
@@ -83,15 +83,21 @@ ok "nginx: тело больше 21 МБ отклонено (413) до backend"
 q() { "${C[@]}" exec -T postgres psql -U fin_owner -d fin -tAc "$1"; }
 [[ "$(q "select rolsuper::text||rolbypassrls::text from pg_roles where rolname='fin_app'")" == falsefalse ]] || fail "fin_app attrs"
 ok "fin_app: NOSUPERUSER NOBYPASSRLS"
-"${C[@]}" exec -T backend python manage.py check_db_security | grep -q DB_SECURITY_OK || fail "check_db_security backend"
+out=$("${C[@]}" exec -T backend python manage.py check_db_security); grep -q DB_SECURITY_OK <<<"$out" \
+  || fail "check_db_security backend"
 ok "backend соединён ролью без обхода RLS"
 
 # 6. Очереди: worker отвечает, beat запущен.
+# Вывод сохраняется в переменную: при `set -o pipefail` конструкция `cmd | grep -q` даёт ложный отказ
+# (grep закрывает канал раньше, cmd получает SIGPIPE) — так падал прогон 49015276573.
+pong=""
 for _ in $(seq 1 60); do
-  "${C[@]}" exec -T worker celery -A config inspect ping --timeout 5 2>/dev/null | grep -q pong && break; sleep 2
+  pong=$("${C[@]}" exec -T worker celery -A config inspect ping --timeout 5 2>&1 || true)
+  grep -q pong <<<"$pong" && break; sleep 2
 done
-"${C[@]}" exec -T worker celery -A config inspect ping --timeout 5 | grep -q pong || fail "celery worker ping"
-"${C[@]}" logs beat | grep -qi "beat: Starting" || fail "celery beat"
+echo "$pong"
+grep -q pong <<<"$pong" || fail "celery worker ping"
+out=$("${C[@]}" logs beat); grep -qi "beat: Starting" <<<"$out" || fail "celery beat"
 ok "celery worker pong, beat запущен"
 
 # 7. Вымышленная компания; вывод (временный пароль) в журнал CI не печатается.
@@ -127,8 +133,9 @@ fi
 
 # 10. Секретов в образах нет.
 for img in itfin-backend:local itfin-frontend:local; do
-  docker history --no-trunc "$img" | grep -qiE "$PG_PW|$APP_PW|PASSWORD=|SECRET_KEY=" && fail "history $img"
-  docker inspect -f '{{json .Config.Env}}' "$img" | grep -qiE 'PASSWORD|SECRET|MFA_ENCRYPTION' && fail "env $img"
+  out=$(docker history --no-trunc "$img"); grep -qiE "$PG_PW|$APP_PW|PASSWORD=|SECRET_KEY=" <<<"$out" && fail "history $img"
+  out=$(docker inspect -f '{{json .Config.Env}}' "$img"); grep -qiE 'PASSWORD|SECRET|MFA_ENCRYPTION' <<<"$out" \
+    && fail "env $img"
   cid=$(docker create "$img"); dir=$(mktemp -d)
   docker export "$cid" | tar -x -C "$dir" app 2>/dev/null || true; docker rm "$cid" >/dev/null
   bad=$(find "$dir/app" -path '*/node_modules' -prune -o \( -name '.env*' -o -name '*.pem' -o -name '*.key' \

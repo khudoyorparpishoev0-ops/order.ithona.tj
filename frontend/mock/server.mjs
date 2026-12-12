@@ -75,6 +75,8 @@ async function readJson(req) {
 const RECEIPTS = [];
 const MOCK_CONTRACT = "30000000-0000-4000-8000-000000000001";
 const MOCK_RECEIVABLE = { value: 3000000n };
+const MOCK_ADVANCE = { value: 0n };
+const MOCK_CUSTOMER = "70000000-0000-4000-8000-000000000001";
 function money(cents) {
   const neg = cents < 0n;
   const abs = neg ? -cents : cents;
@@ -250,14 +252,20 @@ const server = createServer(async (req, res) => {
       if (rpath === "/work-acceptances" && role === "CEO") return send(res, 200, { results: [] }, setCookies);
       // Учебный договор: часть долга просрочена, часть без срока — чтобы экран показывал их раздельно.
       if (rpath === "/receivables" && role === "CEO") return send(res, 200, { results: [{ contract_id: "30000000-0000-4000-8000-000000000001", project_id: "40000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", currency: "TJS", contract_amount: "100000.00", advances_received: "20000.00", accepted: "50000.00", advance_offset: "20000.00", paid_for_accepted_work: "0.00", advance_balance: "0.00", receivable: money(MOCK_RECEIVABLE.value), remaining_contract_value: "50000.00", overdue: "12000.00", receivable_not_due: "8000.00", receivable_due_date_undefined: "10000.00", oldest_overdue_due_date: "2027-01-01", days_overdue: 9 }] }, setCookies);
-      if (rpath === "/contracts/30000000-0000-4000-8000-000000000001" && role === "CEO") return send(res, 200, { id: "30000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", stages: [{ id: "50000000-0000-4000-8000-000000000001", name: "Монтаж", amount: "50000.00" }, { id: "50000000-0000-4000-8000-000000000002", name: "Пусконаладка", amount: "50000.00" }] }, setCookies);
+      if (rpath === "/projects/40000000-0000-4000-8000-000000000001" && role === "CEO") return send(res, 200, { id: "40000000-0000-4000-8000-000000000001", name: "Учебный проект", customer: MOCK_CUSTOMER }, setCookies);
+      if (rpath === "/contracts/30000000-0000-4000-8000-000000000001" && role === "CEO") return send(res, 200, { id: "30000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", project: "40000000-0000-4000-8000-000000000001", currency: "TJS", stages: [{ id: "50000000-0000-4000-8000-000000000001", name: "Монтаж", amount: "50000.00" }, { id: "50000000-0000-4000-8000-000000000002", name: "Пусконаладка", amount: "50000.00" }] }, setCookies);
     }
     if (req.method === "POST" && rpath === "/documents/files") {
       for await (const _ of req) void _;
       return send(res, 201, { id: `f-${randomBytes(4).toString("hex")}`, original_name: "doc.pdf", mime: "application/pdf", size: 1, sha256: randomBytes(32).toString("hex"), av_status: "CLEAN", duplicates: [] }, setCookies);
     }
-    // Решение №82 (M-071): при открытой дебиторке распределение задаёт директор; сумма частей = поступлению.
-    // Контракт allocation {to_receivable, to_advance} — предложение AGENT-04 до описания API владельцем (AGENT-03).
+    // Решение №82 (M-071), контракт docs/API_SPECIFICATION.md «Контракт распределения поступления»:
+    // при открытой дебиторке распределение allocations[] задаёт директор; сумма строк = поступлению.
+    if (req.method === "GET" && rpath === "/customer-receipts/allocation-summary") {
+      if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+      const open = MOCK_RECEIVABLE.value;
+      return send(res, 200, { customer_id: MOCK_CUSTOMER, currency: "TJS", total_receivable: money(open), total_advance_balance: money(MOCK_ADVANCE.value), allocation_required: open > 0n, contracts: [{ contract_id: MOCK_CONTRACT, number: "Д-УЧ-1", project_id: "40000000-0000-4000-8000-000000000001", project_name: "Учебный проект", currency: "TJS", contract_amount: "100000.00", receivable: money(open), advance_balance: money(MOCK_ADVANCE.value), open_acceptances: [] }] }, setCookies);
+    }
     if (req.method === "POST" && rpath === "/customer-receipts") {
       if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
       const key = req.headers["idempotency-key"];
@@ -265,18 +273,23 @@ const server = createServer(async (req, res) => {
       const seen = RECEIPTS.find((r) => r.key === key);
       if (seen) return send(res, 200, seen, setCookies);
       const amount = c(body.amount);
-      if (!body.contract_id || amount === null || amount <= 0n) return fail(res, 422, "validation_error", "Проверьте поступление", setCookies);
-      const open = body.contract_id === MOCK_CONTRACT ? MOCK_RECEIVABLE.value : 0n;
+      if (!body.contract_id && !body.allocations) return fail(res, 400, "validation_error", "Нужен договор или распределение", setCookies);
+      if (amount === null || amount <= 0n) return fail(res, 422, "validation_error", "Проверьте поступление", setCookies);
+      const open = MOCK_RECEIVABLE.value;
       let toRecv = 0n, toAdv = amount;
-      if (open > 0n) {
-        const a = body.allocation;
-        if (!a) return fail(res, 422, "allocation_required", "У заказчика есть открытая задолженность: выберите распределение", setCookies);
-        toRecv = c(a.to_receivable); toAdv = c(a.to_advance);
-        if (toRecv === null || toAdv === null || toRecv + toAdv !== amount) return fail(res, 422, "allocation_mismatch", "Сумма распределения должна быть равна сумме поступления", setCookies);
-        if (toRecv > open) return fail(res, 422, "exceeds_receivable", "В погашение нельзя направить больше открытой задолженности", setCookies);
-        MOCK_RECEIVABLE.value = open - toRecv;
+      const lines = body.allocations ?? [];
+      if (open > 0n && lines.length === 0) return fail(res, 422, "allocation_required", "У заказчика есть открытая задолженность: укажите распределение", setCookies);
+      if (lines.length) {
+        if (lines.some((l) => l.contract_id !== MOCK_CONTRACT || !["RECEIVABLE", "ADVANCE"].includes(l.target) || c(l.amount) === null)) return fail(res, 422, "invalid_allocation", "Неверная строка распределения", setCookies);
+        toRecv = lines.filter((l) => l.target === "RECEIVABLE").reduce((a, l) => a + c(l.amount), 0n);
+        toAdv = lines.filter((l) => l.target === "ADVANCE").reduce((a, l) => a + c(l.amount), 0n);
+        if (toRecv + toAdv !== amount) return fail(res, 422, "allocation_sum_mismatch", "Сумма распределения не равна сумме поступления", setCookies);
+        if (toRecv > open) return fail(res, 422, "allocation_exceeds_receivable", "Погашение больше задолженности по договору", setCookies);
+        if (body.kind === "ADVANCE" && toRecv > 0n) return fail(res, 422, "kind_mismatch", "Вид «Аванс» не гасит задолженность", setCookies);
       }
-      const r = { id: `60000000-0000-4000-8000-${String(RECEIPTS.length + 1).padStart(12, "0")}`, number: `П-${String(RECEIPTS.length + 1).padStart(4, "0")}`, kind: body.kind ?? "ADVANCE", method: "CASH", received_on: body.received_on ?? new Date().toISOString().slice(0, 10), amount: money(amount), currency: "TJS", contract_id: body.contract_id, paid_for_accepted_work: money(toRecv), advance: money(toAdv), comment: body.comment ?? "", key };
+      MOCK_RECEIVABLE.value = open - toRecv;
+      MOCK_ADVANCE.value += toAdv;
+      const r = { id: `60000000-0000-4000-8000-${String(RECEIPTS.length + 1).padStart(12, "0")}`, number: `П-${String(RECEIPTS.length + 1).padStart(4, "0")}`, kind: body.kind ?? "ADVANCE", method: "CASH", received_on: body.received_on ?? new Date().toISOString().slice(0, 10), amount: money(amount), currency: "TJS", contract_id: body.contract_id ?? MOCK_CONTRACT, paid_for_accepted_work: money(toRecv), advance: money(toAdv), comment: body.comment ?? "", allocations: lines.map((l) => ({ target: l.target, contract_id: l.contract_id, project_id: "40000000-0000-4000-8000-000000000001", work_acceptance_id: null, amount: money(c(l.amount)) })), key };
       RECEIPTS.push(r);
       return send(res, 201, r, setCookies);
     }

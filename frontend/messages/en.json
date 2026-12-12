@@ -918,20 +918,20 @@
     "noOverdue": "No overdue receivables",
     "allocation": {
       "title": "Receipt allocation (director's decision No. 82)",
-      "openDebt": "Customer's open receivable under the contract",
-      "noAuto": "The system does not allocate the amount itself: choose how to apply the receipt.",
-      "mode": "How to apply the receipt",
+      "openDebt": "Open receivable",
+      "noAuto": "The system does not allocate the amount itself: for each contract, enter how much goes to the receivable and how much to the advance.",
       "modes": {
-        "RECEIVABLE": "All to settle the receivable",
-        "ADVANCE": "All as an advance",
-        "SPLIT": "Split: part to the receivable, the rest as an advance"
+        "RECEIVABLE": "All to the receivable of this contract",
+        "ADVANCE": "All as an advance on this contract"
       },
-      "toReceivable": "To settle the receivable",
-      "restToAdvance": "The rest of the receipt will be recorded as an advance.",
+      "toReceivable": "To receivable",
+      "toAdvance": "To advance",
+      "counter": "Allocated {allocated} of {total}",
       "errors": {
-        "mode_required": "Choose how to apply the receipt",
-        "split_invalid": "The receivable part must be greater than zero and less than the receipt",
-        "exceeds_receivable": "You cannot apply more than the open receivable"
+        "allocation_required": "The customer has an open receivable: specify the allocation of the receipt",
+        "allocation_sum_mismatch": "The allocation must equal the receipt amount",
+        "allocation_exceeds_receivable": "You cannot apply more than the receivable under the contract",
+        "invalid_amount": "Check the allocation amounts"
       }
     }
   },

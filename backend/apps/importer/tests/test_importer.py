@@ -1,13 +1,13 @@
 """A5-04: каркас мастера импорта истории 2026 — только вымышленные данные, без записи в базу."""
 import io
-import uuid
 from decimal import Decimal as D
 
 import pytest
 
 from apps.importer import services as imp
 
-OFFICE, BANK_USD = str(uuid.uuid4()), str(uuid.uuid4())
+# Фиксированные вымышленные id: параметры теста не должны меняться между процессами pytest-xdist.
+OFFICE, BANK_USD = "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"
 ACCOUNTS = {OFFICE: {"code": "1020", "currency": "TJS"}, BANK_USD: {"code": "1030", "currency": "USD"}}
 HEADER = "Дата;Вид;Сумма;Валюта;Счёт;Курс;Документ;Контрагент"
 MAP = {"date": "Дата", "kind": "Вид", "amount": "Сумма", "currency": "Валюта", "money_account_id": "Счёт",
@@ -61,7 +61,7 @@ def test_full_year_preview_is_balanced_and_reconciles_per_account():
     (f"2026-02-01;RECEIPT;abc;TJS;{OFFICE};;Д-1;", "amount_invalid"),
     (f"2026-02-01;RECEIPT;10.00;USD;{BANK_USD};;Д-1;", "fx_rate_required"),
     (f"2026-02-01;RECEIPT;10.00;TJS;{BANK_USD};;Д-1;", "currency_mismatch_account"),
-    (f"2026-02-01;RECEIPT;10.00;TJS;{uuid.uuid4()};;Д-1;", "money_account_unknown"),
+    ("2026-02-01;RECEIPT;10.00;TJS;00000000-0000-7000-8000-0000000000ff;;Д-1;", "money_account_unknown"),
     (f"2026-02-31;RECEIPT;10.00;TJS;{OFFICE};;Д-1;", "date_invalid"),
     (f"2026-02-01;LOAN;10.00;TJS;{OFFICE};;Д-1;", "kind_unknown"),
 ])

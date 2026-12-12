@@ -273,11 +273,14 @@ function ClosePanel({ r, isCeo, onDone }: { r: Req; isCeo: boolean; onDone: () =
   );
 }
 
-function DocumentsPanel({ r, canVerify, onChanged, version }: { r: Req; canVerify: boolean; onChanged: () => void; version: number }) {
+function DocumentsPanel({ r, canVerify, correctorId, onChanged, version }: { r: Req; canVerify: boolean; correctorId: string | null; onChanged: () => void; version: number }) {
   const t = useTranslations();
   const locale = useAppLocale();
   const path = `/payment-requests/${enc(r.id)}/documents`;
   const { state, reload } = useResource<{ results: DocRow[] }>(`${path}?v=${version}`);
+  // Признания расхода — только ролям, работающим с оплатой; correctorId «*» — директор, иначе тот, кто сам признал расход.
+  const recs = useResource<{ results: { id: string; allocation_id: string; recognized_by: string; is_reversed: boolean }[] }>(correctorId && !r.is_closed ? `/payment-requests/${enc(r.id)}/expense-recognitions?v=${version}` : null);
+  const recognitions = useMemo(() => (recs.state.phase === "ready" ? recs.state.data.results : []), [recs.state]);
   const [open, setOpen] = useState<string | null>(null);
   const verify = useCallback(
     (docId: string, result: "VERIFIED" | "DISCREPANCY") => (v: Values, key: string) =>
@@ -293,9 +296,13 @@ function DocumentsPanel({ r, canVerify, onChanged, version }: { r: Req; canVerif
       { key: "fact", header: t("req.doc.receivedOn"), cell: (d) => (d.fact_date ?? d.received_on ? formatDate((d.fact_date ?? d.received_on) as string, locale) : "—") },
       { key: "st", header: t("req.status"), cell: (d) => <span data-testid={`doc-status-${d.number || d.id}`} data-status={d.verification_status}><Badge tone={d.verification_status === "VERIFIED" ? "success" : d.verification_status === "PENDING_VERIFICATION" ? "pending" : "danger"}>{t(`req.doc.status.${d.verification_status}`)}</Badge>{d.recognition_reversed ? <span data-testid="recognition-reversed"> <Badge tone="danger">{t("req.recognitionReversed")}</Badge></span> : null}</span> },
       { key: "file", header: t("req.doc.file"), cell: (d) => (d.files?.length ? <span className="flex flex-col">{d.files.map((f) => <a key={f.id} className="text-accent underline" data-testid={`doc-file-${d.number}`} title={f.name} href={`/api/v1/documents/files/${enc(f.id)}/content`}>{t("req.doc.download")}</a>)}</span> : "—") },
-      { key: "act", header: "", cell: (d) => (canVerify && d.verification_status === "PENDING_VERIFICATION" ? <Button variant="secondary" data-testid={`check-${d.number || d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>{t("reqOps.check")}</Button> : null) },
+      { key: "act", header: "", cell: (d) => {
+        if (canVerify && d.verification_status === "PENDING_VERIFICATION") return <Button variant="secondary" data-testid={`check-${d.number || d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>{t("reqOps.check")}</Button>;
+        const rec = recognitions.find((x) => x.allocation_id === d.id && !x.is_reversed && (correctorId === "*" || x.recognized_by === correctorId));
+        return rec ? <CorrectionRequest requestId={r.id} kind="RECOGNITION" operationId={rec.id} testId={`correct-doc-${d.number || d.id}`} /> : null;
+      } },
     ],
-    [t, locale, canVerify, open],
+    [t, locale, canVerify, open, recognitions, correctorId, r.id],
   );
   const done = useCallback(() => {
     setOpen(null);
@@ -461,14 +468,14 @@ export function RequestCard({ id }: { id: string }) {
                       { key: "a", header: t("req.pay.amount"), numeric: true, cell: (p) => <span data-testid="payment-row" data-amount={p.amount}><Money value={p.amount} currency={p.currency} /></span> },
                       { key: "o", header: t("label.overLimit"), cell: (p) => (p.over_limit ? <Badge tone="danger">{t("label.overLimit")}</Badge> : "—") },
                       { key: "c", header: t("req.comment"), cell: (p) => p.comment || "—" },
-                      { key: "r", header: "", cell: (p) => (p.is_reversed ? <span data-testid="payment-reversed"><Badge tone="danger">{t("req.reversed")}</Badge></span> : isCeo && p.journal_entry_id ? <CorrectionRequest entryId={p.journal_entry_id} testId={`correct-${p.amount}`} /> : null) },
+                      { key: "r", header: "", cell: (p) => (p.is_reversed ? <span data-testid="payment-reversed"><Badge tone="danger">{t("req.reversed")}</Badge></span> : !r.is_closed && (isCeo || (me !== null && p.paid_by === me.id)) ? <CorrectionRequest requestId={r.id} kind="PAYMENT" operationId={p.id} testId={`correct-${p.amount}`} /> : null) },
                     ]}
                   />
                 )}
               </Loaded>
             </Card>
 
-            <DocumentsPanel r={r} canVerify={isCeo || role === "ACCOUNTANT"} onChanged={refresh} version={version} />
+            <DocumentsPanel r={r} canVerify={isCeo || role === "ACCOUNTANT"} correctorId={isCeo ? "*" : role === "ACCOUNTANT" || role === "CASHIER" ? me?.id ?? null : null} onChanged={refresh} version={version} />
             {canDoc ? (
               <CommandForm
                 title={t("req.doc.add")} testId="document-form" submitLabel={t("req.doc.register")} successText={t("req.doc.registered")}

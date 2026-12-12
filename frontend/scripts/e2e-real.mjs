@@ -1112,6 +1112,43 @@ await step("повторное открытие закрытой заявки: �
   const body = await (await ceo.request.get(`${BASE}/api/v1${reqPath.replace("/requests/", "/payment-requests/")}`)).json();
   expect(body.is_closed === false && (body.history ?? []).some((e) => e.action === "REOPENED"), "нет события повторного открытия");
 });
+await step("исправление оплаты из карточки заявки: кассир запрашивает корректировку своей оплаты 200,00 с причиной; до решения ничего не меняется; директор утверждает — оплата сторнирована, оплачено 100,00, касса +200,00", async () => {
+  const c = cashier.page;
+  const api = reqPath.replace("/requests/", "/payment-requests/");
+  const before = await officeBalance();
+  expect((await requester.page.request.post(`${BASE}/api/v1${api}/corrections`, { data: { kind: "PAYMENT", operation_id: "019ffff0-0000-7000-8000-000000000000", reason: "x" }, headers: { "X-CSRFToken": await csrfOf(requester.page), "Idempotency-Key": crypto.randomUUID(), Referer: `${BASE}/` } })).status() === 404, "заявителю доступна команда корректировки");
+  await c.goto(`${BASE}${reqPath}`);
+  await c.getByTestId("correct-200.00").click();
+  const form = c.getByTestId("correct-200.00-form");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  expect((await c.getByTestId("correct-200.00-link").count()) === 0, "запрос создан без причины");
+  await form.getByLabel("Причина").fill("Оплата внесена ошибочно");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  await stepUpIfAsked(c, cashier.secret);
+  const link = c.getByTestId("correct-200.00-link");
+  await link.waitFor();
+  const adjPath = await link.getAttribute("href");
+  expect((await officeBalance()) === before, "касса изменилась до решения директора");
+  const pending = await (await c.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(pending.totals.paid === "300.00", `до решения оплачено: ${pending.totals.paid}`);
+  await ceo.goto(`${BASE}${adjPath}`);
+  const approve = ceo.getByTestId("adj-approve-form");
+  await approve.waitFor();
+  const comment = approve.getByLabel("Комментарий");
+  if (await comment.count()) await comment.fill("Подтверждаю");
+  await approve.getByRole("button").click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="adj-status"][data-status="POSTED"]').waitFor();
+  const after = await (await ceo.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(after.totals.paid === "100.00", `после сторно оплачено: ${after.totals.paid}`);
+  const pays = (await (await ceo.request.get(`${BASE}/api/v1${api}/payments`)).json()).results;
+  expect(pays.filter((p) => p.is_reversed).length === 1 && pays.find((p) => p.is_reversed).amount === "200.00", `признаки сторно: ${JSON.stringify(pays.map((p) => [p.amount, p.is_reversed]))}`);
+  const now = await officeBalance();
+  expect(BigInt(now.replace(".", "")) - BigInt(before.replace(".", "")) === 20000n, `касса: было ${before}, стало ${now}`);
+  await ceo.goto(`${BASE}${reqPath}`);
+  await ceo.getByTestId("payment-reversed").waitFor();
+  expect((await metric(ceo, "paid")) === "100.00", `показатель «Оплачено»: ${await metric(ceo, "paid")}`);
+});
 await step("дебиторка: поля просрочки приходят строками, фильтр «только с просрочкой» работает; этап договора выбирается в поступлении и уходит на сервер", async () => {
   const rows = (await (await ceo.request.get(`${BASE}/api/v1/receivables`)).json()).results;
   expect(rows.length > 0 && typeof rows[0].overdue === "string" && typeof rows[0].receivable_due_date_undefined === "string" && "days_overdue" in rows[0], `поля просрочки: ${JSON.stringify(rows[0])}`);
@@ -1158,7 +1195,7 @@ await step("история 2026: состояние источника оста�
   }
 });
 await step("переоценка валют: предпросмотр по курсу 10,95, проведение, запись в списке; переоценка задним числом — отказ fx_revaluation_backdated", async () => {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today; // дата операций — по Душанбе: около полуночи UTC она уже следующая
   await ceo.goto(`${BASE}/fx/revaluation`);
   await ceo.getByLabel("Дата переоценки").fill(day);
   await ceo.getByTestId("reval-preview").click();

@@ -776,6 +776,12 @@
       "budget_warning_threshold": "The budget item is close to its limit",
       "budget_exceeded_approved": "Approved above budget by the director's decision",
       "free_funds_insufficient_future_funding": "Free funds are insufficient: the commitment is approved with future funding and is not backed by cash"
+    },
+    "correction": {
+      "open": "Request correction",
+      "submit": "Create correction request",
+      "hint": "A posted operation is never changed. A correction request is created; the reversal is posted after approval in the adjustments section.",
+      "created": "Correction request {number} created"
     }
   },
   "reqCeo": {
@@ -814,12 +820,6 @@
       "title": "Reopen request",
       "submit": "Reopen",
       "hint": "A reason is required and is kept in the request history."
-    },
-    "correction": {
-      "open": "Request correction",
-      "submit": "Create correction request",
-      "hint": "A posted operation is never changed. A correction request is created; the reversal is posted after approval in the adjustments section.",
-      "created": "Correction request {number} created"
     }
   },
   "acc": {
@@ -913,7 +913,8 @@
     "notDue": "Not yet due",
     "dueUndefined": "Due date not defined",
     "daysOverdue": "{days} d",
-    "overdueHint": "Only debt past its due date counts as overdue; an unpaid contract value without a due date is not overdue."
+    "overdueHint": "Only debt past its due date counts as overdue; an unpaid contract value without a due date is not overdue.",
+    "noOverdue": "No overdue receivables"
   },
   "dash": {
     "ownTitle": "My requests",

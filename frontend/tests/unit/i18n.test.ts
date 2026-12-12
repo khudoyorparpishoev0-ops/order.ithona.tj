@@ -100,3 +100,27 @@ describe("словарь по ролям", () => {
     expect(text(null)).toContain("Неверный адрес или пароль.");
   });
 });
+
+describe("ключи словаря в коде экранов", () => {
+  it("каждый буквальный ключ вида «раздел.ключ» из src есть во всех трёх словарях (в том числе в условных выражениях)", async () => {
+    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx")) files.push(p); } };
+    walk(join(process.cwd(), "src"));
+    const get = (dict: unknown, key: string) => key.split(".").reduce<unknown>((d, part) => (d && typeof d === "object" ? (d as Record<string, unknown>)[part] : undefined), dict);
+    const tops = new Set(Object.keys(ru));
+    const missing: string[] = [];
+    for (const file of files) {
+      // Ключ — строковый литерал внутри вызова t(...): t("a.b") и t(cond ? "a.b" : "a.c").
+      for (const call of readFileSync(file, "utf8").matchAll(/\bt\(([^()`]*)\)/g)) {
+        for (const lit of (call[1] ?? "").matchAll(/"([A-Za-z]+(?:\.[A-Za-z_0-9]+)+)"/g)) {
+          const key = lit[1] ?? "";
+          if (!tops.has(key.split(".")[0] ?? "")) continue;
+          for (const [name, dict] of [["ru", ru], ["en", en], ["tg", tg]] as const) if (typeof get(dict, key) !== "string") missing.push(`${name}: ${key} (${file.split("/").pop()})`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

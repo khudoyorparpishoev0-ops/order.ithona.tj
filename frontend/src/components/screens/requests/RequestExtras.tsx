@@ -103,23 +103,24 @@ export function ReopenPanel({ r, onDone }: { r: Req; onDone: (result: unknown) =
 }
 
 /**
- * Запрос корректировки проведённой операции заявки (только директор: ссылку на проводку сервер отдаёт только ему).
- * Интерфейс ничего не исправляет сам и результата не обещает: решение и сторно — в разделе корректировок.
+ * Запрос корректировки операции заявки (оплата, возврат поставщика, признанный расход). Номер проводки клиенту не нужен:
+ * сервер находит её по операции. Проведённая операция не меняется — сторно делает утверждение директора в разделе
+ * корректировок, одной транзакцией с пересчётом заявки.
  */
-export function CorrectionRequest({ entryId, testId }: { entryId: string; testId: string }) {
+export function CorrectionRequest({ requestId, kind, operationId, testId }: { requestId: string; kind: "PAYMENT" | "REFUND" | "RECOGNITION"; operationId: string; testId: string }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
-  const [created, setCreated] = useState<{ id: string; number: string } | null>(null);
-  if (created) return <Link className="text-accent underline" data-testid={`${testId}-link`} href={`/adjustments/${created.id}`}>{t("reqCeo.correction.created", { number: created.number })}</Link>;
-  if (!open) return <Button variant="ghost" data-testid={testId} onClick={() => setOpen(true)}>{t("reqCeo.correction.open")}</Button>;
+  const [created, setCreated] = useState<{ adjustment_id: string; number: string } | null>(null);
+  if (created) return <Link className="text-accent underline" data-testid={`${testId}-link`} href={`/adjustments/${created.adjustment_id}`}>{t("reqOps.correction.created", { number: created.number })}</Link>;
+  if (!open) return <Button variant="ghost" data-testid={testId} onClick={() => setOpen(true)}>{t("reqOps.correction.open")}</Button>;
   return (
     <CommandForm
-      testId={`${testId}-form`} submitLabel={t("reqCeo.correction.submit")}
+      testId={`${testId}-form`} submitLabel={t("reqOps.correction.submit")}
       fields={[{ name: "reason", label: t("req.reason"), required: true }]}
-      submit={(v, key) => apiFetch("/adjustments", { method: "POST", idempotencyKey: key, body: { target_type: "journal_entry", target_id: entryId, reason: v.reason } })}
-      onDone={(result) => setCreated(result as { id: string; number: string })}
+      submit={(v, key) => apiFetch(`/payment-requests/${enc(requestId)}/corrections`, { method: "POST", idempotencyKey: key, body: { kind, operation_id: operationId, reason: v.reason } })}
+      onDone={(result) => setCreated(result as { adjustment_id: string; number: string })}
     >
-      <p className="text-sm text-text-secondary">{t("reqCeo.correction.hint")}</p>
+      <p className="text-sm text-text-secondary">{t("reqOps.correction.hint")}</p>
     </CommandForm>
   );
 }

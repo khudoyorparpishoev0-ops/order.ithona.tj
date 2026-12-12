@@ -250,6 +250,7 @@ const server = createServer(async (req, res) => {
         if (!m[2]) return send(res, 200, out(r, true), setCookies);
         if (m[2] === "payments") return send(res, 200, { results: r.pays }, setCookies);
         if (m[2] === "documents") return send(res, 200, { results: r.docs.map(docOut) }, setCookies);
+        if (m[2] === "expense-recognitions" && ops) return send(res, 200, { results: [] }, setCookies);
         if (m[2] === "close-check" && ops) {
           const blockers = [r.paid === 0n ? "nothing_paid" : null, pendingDocs(r) > 0n ? "documents_pending_verification" : null, r.paid > r.recognized ? "paid_without_verified_documents_outstanding" : null].filter(Boolean);
           return send(res, 200, { blockers, requires_ceo: true }, setCookies);
@@ -315,6 +316,13 @@ const server = createServer(async (req, res) => {
           const d = { id: `20000000-0000-4000-8000-${String(r.docs.length + 1).padStart(12, "0")}`, document_id: `d-${r.docs.length + 1}`, file_ids: body.file_ids, doc_type: body.doc_type, number: body.number ?? "", document_date: body.document_date, cents: amount, received_on: body.received_on ?? body.document_date, verification_status: "PENDING_VERIFICATION", registered_by: uid };
           r.docs.push(d);
           return send(res, 201, { document: docOut(d), request: out(r, false) }, setCookies);
+        }
+        case "corrections": {
+          const p = r.pays.find((x) => x.id === body.operation_id);
+          if (!["CEO", "CASHIER", "ACCOUNTANT"].includes(role) || body.kind !== "PAYMENT" || !p || (role !== "CEO" && p.paid_by !== uid)) return fail(res, 404, "not_found", "", setCookies);
+          if (!body.reason) return bad("reason_required", "Укажите причину");
+          if (r.is_closed) return bad("request_closed", "Заявка закрыта", 409);
+          return send(res, 201, { adjustment_id: "60000000-0000-4000-8000-000000000001", number: "К-0001", status: "REQUESTED" }, setCookies);
         }
         case "request-additional-approval": {
           const a = c(body.new_amount);

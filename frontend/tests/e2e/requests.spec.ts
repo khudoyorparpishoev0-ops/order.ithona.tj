@@ -92,6 +92,15 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("metric-paid_without_verified_documents")).toHaveAttribute("data-value", "400.00");
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "0.00");
   await expect(ceo.getByTestId("request-warnings")).toContainText("расходом она пока не является");
+  // исправление оплаты — только запросом корректировки с причиной; сама оплата не меняется
+  await ceo.getByTestId("correct-400.00").click();
+  const fix = ceo.getByTestId("correct-400.00-form");
+  const asked = ceo.waitForRequest((q) => q.method() === "POST" && q.url().endsWith("/corrections"));
+  await fix.getByLabel("Причина").fill("Ошибочная сумма");
+  await fix.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  expect((await asked).postDataJSON()).toMatchObject({ kind: "PAYMENT", reason: "Ошибочная сумма" });
+  await expect(ceo.getByTestId("correct-400.00-link")).toHaveAttribute("href", "/adjustments/60000000-0000-4000-8000-000000000001");
+  await expect(ceo.getByTestId("metric-paid")).toHaveAttribute("data-value", "400.00");
   // сверх утверждённого — отказ сервера показан в форме
   await pay.getByLabel("Оплатить со счёта").selectOption({ index: 3 });
   await pay.getByLabel("Получатель (поставщик)").selectOption({ index: 1 });

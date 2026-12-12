@@ -1,25 +1,24 @@
 {
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "current_task": null,
-  "last_completed_task": "Волна 7: API чтения книги и селекторы для reports, extra_credit_lines, строгий режим тестов, явный is_confidential в post_entry и казначействе, проверка проводок payroll/receivables",
+  "last_completed_task": "Волна 9: адресная проверка инвариантов книги (hypothesis), исправление D-21, атакующие тесты D-28 (+находка D-33), курсовые разницы USD сквозь receivables, поиск float",
   "remaining_tasks": [
+    "D-33 (предложение номера): исправление в requests._mirror_reserve — владелец AGENT-03",
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
-    "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
-    "D-12, D-18 — вопросы директору, варианты в LEDGER_IMPLEMENTATION_NOTES §10.8"
+    "Реальная загрузка курсов НБТ — проверена только на заглушке (сайт недоступен из среды)",
+    "D-12, D-18 — вопросы директору"
   ],
   "changed_files": [
-    "backend/apps/treasury/services.py",
-    "backend/apps/treasury/fx.py",
-    "backend/apps/treasury/tasks.py",
-    "backend/apps/treasury/schedule.py",
-    "backend/apps/ledger/operation_types.py",
-    "backend/apps/treasury/tests/test_treasury.py",
-    "backend/apps/treasury/tests/test_fx_and_hooks.py",
-    "docs/ACCOUNTING_RULES.md",
-    "docs/FINANCIAL_MODEL.md",
-    "docs/LEDGER_IMPLEMENTATION_NOTES.md"
+    "backend/apps/ledger/services.py",
+    "backend/apps/ledger/tests/test_opening.py",
+    "backend/apps/ledger/tests/test_invariants_agent02.py",
+    "backend/apps/treasury/tests/test_fx_receivables_agent02.py",
+    "tests/acceptance/test_agent02_d28_attacks.py (новый файл в каталоге AGENT-05)",
+    "tests/acceptance/test_opening_source.py (снят strict xfail D-21 — файл AGENT-05, согласует координатор)",
+    "docs/LEDGER_IMPLEMENTATION_NOTES.md",
+    "docs/checkpoints/agent-02.json"
   ],
   "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
   "test_results": {
@@ -51,7 +50,7 @@
     "AGENT-03 receivables/payroll",
     "AGENT-01 Celery beat"
   ],
-  "next_action": "Ждать директив координатора",
+  "next_action": "Координатор: принять D-21, назначить номер находке D-33 и передать AGENT-03; AGENT-05 — независимо проверить D-21",
   "last_completed": "Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM",
   "remaining": [
     "Подключить BEAT_SCHEDULE treasury в настройки Celery (AGENT-01)",

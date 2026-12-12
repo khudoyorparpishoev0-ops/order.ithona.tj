@@ -1309,5 +1309,45 @@
       "accountable_report_days": "Мӯҳлати ҳисобот оид ба маблағҳои таҳти ҳисобот, рӯз",
       "budget_warn_threshold_pct": "Ҳадди огоҳии буҷет, %"
     }
+  },
+  "notif": {
+    "title": "Огоҳиномаҳо",
+    "bell": "Огоҳиномаҳо",
+    "unreadCount": "Хонданашуда: {count}",
+    "onlyUnread": "Танҳо хонданашуда",
+    "all": "Ҳама",
+    "show": "Нишон додан",
+    "markAll": "Ҳамаро хондашуда қайд кардан",
+    "markRead": "Хонда шуд",
+    "open": "Кушодан",
+    "empty": "Огоҳинома нест",
+    "unread": "Нав",
+    "when": "Вақт",
+    "what": "Ҳодиса",
+    "generic": "Ҳодиса дар система",
+    "kind": {
+      "REQUEST_APPROVED": "Дархости № {number} тасдиқ шуд",
+      "REQUEST_RETURNED": "Дархости № {number} барои ислоҳ баргардонида шуд",
+      "REQUEST_REJECTED": "Дархости № {number} рад шуд",
+      "DOCUMENTS_MISSING": "Барои дархости № {number} ҳуҷҷатҳои ҳатмӣ намерасанд"
+    }
+  },
+  "adjNotif": {
+    "ADJUSTMENT_DECIDED": "Оид ба дархости ислоҳи № {number} қарор қабул шуд"
+  },
+  "notifCeo": {
+    "kind": {
+      "REQUEST_SUBMITTED": "Дархости № {number} интизори тасдиқ аст",
+      "REQUEST_ADDITIONAL_REQUESTED": "Барои дархости № {number} мувофиқаи иловагӣ талаб шуд",
+      "REQUEST_OVER_LIMIT": "Пардохт аз рӯи дархости № {number} аз маблағи тасдиқшуда зиёд шуд",
+      "BUDGET_EXCEEDED": "Дархости № {number} аз буҷети лоиҳа зиёд аст",
+      "BUDGET_WARNING": "Дархости № {number} хароҷотро ба ҳадди буҷет наздик мекунад",
+      "DOCUMENTS_TO_VERIFY": "Ҳуҷҷатҳои дархости № {number} барои санҷиш супорида шуданд",
+      "CASH_DISCREPANCY": "Номувофиқатӣ ҳангоми муқоисаи хазина",
+      "TRANSFER_DISCREPANCY": "Номувофиқатӣ ҳангоми қабули интиқоли № {number}",
+      "ADJUSTMENT_REQUESTED": "Дархости ислоҳи № {number} интизори қарор аст",
+      "SECURITY_ACCESS_DENIED": "Кӯшиши дастрасӣ ба бахши пӯшида",
+      "REPORT_EXPORTED": "Корманд ҳисоботро содир кард"
+    }
   }
 }

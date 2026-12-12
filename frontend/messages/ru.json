@@ -1309,5 +1309,45 @@
       "accountable_report_days": "Срок отчёта по подотчётным средствам, дней",
       "budget_warn_threshold_pct": "Порог предупреждения по бюджету, %"
     }
+  },
+  "notif": {
+    "title": "Уведомления",
+    "bell": "Уведомления",
+    "unreadCount": "Непрочитанных: {count}",
+    "onlyUnread": "Только непрочитанные",
+    "all": "Все",
+    "show": "Показать",
+    "markAll": "Отметить все прочитанными",
+    "markRead": "Прочитано",
+    "open": "Открыть",
+    "empty": "Уведомлений нет",
+    "unread": "Новое",
+    "when": "Когда",
+    "what": "Событие",
+    "generic": "Событие в системе",
+    "kind": {
+      "REQUEST_APPROVED": "Заявка № {number} утверждена",
+      "REQUEST_RETURNED": "Заявка № {number} возвращена на доработку",
+      "REQUEST_REJECTED": "Заявка № {number} отклонена",
+      "DOCUMENTS_MISSING": "По заявке № {number} не хватает обязательных документов"
+    }
+  },
+  "adjNotif": {
+    "ADJUSTMENT_DECIDED": "По запросу на корректировку № {number} принято решение"
+  },
+  "notifCeo": {
+    "kind": {
+      "REQUEST_SUBMITTED": "Заявка № {number} ждёт утверждения",
+      "REQUEST_ADDITIONAL_REQUESTED": "По заявке № {number} запрошено дополнительное согласование",
+      "REQUEST_OVER_LIMIT": "Оплата по заявке № {number} превысила утверждённую сумму",
+      "BUDGET_EXCEEDED": "Заявка № {number} превышает бюджет проекта",
+      "BUDGET_WARNING": "Заявка № {number} приближает расход к лимиту бюджета",
+      "DOCUMENTS_TO_VERIFY": "По заявке № {number} документы переданы на проверку",
+      "CASH_DISCREPANCY": "Расхождение при сверке кассы",
+      "TRANSFER_DISCREPANCY": "Расхождение при получении передачи № {number}",
+      "ADJUSTMENT_REQUESTED": "Запрос на корректировку № {number} ждёт решения",
+      "SECURITY_ACCESS_DENIED": "Попытка доступа к закрытому разделу",
+      "REPORT_EXPORTED": "Сотрудник выгрузил отчёт"
+    }
   }
 }

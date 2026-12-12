@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
 import { HideAmountsProvider, HideAmountsToggle } from "./HideAmounts";
+import { NotificationBell } from "./NotificationBell";
 import { LanguageSwitcher, ThemeSwitcher } from "./Switchers";
 
 export interface ShellMenuItem { id: string; href: string; label: string }
@@ -78,7 +79,10 @@ export function AppShell({ menu, userName, roleLabel, companyName, theme, childr
               <p data-testid="user-role" className="truncate text-xs text-text-secondary">{userName} · {roleLabel}</p>
               <Link data-testid="profile-link" href="/profile" className="text-xs text-accent underline">{t("shell.profile")}</Link>
             </div>
-            <div className="hidden md:block">{controls}</div>
+            <div className="flex items-center gap-2">
+              <NotificationBell />
+              <div className="hidden md:block">{controls}</div>
+            </div>
           </header>
           <main id="content" className="mx-auto w-full max-w-content flex-1 p-4 pb-12 md:p-6 lg:pb-6">{children}</main>
         </div>

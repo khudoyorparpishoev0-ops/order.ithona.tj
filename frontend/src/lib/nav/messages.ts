@@ -38,6 +38,10 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   adjCeo: ["CEO"],
   periods: ["CEO"],
   settings: ["CEO"],
+  // Уведомления: тексты событий директора (решения, расхождения, безопасность) — только директору;
+  // решение по корректировке — тем, кто может её запросить.
+  notifCeo: ["CEO"],
+  adjNotif: ["CEO", "CASHIER", "ACCOUNTANT"],
 };
 
 /** Словарь для роли; role=null — пользователь без полноценной сессии (страницы входа). */

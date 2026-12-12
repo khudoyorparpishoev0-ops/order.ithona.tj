@@ -12,6 +12,7 @@ const TEMP = "Temp-password-2027"; // временный пароль новых
 const OWN = "Own-password-2027!"; // собственный пароль после смены
 let passed = 0;
 let failed = 0;
+const failures = [];
 
 async function step(name, fn) {
   try {
@@ -20,6 +21,7 @@ async function step(name, fn) {
     console.log(`  ✓ ${name}`);
   } catch (err) {
     failed += 1;
+    failures.push({ name, message: String(err?.message ?? err).split("\n").slice(0, 6).join(" | ") });
     console.log(`  ✘ ${name}\n      ${String(err?.message ?? err).split("\n").slice(0, 3).join(" | ")}`);
   }
 }
@@ -67,9 +69,17 @@ function wrongCode(secret) {
 
 const preinstalled = "/opt/pw-browsers/chromium";
 const browser = await chromium.launch(existsSync(preinstalled) && process.env.PW_USE_PREINSTALLED === "1" ? { executablePath: preinstalled } : {});
+const pendingCommands = new WeakMap();
 const newPage = async () => {
   const page = await (await browser.newContext({ locale: "ru-RU" })).newPage();
   page.setDefaultTimeout(15_000);
+  // Команды страницы (не-GET к API), ещё не получившие ответ: по ним stepUpIfAsked ждёт состояния, а не времени.
+  const pending = new Set();
+  const isCommand = (r) => r.method() !== "GET" && r.url().includes("/api/v1/");
+  page.on("request", (r) => { if (isCommand(r)) pending.add(r); });
+  page.on("requestfinished", (r) => pending.delete(r));
+  page.on("requestfailed", (r) => pending.delete(r));
+  pendingCommands.set(page, pending);
   return page;
 };
 const fillLogin = async (page, email, password) => {
@@ -100,11 +110,19 @@ async function enroll(page) {
 }
 /** Если сервер запросил свежий второй фактор — вводим код в диалоге. */
 async function stepUpIfAsked(page, secret) {
+  // Раньше здесь было ожидание 2,5 с: на нагруженной машине ответ 403 приходил позже, диалог появлялся после
+  // и следующий шаг падал. Теперь ждём состояния: диалог открыт либо все команды страницы получили ответ
+  // (и после этого диалог не появился в течение короткой паузы на отрисовку).
   const dialog = page.getByTestId("step-up-dialog");
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 2500 });
-  } catch {
-    return false;
+  const pending = pendingCommands.get(page);
+  const deadline = Date.now() + 30_000;
+  let quiet = 0;
+  for (;;) {
+    if (await dialog.isVisible()) break;
+    quiet = pending && pending.size === 0 ? quiet + 1 : 0;
+    if (quiet >= 8) return false;
+    if (Date.now() > deadline) throw new Error("stepUpIfAsked: команда не получила ответ за 30 с");
+    await new Promise((r) => setTimeout(r, 100));
   }
   await dialog.getByLabel("Код").fill(await totp(secret));
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
@@ -1200,6 +1218,30 @@ await step("исправление признанного расхода: дир
   await ceo.goto(`${BASE}${reqPath}`);
   expect((await metric(ceo, "expense_recognized")) === "0.00", `показатель «Расход признан»: ${await metric(ceo, "expense_recognized")}`);
 });
+await step("уведомления: директору — заявки на утверждении и колокольчик со счётчиком; заявителю — только решения по его заявкам, без событий директора; прочтение обнуляет счётчик", async () => {
+  await ceo.goto(`${BASE}/notifications`);
+  await ceo.getByTestId("notif-list").waitFor();
+  await ceo.getByTestId("notif-REQUEST_SUBMITTED").first().waitFor();
+  const mine = (await (await ceo.request.get(`${BASE}/api/v1/notifications?limit=200`)).json()).results;
+  const count = (await (await ceo.request.get(`${BASE}/api/v1/notifications/unread-count`)).json()).unread;
+  expect(count === mine.filter((n) => !n.read_at).length && count > 0, `счётчик ${count}, непрочитанных ${mine.filter((n) => !n.read_at).length}`);
+  await ceo.locator(`[data-testid="bell"][data-unread="${count}"]`).waitFor();
+  expect(!/amount|balance|\d+\.\d{2}/.test(JSON.stringify(mine.map((n) => n.params))), `в параметрах уведомлений есть суммы: ${JSON.stringify(mine.map((n) => n.params)).slice(0, 300)}`);
+  const r = requester.page;
+  const theirs = (await (await r.request.get(`${BASE}/api/v1/notifications?limit=200`)).json()).results;
+  const staffKinds = ["REQUEST_APPROVED", "REQUEST_RETURNED", "REQUEST_REJECTED", "DOCUMENTS_MISSING"];
+  expect(theirs.length > 0 && theirs.every((n) => staffKinds.includes(n.kind)), `уведомления заявителя: ${JSON.stringify(theirs.map((n) => n.kind))}`);
+  expect(!theirs.some((n) => mine.some((m) => m.id === n.id)), "заявитель видит уведомление директора");
+  const foreign = await apiPost(r, `/notifications/${mine[0].id}/read`, {});
+  const missing = await apiPost(r, "/notifications/019ffff0-0000-7000-8000-000000000000/read", {});
+  expect(foreign.status() === 404 && JSON.stringify(await foreign.json()) === JSON.stringify(await missing.json()), `чужое уведомление: HTTP ${foreign.status()}`);
+  await r.goto(`${BASE}/notifications`);
+  await r.getByTestId("notif-list").waitFor();
+  expect(!(await r.content()).includes("ждёт утверждения"), "в странице заявителя есть текст события директора");
+  await ceo.getByTestId("notif-read-all").click();
+  await ceo.locator('[data-testid="bell"][data-unread="0"]').waitFor();
+  expect((await (await ceo.request.get(`${BASE}/api/v1/notifications/unread-count`)).json()).unread === 0, "счётчик не обнулился");
+});
 await step("дебиторка: поля просрочки приходят строками, фильтр «только с просрочкой» работает; этап договора выбирается в поступлении и уходит на сервер", async () => {
   const rows = (await (await ceo.request.get(`${BASE}/api/v1/receivables`)).json()).results;
   expect(rows.length > 0 && typeof rows[0].overdue === "string" && typeof rows[0].receivable_due_date_undefined === "string" && "days_overdue" in rows[0], `поля просрочки: ${JSON.stringify(rows[0])}`);
@@ -1259,7 +1301,14 @@ await step("переоценка валют: предпросмотр по ку�
   const list = await (await ceo.request.get(`${BASE}/api/v1/fx-revaluations`)).json();
   expect(list.results.length >= 1 && list.results[0].trigger === "MANUAL", `список переоценок: ${JSON.stringify(list.results.map((r) => [r.date, r.trigger]))}`);
   const back = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
-  const res = await apiPost(ceo, "/fx-revaluations", { date: back });
+  // Свежесть второго фактора в тесте — 15 с: к этому моменту она могла истечь, и вместо отказа по дате пришёл бы
+  // 403 mfa_step_up_required (зависело от скорости машины). Подтверждаем код и повторяем запрос.
+  let res = await apiPost(ceo, "/fx-revaluations", { date: back });
+  if (res.status() === 403 && (await res.json()).error?.code === "mfa_step_up_required") {
+    const up = await ceo.request.post(`${BASE}/api/v1/auth/2fa/step-up`, { data: { code: await totp(ceoSecret) }, headers: { "X-CSRFToken": await csrfOf(ceo), Referer: `${BASE}/` } });
+    expect(up.ok(), `step-up: HTTP ${up.status()}`);
+    res = await apiPost(ceo, "/fx-revaluations", { date: back });
+  }
   expect(res.status() === 409 && (await res.json()).error?.code === "fx_revaluation_backdated", `задним числом: ${res.status()} ${JSON.stringify(await res.json())}`);
 });
 await step("справочники директора: категории расходов (отключение и включение), обязательные документы, настройки компании, журнал входов с отказами", async () => {
@@ -1319,5 +1368,9 @@ await step("блокировка второго фактора: после 5 н�
 });
 
 await browser.close();
+if (failures.length) {
+  console.log("\nУпавшие шаги:");
+  failures.forEach((f, i) => console.log(`  ${i + 1}. ${f.name}\n      ${f.message}`));
+}
 console.log(`\ne2e-real: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

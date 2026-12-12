@@ -1,50 +1,57 @@
 {
-  "agent": "AGENT-03",
-  "branch": "agent/03-business-finance",
-  "updated": "2026-12-11",
-  "last_completed": "Обработчик сторно заявок подключён к adjustments; POST /payment-requests/{id}/corrections; documents.selectors; аудит close_refused",
-  "current_task": "Пакет 4: подключение сторно операций заявки к /adjustments — полный прогон",
-  "changed_paths": [
-    "backend/apps/requests/",
-    "backend/apps/accountable/",
-    "backend/apps/receivables/",
-    "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
-    "docs/checkpoints/agent-03.json"
-  ],
-  "tests": {
-    "command": "cd backend && TEST_DB_SUFFIX=a03 /home/user/.venvs/fin/bin/pytest -q -n 4",
-    "modules": "requests 36, accountable 5, receivables 11 (plus projects/counterparties/expenses)",
-    "result": "see final agent report (verbatim pytest tail)"
-  },
-  "interfaces": [
-    "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
-    "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
-    "requests.selectors: visible_requests, get_request, totals, budget_occupancy, occupancy_base, paid_from_account, refunded_to_account, direct_paid_net",
-    "accountable.services: issue, send_issue, confirm_issue, cancel_issue, return_funds, confirm_return",
-    "accountable.selectors: in_hand, must_return, available_for_payment, fund_outflow, close_blockers, employee_card, balances",
-    "receivables.services: register_receipt, accept_work, refund_customer; receivables.selectors: contract_position, receivables_report, contract_has_operations"
-  ],
-  "needs_from_documents_module": [
-    "documents.selectors.get_document(document_id) -> id, sha256, is_clean (scan result); requests stores only document_id + file_sha256",
-    "access registry: requests should grant file access to users who can see the payment request",
-    "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
-  ],
-  "not_done": [
-    "Подключение сторно к /adjustments: нет adjustments.hooks.register_reversal_handler (AGENT-02); register_reversal_guard оставлен, шаги подключения — docs/REQUESTS_IMPLEMENTATION_NOTES.md п. 11.1",
-    "CORRECTION-замена для операций заявки не поддерживается (только сторно + повторный ввод)",
-    "documents.selectors от AGENT-01 ещё нет в интеграционной ветке — заявки читают StoredFile/Document напрямую",
-    "EXPENSE_RECOGNIZE_CEO (вопрос 38 открыт)",
-    "ожидаемые поступления по этапам (платёжный календарь, T2)",
-    "уведомления CEO (модуля notifications нет) — пишутся события аудита",
-    "модули T2: payables, loans, payroll, recurring, director, catalog"
-  ],
-  "next_action": "После добавления source_type/source_id в treasury.receive_to_account (AGENT-02) передать их в services.refund и открыть сторно возврата поставщика через /adjustments",
-  "last_completed_task": "Пакет 3: возврат заказчику через pay_out_from_account (в т.ч. валюта); подотчёт на слушателе передач; сторно оплаты/возврата/признания по корректировке; reopen, request-additional-approval, decline-additional, submit-for-verification; просрочка дебиторки по срокам этапов; аудит всех команд",
-  "remaining_tasks": [
-    "Подключить before_entry_reversal/after_entry_reversal к хуку AGENT-02 и снять общую защиту",
-    "Перейти на documents.selectors после поставки AGENT-01",
-    "Модули T2"
-  ],
-  "test_results": "см. итоговый отчёт агента (дословный вывод полного прогона на итоговом коммите)",
-  "updated_at": "2026-12-11T23:10:18.269613+00:00"
+ "agent": "AGENT-03",
+ "branch": "agent/03-business-finance",
+ "updated": "2026-12-12",
+ "last_completed": "A3-06 payroll: сотрудники, история ставок, табели, ведомости, начисление отдельно от выплаты, авансы 1220, защита от повторной выплаты; T-23, T-24",
+ "current_task": "нет (пакет 5 сдан)",
+ "changed_paths": [
+  "backend/apps/accountable/",
+  "backend/apps/payables/",
+  "backend/apps/payroll/",
+  "backend/apps/projects/services.py",
+  "backend/apps/receivables/",
+  "backend/apps/requests/",
+  "docs/BUSINESS_FINANCE_T2_NOTES.md",
+  "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
+  "docs/checkpoints/agent-03.json"
+ ],
+ "tests": {
+  "command": "cd backend && TEST_DB_SUFFIX=a03 /home/user/.venvs/fin/bin/pytest -q -n 4",
+  "modules": "requests 36, accountable 5, receivables 11 (plus projects/counterparties/expenses)",
+  "result": "see final agent report (verbatim pytest tail)"
+ },
+ "interfaces": [
+  "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
+  "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
+  "requests.selectors: visible_requests, get_request, totals, budget_occupancy, occupancy_base, paid_from_account, refunded_to_account, direct_paid_net",
+  "accountable.services: issue, send_issue, confirm_issue, cancel_issue, return_funds, confirm_return",
+  "accountable.selectors: in_hand, must_return, available_for_payment, fund_outflow, close_blockers, employee_card, balances",
+  "receivables.services: register_receipt, accept_work, refund_customer; receivables.selectors: contract_position, receivables_report, contract_has_operations"
+ ],
+ "needs_from_documents_module": [
+  "documents.selectors.get_document(document_id) -> id, sha256, is_clean (scan result); requests stores only document_id + file_sha256",
+  "access registry: requests should grant file access to users who can see the payment request",
+  "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
+ ],
+ "not_done": [
+  "Подключение сторно к /adjustments: нет adjustments.hooks.register_reversal_handler (AGENT-02); register_reversal_guard оставлен, шаги подключения — docs/REQUESTS_IMPLEMENTATION_NOTES.md п. 11.1",
+  "CORRECTION-замена для операций заявки не поддерживается (только сторно + повторный ввод)",
+  "documents.selectors от AGENT-01 ещё нет в интеграционной ветке — заявки читают StoredFile/Document напрямую",
+  "EXPENSE_RECOGNIZE_CEO (вопрос 38 открыт)",
+  "ожидаемые поступления по этапам (платёжный календарь, T2)",
+  "уведомления CEO (модуля notifications нет) — пишутся события аудита",
+  "модули T2: payables, loans, payroll, recurring, director, catalog"
+ ],
+ "next_action": "По решению координатора: импорт табеля из Excel, исправление начислений/выплат через корректировки, A3-05 loans",
+ "last_completed_task": "A3-06 payroll",
+ "remaining_tasks": [
+  "payroll: импорт табеля Excel",
+  "payroll: сторно начислений и выплат через adjustments",
+  "payroll: удержание в счёт подотчёта (Кт 1100)",
+  "A3-05 loans",
+  "A3-07 recurring",
+  "director"
+ ],
+ "test_results": "Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected",
+ "updated_at": "2026-12-12"
 }

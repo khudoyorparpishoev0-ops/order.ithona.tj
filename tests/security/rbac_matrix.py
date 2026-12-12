@@ -507,7 +507,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         # «Документы: удалить — никто»: файл, привязанный к документу заявки, не удаляется
         "access": {}, "world": "flow", "path": lambda w: f"documents/files/{w['file']}",
         "expect": {"CEO": SEEN_NO, "ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
-        "deviation": {"CEO": "D-24", "ACCOUNTANT": "D-24"},
+        # D-24 исправлена: файл документа не удаляется ни директором, ни бухгалтером
     },
     (P + "documents/files/<uuid:file_id>/content", "GET"): {
         "access": CEO_ACC, "world": "flow", "path": lambda w: f"documents/files/{w['file']}/content",

@@ -150,11 +150,6 @@ def test_parallel_storno_of_two_over_limit_payments_keeps_reserve_exact(company,
     assert book_is_balanced(flow.company)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Находка AGENT-02 (предложен D-33): после повторного открытия резерв пересоздаётся с initial_amount = "
-    "неоплаченному остатку; restore_reservation ограничивает восстановление initial_amount, поэтому сторно "
-    "оплаты после reopen не возвращает резерв (180 вместо 300) — резерв занижен, свободные средства завышены. "
-    "Код requests._mirror_reserve (AGENT-03): при частичном восстановлении нужен пересчёт _reserve."))
 def test_reopen_then_storno_restores_reserve_to_unpaid(flow):
     rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
     flow.pay(rid, "120.00")

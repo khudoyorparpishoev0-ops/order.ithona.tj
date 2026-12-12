@@ -364,6 +364,10 @@ def _mirror_reserve(req, kind, payment, refund_row, entry_id):
             reason=f"Сторно оплаты по заявке №{req.number}", entry_id=entry_id)
         if restored is None:  # активного резерва нет (заявка открыта повторно) — пересчёт от фактического оттока
             return _reserve(req, allow_unfunded=True)
+        # D-33: после повторного открытия initial_amount резерва меньше утверждённой суммы, и
+        # restore_reservation упирается в него — тогда резерв пересчитывается от фактического оттока.
+        if restored.amount < req.approved_amount - spent_after:
+            return _reserve(req, allow_unfunded=True)
     elif kind == "REFUND" and refund_row.target_kind in FUND_KINDS:
         treasury.consume_reservation(
             company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=refund_row.amount,

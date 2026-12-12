@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-12T12:27:41+00:00",
- "integration_head": "6c8507b",
+ "generated": "2026-12-12T19:37:59+00:00",
+ "integration_head": "59efd26",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "4069f51",
-   "head_subject": "A01 package 8: checkpoint with test results; ruff line length",
-   "ahead_of_integration": "0",
+   "head": "948e16a",
+   "head_subject": "ruff: line length in db_schema_doc",
+   "ahead_of_integration": "4",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
@@ -82,8 +82,8 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "44bb60a",
-   "head_subject": "AGENT-02 wave 8: posting rules for decisions 82-84, FX settlement of receivables at day rate (R2), NBT rate loading under SYSTEM role",
+   "head": "41697d8",
+   "head_subject": "STAGE 1 acceptance report; status, agents, risks, handover, next actions, roadmap, docs archive",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
@@ -149,15 +149,15 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "d403a7b",
-   "head_subject": "recurring: task lists companies via system_company_ids in SYSTEM context (works under fin_app); test without company ids",
-   "ahead_of_integration": "0",
+   "head": "55a3dbb",
+   "head_subject": "AGENT-03: №84 limit re-read under lock + bypass tests; concurrency tests (accountable, loans); A3-05b admin budget and fixed-asset register (CEO only, RLS); OPEN_QUESTIONS v0.4 unified table, questions 100-102",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
     "updated": "2026-12-12",
-    "last_completed": "№82 явное распределение поступления CEO + валютное погашение дебиторки с курсовой разницей (R2); №83 предварительная ведомость; №84 удержание долга по подотчёту",
-    "current_task": "нет (пакет №82/№83/№84 сдан)",
+    "last_completed": "A3-05b административный бюджет и реестр 1500; OPEN_QUESTIONS v0.4 (раздел 0, № 100–102)",
+    "current_task": "Ночная команда 12–13.12: краевые случаи 82–84, D-23, A3-05b, OPEN_QUESTIONS",
     "changed_paths": [
      "backend/apps/accountable/",
      "backend/apps/counterparties/tests/",
@@ -207,7 +207,7 @@
      "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
      "payroll: удержание в счёт подотчёта (нет решения директора)"
     ],
-    "next_action": "ждать решения координатора / находок AGENT-05",
+    "next_action": "Ответы директора на № 100–102; затем контроль адм. бюджета",
     "last_completed_task": "A3-06 payroll",
     "remaining_tasks": [
      "payroll: импорт табеля Excel",
@@ -217,44 +217,64 @@
      "A3-07 recurring",
      "director"
     ],
-    "test_results": "Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected",
+    "test_results": "см. отчёт коммита",
     "updated_at": "2026-12-12",
     "remaining": [
-     "AGENT-04: окно M-071 под формат allocations",
-     "AGENT-05: независимая проверка №82–№84",
-     "вопрос 96: законодательный предел удержания"
+     "D-23: строки accountable в tests/security/rbac_matrix.py — переклассифицировать (AGENT-05)",
+     "Контроль адм. бюджета при утверждении — ждёт № 102",
+     "POST /fixed-assets, /admin-allocation-method — не реализованы (№ 14)"
+    ],
+    "worktree": "/home/user/wt/a03",
+    "changed_files": [
+     "backend/apps/payroll/services.py",
+     "backend/apps/payroll/tests/test_84_block_bypass.py",
+     "backend/apps/accountable/tests/test_accountable_concurrency.py",
+     "backend/apps/loans/tests/test_loans_concurrency.py",
+     "backend/apps/expenses/{models,services,selectors}.py",
+     "backend/apps/expenses/api/{views,urls}.py",
+     "backend/apps/expenses/migrations/0003_admin_budget.py",
+     "backend/apps/expenses/migrations/0004_admin_budget_rls.py",
+     "backend/apps/expenses/tests/{conftest,test_admin_budget}.py",
+     "docs/OPEN_QUESTIONS.md",
+     "docs/API_SPECIFICATION.md"
+    ],
+    "errors": [],
+    "dependencies": [
+     "AGENT-05: rbac_matrix D-23",
+     "AGENT-01: DATABASE_SCHEMA — 2 новые таблицы expenses"
     ]
    }
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "459c6b7",
-   "head_subject": "M-071 on the real receipt allocation contract (allocations[], allocation-summary); e2e-real scenarios for decision 82; robust close and export waits",
+   "head": "59efd26",
+   "head_subject": "AGENT-04: D-32 fix (close click not lost during refresh), receipt allocation 6 scenarios on real backend, UI map recount script, design kit role/phone/AI/control-center requirements, axe-core checks",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
-    "updated": "2026-12-12",
-    "current_task": "нет (пакет завершён)",
-    "last_completed": "M-071 переведено на настоящий контракт AGENT-03: allocations[] + allocation-summary; e2e-real со сценариями №82",
+    "updated": "2026-12-13",
+    "current_task": null,
+    "last_completed": "D-32; распределение поступления против настоящего backend (6 сценариев); пересчёт комплекта Claude Designer; axe-core",
     "remaining": [
-     "P-101/M-072, P-105/M-073/M-074 (T2): страниц зарплаты во frontend нет, досрочный выпуск T2 не согласован",
-     "Применение утверждённого дизайна (ждёт директора)"
+     "Интеграция утверждённого дизайна (ждёт директора и цветов брендбука)",
+     "Проверка Safari на реальном устройстве"
     ],
     "changed_files": [
-     "docs/MASTER_DESIGN_PROMPT.md",
+     "frontend/src/components/screens/requests/RequestScreens.tsx",
+     "frontend/src/lib/hooks/useResource.ts",
+     "frontend/src/components/ui/Table.tsx",
+     "frontend/tests/e2e/requests.spec.ts",
+     "frontend/tests/e2e/axe.spec.ts",
+     "frontend/scripts/e2e-real.mjs",
+     "frontend/package.json",
+     "frontend/package-lock.json",
+     "tools/count_ui_map.py",
      "docs/UI_PAGE_MAP.md",
-     "docs/DESIGN_SYSTEM.md",
+     "docs/MASTER_DESIGN_PROMPT.md",
      "docs/DESIGN_HANDOFF.md",
      "docs/UI_ACCEPTANCE_CHECKLIST.md",
-     "frontend/src/components/screens/requests/ReceivableScreens.tsx",
-     "frontend/messages/{ru,en,tg}.json",
-     "frontend/mock/server.mjs",
-     "frontend/playwright.config.ts",
-     "frontend/scripts/e2e-real.mjs",
-     "frontend/tests/e2e/receipts.spec.ts",
-     "frontend/tests/e2e/smoke.mobile.spec.ts",
-     "frontend/tests/unit/receipt-allocation.test.ts"
+     "docs/AUDIT_FINDINGS.md"
     ],
     "commits": [
      "<итоговый коммит — см. git log ветки agent/04-frontend>",
@@ -291,23 +311,32 @@
      "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
      "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
     ],
-    "dependencies": [],
-    "next_action": "Ждать утверждения дизайна; экраны №83–84 — после согласования досрочного выпуска страниц зарплаты (T2)",
+    "dependencies": [
+     "Цвета брендбука и утверждение дизайна — директор"
+    ],
+    "next_action": "Независимая проверка D-32 AGENT-05; интеграция дизайна после утверждения",
     "tests": {
-     "typecheck": "tsc --noEmit: 0 ошибок",
+     "tsc": "ok",
      "lint": "No ESLint warnings or errors",
-     "unit": "Test Files 8 passed (8); Tests 93 passed (93)",
-     "build": "Compiled successfully",
-     "e2e_mock": "55 passed",
-     "e2e_real": "e2e-real: 57 passed, 0 failed (база fin_e2e_a04)"
+     "build": "ok",
+     "vitest": "108 passed",
+     "playwright_mock": "74 passed",
+     "e2e_real": "61 passed, 0 failed",
+     "backend_normal": "48 passed",
+     "backend_strict": "48 passed",
+     "ui_map_counts": "UI_PAGE_MAP_COUNTS_OK",
+     "npm_audit_prod": "found 0 vulnerabilities"
     },
-    "errors": []
+    "errors": [
+     "npm audit (dev): 11 (tinypool/vitest и др.), production — 0; не исправлялось --force"
+    ],
+    "worktree": "/home/user/wt/a04"
    }
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "5285396",
-   "head_subject": "AGENT-05: test results and checkpoint for re-acceptance",
+   "head": "41697d8",
+   "head_subject": "STAGE 1 acceptance report; status, agents, risks, handover, next actions, roadmap, docs archive",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",

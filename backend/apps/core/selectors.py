@@ -31,3 +31,17 @@ def get_settings(company_id) -> CompanySettings:
     if obj is None:
         raise DomainError("company_settings_missing", "Настройки компании не созданы", status=500)
     return obj
+
+
+def system_company_ids() -> list:
+    """Идентификаторы активных компаний для фоновой задачи без пользователя.
+
+    Вызывать внутри rls_context(None, role=rls.SYSTEM_ROLE): в контексте пользователя список пуст
+    (функция БД core_system_company_ids, миграция core 0008). Дальше задача открывает
+    rls_context(company_id, role=SYSTEM_ROLE) на каждую компанию отдельно.
+    """
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute("SELECT core_system_company_ids()")
+        return [row[0] for row in cur.fetchall()]

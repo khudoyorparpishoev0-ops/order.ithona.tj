@@ -1,66 +1,72 @@
 {
-  "agent": "AGENT-01",
-  "branch": "agent/01-architecture-security",
-  "updated": "2026-12-12",
-  "current_task": "нет (пакет 7 завершён)",
-  "last_completed_task": "Пакет 7: второй слой «только CEO» в БД (курсы, настройки, учётные записи, справочник валют), audit.hooks, identity.selectors, настройки уведомлений, сверка RBAC с маршрутами payables/payroll/notifications/reports/ledger",
-  "remaining_tasks": [
-    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
-    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
-    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
-    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
-  ],
-  "changed_files": [
-    "backend/apps/core/rls.py",
-    "backend/apps/core/migrations/0007_ceo_write_guards.py",
-    "backend/apps/core/tests/test_ceo_write_guards.py",
-    "backend/apps/identity/migrations/0005_user_write_guard.py",
-    "backend/apps/identity/selectors.py",
-    "backend/apps/identity/tests/test_user_write_guard.py",
-    "backend/apps/audit/hooks.py",
-    "backend/apps/audit/services.py",
-    "backend/apps/audit/tests/test_hooks.py",
-    "backend/config/settings.py",
-    "backend/.env.example",
-    "infra/docker-compose.yml",
-    "docs/SECURITY_POLICY.md",
-    "docs/RBAC_MATRIX.md",
-    "docs/RELEASE_CHECKLIST.md",
-    "docs/FOUNDATION_INTERFACES.md"
-  ],
-  "last_commit": "fe32b68 (код и документы пакета 7); контрольная точка — следующим коммитом",
-  "test_results": {
-    "normal": "664 passed, 2 skipped in 916.33s (0:15:16)",
-    "TEST_AS_APP_ROLE=1": "665 passed, 1 skipped in 580.72s (0:09:40)",
-    "TEST_AS_APP_ROLE=2": "26 failed, 639 passed, 1 skipped in 675.77s (0:11:15) — все 26 в чужих модулях: counterparties 2, expenses 2, ledger 10, notifications 7, projects 3, reports 1, requests 1",
-    "ruff": "All checks passed!",
-    "makemigrations --check": "No changes detected"
-  },
-  "notes_for_other_agents": [
-    "AGENT-04: перейти на audit.hooks.register_listener и identity.selectors (FOUNDATION_INTERFACES, «Дополнения (пакет 7)»); Р-1 — закрыть expense-recognition для ACCOUNTANT до решения директора; 8 падений строгого режима в notifications/reports",
-    "AGENT-02: фоновая загрузка курсов должна открывать rls_context(company_id, role=SYSTEM_ROLE); 10 падений строгого режима в ledger",
-    "AGENT-03: Р-3, Р-4, Р-5 (RBAC_MATRIX §6c); 8 падений строгого режима в counterparties/expenses/projects/requests",
-    "AGENT-05: строки RBAC_MATRIX §6c — в матрицу роль × маршрут"
-  ],
-  "known_issues": [
-    "Строгий режим 2: 26 падений в модулях других агентов (было 18; прибавились notifications 7 и reports 1 — модули появились после прошлого прогона)",
-    "В БД не закрыто: чужой пароль, сброс чужой 2FA и сессий в пределах компании — только сервис (SECURITY_POLICY §16e)",
-    "Р-1: отчёт expense-recognition открыт бухгалтеру шире матрицы (AGENT-04)"
-  ],
-  "dependencies": [
-    "AGENT-02: register_no_delete для ledger/treasury (D-16), аудит резервов",
-    "AGENT-03: события request.updated/withdrawn",
-    "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
-  ],
-  "next_action": "Ждать следующего пакета от координатора",
-  "updated_at": "2026-12-12",
-  "last_completed": "Пакет 7",
-  "remaining": [
-    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
-    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
-    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
-    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
-  ],
-  "tests": "см. test_results",
-  "errors": "нет в своих модулях"
+ "agent": "AGENT-01",
+ "branch": "agent/01-architecture-security",
+ "updated": "2026-12-12",
+ "current_task": "нет (пакет 8 завершён)",
+ "last_completed_task": "Пакет 8: серверный контур, CI, учения копирования/восстановления, защита данных входа в БД, сверка DATABASE_SCHEMA",
+ "remaining_tasks": [
+  "Сборка образов и запуск compose на сервере компании (нет Docker в среде)",
+  "Внешнее хранилище копий, WAL (RPO 15 мин)",
+  "Клиент S3 для documents (зависимость boto3 — заявка ORCHESTRATOR)",
+  "Учения восстановления на сервере, RTO на реальном объёме"
+ ],
+ "changed_files": [
+  "infra/backend.Dockerfile",
+  "infra/frontend.Dockerfile",
+  "infra/docker-compose.prod.yml",
+  "infra/db/20-app-password.sh",
+  "infra/backup/backup.sh",
+  "infra/backup/fin-backup.cron",
+  "infra/security/secret_scan.sh",
+  ".github/workflows/ci.yml",
+  "backend/config/settings.py",
+  "backend/config/urls.py",
+  "backend/apps/core/migrations/0008_system_company_ids.py",
+  "backend/apps/core/selectors.py",
+  "backend/apps/core/management/commands/db_fingerprint.py",
+  "backend/apps/identity/migrations/0006_foreign_credentials_guard.py",
+  "backend/apps/core/tests/test_system_company_ids.py",
+  "backend/apps/core/tests/test_beat_schedule.py",
+  "backend/apps/core/tests/test_db_fingerprint.py",
+  "backend/apps/identity/tests/test_foreign_credentials_guard.py",
+  "docs/BACKUP_RESTORE_GUIDE.md",
+  "docs/DEPLOYMENT_GUIDE.md",
+  "docs/DATABASE_SCHEMA.md",
+  "docs/RELEASE_CHECKLIST.md",
+  "docs/SECURITY_POLICY.md",
+  "docs/FOUNDATION_INTERFACES.md"
+ ],
+ "last_commit": "fe32b68 (код и документы пакета 7); контрольная точка — следующим коммитом",
+ "test_results": {
+  "normal": "727 passed, 2 skipped, 1 warning in 1677.27s (0:27:57)",
+  "app_role_1": "728 passed, 1 skipped, 1 warning in 1000.11s (0:16:40)",
+  "strict_2": "734 passed, 1 skipped, 1 warning in 771.38s (0:12:51)",
+  "tests_dir": "1726 passed, 3 skipped, 17 xfailed in 1781.58s (0:29:41)",
+  "ruff": "All checks passed! (после правки длины строки)",
+  "migrations": "No changes detected",
+  "drill": "RESTORE_VERIFY_OK files=2 chains=1 events=11 anchor=ok; FINGERPRINT_OK tables=77 rows=203; DB_SECURITY_OK; backup 0.5 s, restore+verify 7.4 s",
+  "secret_scan": "SECRET_SCAN_OK (дерево + история 215 коммитов)",
+  "pip_audit": "No known vulnerabilities found",
+  "npm_audit": "found 0 vulnerabilities"
+ },
+ "notes_for_other_agents": {
+  "AGENT-03": "apps/recurring/tasks.py: перейти на core.selectors.system_company_ids() в контексте SYSTEM_ROLE (Company.objects под fin_app без контекста пуст)",
+  "ORCHESTRATOR": "зависимость boto3 для S3-хранилища документов — по решению о хранилище"
+ },
+ "known_issues": [
+  "Docker-образы и compose не собирались/не запускались",
+  "RTO на реальном объёме не измерен",
+  "minio не подключён к documents (нет клиента S3)"
+ ],
+ "dependencies": [
+  "Решение директора о сервере (№9)"
+ ],
+ "next_action": "Ждать сервер компании; учения на сервере",
+ "updated_at": "2026-12-12T11:40Z",
+ "last_completed": "Пакет 8",
+ "remaining": [
+  "см. remaining_tasks"
+ ],
+ "tests": "см. test_results",
+ "errors": []
 }

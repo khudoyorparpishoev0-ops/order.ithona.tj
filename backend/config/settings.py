@@ -213,3 +213,24 @@ CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_TIMEZONE = BUSINESS_TIME_ZONE
 CELERY_TASK_ACKS_LATE = True
+
+
+def discover_beat_schedule() -> dict:
+    """Расписание celery-beat собирается из apps/<module>/schedule.py (BEAT_SCHEDULE) — общий файл не правят.
+
+    Задача модуля сама открывает служебный контекст (rls.SYSTEM_ROLE);
+    список компаний — core.selectors.system_company_ids().
+    """
+    import importlib
+
+    merged = {}
+    for app in discover_apps():
+        if (BASE_DIR / "apps" / app.split(".")[1] / "schedule.py").exists():
+            for name, entry in getattr(importlib.import_module(f"{app}.schedule"), "BEAT_SCHEDULE", {}).items():
+                if name in merged:
+                    raise ImproperlyConfigured(f"Повтор имени задачи расписания: {name}")
+                merged[name] = entry
+    return merged
+
+
+CELERY_BEAT_SCHEDULE = discover_beat_schedule()

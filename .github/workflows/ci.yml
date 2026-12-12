@@ -1,8 +1,11 @@
 name: ci
+# Проверки без развёртывания: deploy-шагов здесь нет и не будет без отдельного разрешения директора.
 on:
   push:
     branches: [develop, "agent/**", "claude/**"]
   pull_request:
+permissions:
+  contents: read
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -25,27 +28,59 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Системные библиотеки WeasyPrint
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - uses: astral-sh/setup-uv@v5
       - run: uv venv && uv pip install -r pyproject.toml --group dev
-      - run: uv run ruff check .
+      - name: Роль приложения fin_app (как infra/db/init.sql)
+        run: PGPASSWORD=ci-only psql -h 127.0.0.1 -U fin_owner -d fin_dev -v ON_ERROR_STOP=1 -f ../infra/db/init.sql
+      - run: uv run ruff check . ../tests
       - run: uv run python manage.py makemigrations --check --dry-run
-      - run: uv run pytest -q
-      # Тот же набор, но каждый HTTP-запрос идёт пользователем сеанса fin_app (без SUPERUSER/BYPASSRLS).
-      - run: uv run pytest -q
-        env:
-          TEST_AS_APP_ROLE: "1"
-      # Строгий режим: под fin_app идёт всё тело теста. Пока не зелёный (тесты, проверяющие поведение
-      # владельца, DDL и подготовку данных чужой компании в теле теста) — шаг информационный.
-      - run: uv run pytest -q
-        continue-on-error: true
-        env:
-          TEST_AS_APP_ROLE: "2"
+      - name: Тесты — обычный режим
+        run: uv run pytest -q -n 4
+      - name: Тесты — HTTP-запросы под ролью приложения
+        run: uv run pytest -q -n 4
+        env: {TEST_AS_APP_ROLE: "1"}
+      - name: Тесты — строгий режим (всё тело теста под ролью приложения)
+        run: uv run pytest -q -n 4
+        env: {TEST_AS_APP_ROLE: "2", TEST_DB_SUFFIX: cis}
+      - name: Независимые тесты (tests/)
+        run: uv run pytest -q -n 4 ../tests
+        env: {TEST_DB_SUFFIX: cit}
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: npm ci
+      - run: npm run -s build
+      - run: npx vitest run
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --trace off
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with: {dockerfile: infra/backend.Dockerfile, ignore: DL3008}
+      - name: Dockerfile frontend (hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with: {dockerfile: infra/frontend.Dockerfile, ignore: DL3008}
+      - name: Скрипты (shellcheck)
+        run: shellcheck -S warning infra/backup/*.sh infra/security/*.sh infra/db/*.sh
+      - name: Compose (разбор)
+        run: docker compose -f infra/docker-compose.prod.yml config --quiet
   security:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
-      - name: Секреты в репозитории
+      - name: Секреты в репозитории и истории
         run: bash infra/security/secret_scan.sh
       - uses: astral-sh/setup-uv@v5
       - name: Уязвимости зависимостей Python

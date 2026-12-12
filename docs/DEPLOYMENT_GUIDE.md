@@ -54,6 +54,10 @@
 | `CACHE_BACKEND=redis` | счётчики ограничения частоты общие для всех процессов |
 | `DOCUMENTS_ROOT`, `DOCUMENTS_SCANNER=clamd`, `DOCUMENTS_SCAN_FAIL_CLOSED=1` | хранилище и антивирус |
 | `BACKUP_HOST_DIR` | каталог копий на сервере; в контейнер подключается только на чтение как `/backups` |
+| `FIN_APP_PASSWORD` | пароль роли `fin_app` (тот же, что `DB_APP_PASSWORD`): задаётся контейнером postgres при первом запуске скриптом `infra/db/20-app-password.sh` |
+| `TLS_CERT_DIR` | каталог на сервере с `fullchain.pem` и `privkey.pem` (по умолчанию `/etc/fin/tls`) |
+| `PLATFORM_URL`, `NOTIFY_TELEGRAM_ENABLED=0` | адрес платформы для ссылок в уведомлениях; Telegram выключен до решения директора |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | только для необязательного профиля `s3` (в пилот не входит) |
 
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -179,3 +183,24 @@ docker compose -f docker-compose.prod.yml exec backend python manage.py recover_
 3. Копия → `verify.sh` → пробное восстановление в отдельную базу → `audit_anchor verify`.
 4. Снаружи доступны только порты 80 и 443.
 5. Пункты `docs/RELEASE_CHECKLIST.md`.
+
+
+## 11. Состав контура и проверки без Docker (AGENT-01, 12.12.2026)
+
+Сервисы `infra/docker-compose.prod.yml`: `postgres` 16, `redis` 7, `clamav` (антивирус файлов, проверка «закрыто при сбое»), `migrate` (миграции ролью-владельцем и `check_db_security`), `backend` (gunicorn), `worker` (celery), `beat` (celery-beat, единственный экземпляр; расписание собирается из `apps/*/schedule.py`), `frontend` (Next.js), `nginx` (единственные опубликованные порты 80/443, HTTPS). Необязательный профиль `s3` — `minio`; в пилот не входит: модулю `documents` нужен клиент S3 (зависимость `boto3` — заявка ORCHESTRATOR), до этого документы хранятся в томе `documents`, который входит в резервную копию.
+
+Образы: `infra/backend.Dockerfile` (python 3.13, WeasyPrint с Pango, HarfBuzz и subset, шрифты DejaVu и Liberation с кириллицей, `pg_dump`/`pg_restore`, `age`; пользователь uid 10001; проверка живости `GET /healthz`) и `infra/frontend.Dockerfile` (node 22, многоступенчатая сборка, uid 1000). Все прикладные контейнеры — только чтение, без capabilities, `no-new-privileges`.
+
+Фоновые задачи без пользователя открывают служебный контекст `rls.SYSTEM_ROLE`; список компаний — `core.selectors.system_company_ids()` (функция БД возвращает только идентификаторы активных компаний и только в контексте `SYSTEM`).
+
+**Что проверено в среде разработки (Docker-демона нет):**
+
+| Проверка | Результат |
+|---|---|
+| `hadolint --ignore DL3008` обоих Dockerfile | без замечаний |
+| `shellcheck -S warning` скриптов `infra/backup`, `infra/security`, `infra/db` | без замечаний |
+| `nginx -t` (nginx 1.24 среды, на проверочной копии: имена `backend`/`frontend` заменены на 127.0.0.1, `http2 on` — на `listen 443 ssl http2`, сертификат — временный самоподписанный) | `syntax is ok`, `test is successful` |
+| разбор YAML compose; существование контекстов сборки, Dockerfile и монтируемых файлов | ok |
+| CI `.github/workflows/ci.yml`: разбор YAML | ok; на GitHub не исполнялся |
+
+**Не проверено:** сборка образов, запуск compose, `docker compose config`, получение и продление TLS-сертификата, clamav с реальными базами сигнатур, работа на сервере компании. Это первые шаги на выбранном сервере (решение директора №9); промышленный запуск — только с разрешения директора.

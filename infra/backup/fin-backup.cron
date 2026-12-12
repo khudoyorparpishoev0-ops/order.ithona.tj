@@ -1,0 +1,7 @@
+# Расписание резервного копирования на сервере компании (шаблон; на сервере — /etc/cron.d/fin-backup).
+# Не установлено нигде: сервер не выбран (решение директора №9). Переменные — в /etc/fin/backup.env (не в Git).
+# Каждый час в :17 — копия базы и документов; ежедневно в 03:41 — проверка последней копии без расшифровки.
+# Фактический RPO при этом расписании: до 1 часа (WAL-архивирование не реализовано).
+SHELL=/bin/bash
+17 * * * *  fin  set -a; . /etc/fin/backup.env; set +a; /srv/fin/infra/backup/backup.sh >> /var/log/fin/backup.log 2>&1
+41 3 * * *  fin  set -a; . /etc/fin/backup.env; set +a; /srv/fin/infra/backup/verify.sh "$(ls -d "$BACKUP_DIR"/fin-backup-* | tail -1)" >> /var/log/fin/backup.log 2>&1

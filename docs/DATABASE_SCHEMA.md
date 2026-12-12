@@ -388,3 +388,123 @@ Object-level правила «свои / назначенные» (бухгал�
 6. **v0.2. Идентификаторы API**: контракт требует UUID v7; в схеме `public_id UUID`. Предлагается генерировать `public_id` как UUID v7 на стороне приложения (PostgreSQL 16 не имеет встроенной функции).
 7. **v0.2. Кэш остатка**: `FINANCIAL_MODEL.md` называет его `money_account.balance_cached`, схема — отдельной таблицей `money_account_balance` (меньше конфликтов блокировок). Нужна единая формулировка (AGENT-02).
 8. **v0.2. Подотчёт**: канон §6a требует `money_account.kind='ACCOUNTABLE'` на сотрудника и валюту; `FINANCIAL_MODEL.md` §2.3 для 1100 требует только `employee_id`. Схема хранит обе аналитики; обязательность `money_account_id` для 1100 должен зафиксировать AGENT-02.
+
+## 8. Фактическая схема после миграций (сверка AGENT-01, 12.12.2026)
+
+Источник — чистая база после `manage.py migrate` всех модулей интеграционной ветки (не документ и не модели). Колонки «RLS / FORCE» — включена ли построчная защита и принудительна ли она для владельца; «Политик» и «Триггеров» — число в каталоге PostgreSQL. Таблицы Django (`django_*`, `auth_*`) не показаны.
+
+Итого: **77 таблиц**; все, кроме справочника `core_currency` (общий для всех компаний, запись у роли приложения отозвана), под RLS с FORCE.
+
+### 8.1. Миграции по модулям
+
+| Модуль | Миграции |
+|---|---|
+| `accountable` | 2: последняя `0002_rls` |
+| `adjustments` | 2: последняя `0002_db_invariants` |
+| `audit` | 3: последняя `0003_protect` |
+| `core` | 8: последняя `0008_system_company_ids` |
+| `counterparties` | 2: последняя `0002_rls` |
+| `documents` | 3: последняя `0003_constraint_name` |
+| `expenses` | 2: последняя `0002_rls` |
+| `identity` | 6: последняя `0006_foreign_credentials_guard` |
+| `ledger` | 5: последняя `0005_history_actual_balance` |
+| `loans` | 2: последняя `0002_rls` |
+| `notifications` | 2: последняя `0002_rls` |
+| `payroll` | 4: последняя `0004_corrections_rls` |
+| `projects` | 2: последняя `0002_rls` |
+| `receivables` | 2: последняя `0002_rls` |
+| `recurring` | 2: последняя `0002_rls` |
+| `requests` | 5: последняя `0005_operation_reversal_rls` |
+| `treasury` | 8: последняя `0008_transfer_hidden_side` |
+
+### 8.2. Таблицы
+
+| Таблица | Колонок | RLS / FORCE | Политик | Триггеров | В разделах 1–7 | Колонки |
+|---|---|---|---|---|---|---|
+| `accountable_issue` | 16 | да / да | 1 | 0 | да | id, from_account_id, money_account_id, currency, amount, received_amount, status, transfer_id, purpose, report_due_on, created_at, idempotency_key, company_id, employee_id, issued_by_id, request_id |
+| `accountable_return` | 14 | да / да | 1 | 0 | да | id, money_account_id, to_account_id, currency, amount, received_amount, status, transfer_id, created_at, idempotency_key, company_id, employee_id, receiver_id, request_id |
+| `adjustments_adjustment_request` | 21 | да / да | 2 | 1 | **нет** | id, number, target_type, target_id, kind, status, reason, original_data, corrected_data, requested_at, decided_at, decision_comment, self_approved, posted_at, reversal_entry_id, result_entry_id, is_confidential, idempotency_key, company_id, decided_by_id, requested_by_id |
+| `audit_event` | 13 | да / да | 1 | 2 | да | id, seq, created_at, actor_id, actor_role, action, object_type, object_id, data, ip, prev_hash, hash, company_id |
+| `core_company` | 6 | да / да | 2 | 0 | да | id, name, short_name, base_currency, is_active, created_at |
+| `core_company_settings` | 9 | да / да | 3 | 0 | **нет** | id, accountant_self_close_limit, cash_day_close_time, transfer_confirm_hours, accountable_report_days, budget_warn_threshold_pct, company_id, fx_exchange_limit_per_day, fx_exchange_limit_per_operation |
+| `core_currency` | 3 | нет / нет | 0 | 0 | да | code, name, is_active |
+| `core_fx_rate` | 8 | да / да | 2 | 2 | да | id, rate, rate_date, source, created_at, company_id, created_by_id, currency_id |
+| `core_idempotency_record` | 8 | да / да | 1 | 0 | **нет** | id, key, fingerprint, response_status, response_body, created_at, company_id, created_by_id |
+| `core_sequence` | 5 | да / да | 1 | 0 | **нет** | id, key, year, value, company_id |
+| `counterparties_customer` | 15 | да / да | 1 | 0 | **нет** | id, name, short_name, tax_id, contact_person, phone, email, address, notes, is_active, created_at, updated_at, idempotency_key, company_id, created_by_id |
+| `counterparties_supplier` | 17 | да / да | 1 | 0 | **нет** | id, name, short_name, tax_id, contact_person, phone, email, address, notes, is_active, created_at, updated_at, idempotency_key, payment_terms_days, company_id, created_by_id, default_currency_id |
+| `documents_document` | 18 | да / да | 2 | 1 | да | id, doc_type, number, doc_date, received_on, confirms_receipt, total_amount, content_hash, verification_status, verified_at, reject_reason, is_confidential, created_at, company_id, currency_id, supplier_id, uploaded_by_id, verified_by_id |
+| `documents_document_allocation` | 8 | да / да | 1 | 1 | да | id, target_type, target_id, amount, created_at, company_id, created_by_id, document_id |
+| `documents_download_link` | 8 | да / да | 1 | 0 | **нет** | id, token_hash, expires_at, used_at, created_at, company_id, user_id, file_id |
+| `documents_stored_file` | 15 | да / да | 2 | 1 | да | id, owner_type, owner_id, original_name, storage_key, sha256, size, mime, av_status, is_confidential, is_locked, created_at, company_id, document_id, uploaded_by_id |
+| `expenses_category` | 9 | да / да | 1 | 0 | **нет** | id, code, name, kind, budget_item, is_capital_asset, is_active, sort_order, company_id |
+| `expenses_required_document_rule` | 8 | да / да | 1 | 0 | **нет** | id, doc_type, requirement, payment_form, min_amount, max_amount, category_id, company_id |
+| `identity_login_attempt` | 9 | да / да | 3 | 2 | да | id, email, stage, success, reason, ip, user_agent, created_at, user_id |
+| `identity_recovery_code` | 5 | да / да | 2 | 1 | да | id, code_hash, used_at, created_at, user_id |
+| `identity_totp_device` | 6 | да / да | 2 | 1 | да | id, secret_encrypted, confirmed_at, last_counter, created_at, user_id |
+| `identity_user` | 13 | да / да | 2 | 2 | да | password, last_login, id, email, full_name, role, is_active, language, created_at, company_id, last_recovery_at, must_change_password, sensitive_locked_until |
+| `identity_user_session` | 10 | да / да | 2 | 1 | да | id, key_hash, ip, user_agent, created_at, last_seen_at, mfa_passed_at, ended_at, end_reason, user_id |
+| `ledger_account` | 7 | да / да | 2 | 3 | да | id, code, name, type, is_confidential, is_money, company_id |
+| `ledger_entry_line` | 23 | да / да | 2 | 4 | да | id, line_no, account_code, side, currency, amount, fx_rate, fx_rate_source, fx_rate_date, amount_base, entry_date, is_confidential, money_account_id, employee_id, counterparty_id, project_id, budget_item, expense_category_id, payment_request_id, loan_id, account_id, company_id, entry_id |
+| `ledger_fiscal_period` | 12 | да / да | 1 | 2 | да | id, period_type, start_date, end_date, status, money_account_id, closed_at, reopened_at, reopen_reason, closed_by_id, company_id, reopened_by_id |
+| `ledger_history_actual_balance` | 13 | да / да | 2 | 0 | **нет** | id, as_of, account_code, currency, money_account_id, counterparty_id, employee_id, amount, note, updated_at, is_confidential, company_id, entered_by_id |
+| `ledger_journal_entry` | 24 | да / да | 2 | 4 | да | id, number, fiscal_year, entry_date, fact_date, posted_at, operation_type, status, source_type, source_id, idempotency_key, fingerprint, description, adjustment_id, is_confidential, is_historical, doc_confirmation, import_batch_id, approved_by_id, company_id, created_by_id, reversal_of_id, reversed_by_id, lines_sealed |
+| `ledger_opening_source` | 10 | да / да | 1 | 2 | да | id, mode, updated_at, company_id, provisional_entry_id, import_batch_id, reason, switch_key, switched_at, switched_by_id |
+| `loans_loan` | 25 | да / да | 2 | 0 | **нет** | id, number, lender, lender_kind, contract_number, principal, currency, interest_method, interest_rate, fixed_interest, issued_at, due_date, drawn_total, principal_repaid, interest_accrued, interest_paid, principal_base, interest_base, accrued_to, comment, is_confidential, created_at, idempotency_key, company_id, created_by_id |
+| `loans_operation` | 15 | да / да | 2 | 2 | **нет** | id, kind, amount, amount_base, op_date, period_from, money_account_id, comment, is_confidential, created_at, batch_key, company_id, created_by_id, entry_id, loan_id |
+| `loans_schedule_line` | 7 | да / да | 2 | 0 | **нет** | id, due_date, principal, interest, is_confidential, company_id, loan_id |
+| `notifications_notification` | 12 | да / да | 5 | 1 | да | id, kind, severity, params, object_type, object_id, is_confidential, dedup_key, created_at, read_at, company_id, recipient_id |
+| `payroll_accrual_reversal` | 9 | да / да | 3 | 2 | **нет** | id, accrual_round, adjustment_id, reason, is_confidential, created_at, company_id, reversed_by_id, sheet_id |
+| `payroll_advance` | 13 | да / да | 3 | 2 | **нет** | id, amount, offset_total, money_account_id, paid_on, comment, is_confidential, created_at, idempotency_key, company_id, employee_id, entry_id, paid_by_id |
+| `payroll_employee` | 12 | да / да | 3 | 0 | **нет** | id, full_name, position, department, pay_scheme, is_active, is_confidential, created_at, idempotency_key, company_id, created_by_id, user_id |
+| `payroll_employee_rate` | 8 | да / да | 3 | 2 | **нет** | id, valid_from, amount, is_confidential, created_at, company_id, employee_id, set_by_id |
+| `payroll_payout` | 13 | да / да | 3 | 2 | да | id, amount, money_account_id, paid_on, batch_key, is_confidential, created_at, company_id, employee_id, entry_id, line_id, paid_by_id, sheet_id |
+| `payroll_payout_reversal` | 9 | да / да | 3 | 2 | **нет** | id, adjustment_id, reason, is_confidential, created_at, company_id, payout_id, reversal_entry_id, reversed_by_id |
+| `payroll_sheet` | 20 | да / да | 3 | 0 | да | id, number, period, scope, status, created_at, submitted_at, approved_at, return_comment, budget_overrun, is_confidential, idempotency_key, accrual_entry_id, approved_by_id, bonus_entry_id, company_id, created_by_id, deduction_entry_id, offset_entry_id, accrual_round |
+| `payroll_sheet_line` | 15 | да / да | 3 | 0 | **нет** | id, period, pay_scheme, days, accrued, bonus, deduction, deduction_kind, deduction_reason, advance_offset, paid, is_confidential, company_id, employee_id, sheet_id |
+| `payroll_sheet_line_project` | 7 | да / да | 3 | 0 | **нет** | id, days, amount, is_confidential, company_id, line_id, project_id |
+| `payroll_timesheet` | 12 | да / да | 2 | 0 | **нет** | id, period, status, created_at, submitted_at, accepted_at, return_comment, idempotency_key, accepted_by_id, company_id, created_by_id, sheet_id |
+| `payroll_timesheet_import` | 8 | да / да | 2 | 0 | **нет** | id, file_sha256, file_name, rows, created_at, company_id, imported_by_id, timesheet_id |
+| `payroll_timesheet_line` | 7 | да / да | 2 | 0 | **нет** | id, work_date, days, company_id, employee_id, project_id, timesheet_id |
+| `projects_budget` | 10 | да / да | 1 | 0 | **нет** | id, version, status, warn_threshold_pct, approved_at, created_at, idempotency_key, approved_by_id, company_id, project_id |
+| `projects_budget_line` | 5 | да / да | 1 | 0 | да | id, budget_item, amount, budget_id, company_id |
+| `projects_budget_overrun_approval` | 10 | да / да | 1 | 2 | **нет** | id, budget_item, payment_request_id, amount, reason, created_at, idempotency_key, approved_by_id, company_id, project_id |
+| `projects_contract` | 10 | да / да | 1 | 0 | **нет** | id, number, signed_on, amount, payment_terms, created_at, idempotency_key, company_id, currency_id, project_id |
+| `projects_contract_amendment` | 10 | да / да | 1 | 0 | **нет** | id, number, signed_on, new_amount, description, created_at, idempotency_key, company_id, contract_id, created_by_id |
+| `projects_contract_stage` | 11 | да / да | 1 | 0 | да | id, position, name, stage_type, amount, due_condition, due_days, due_date, idempotency_key, company_id, contract_id |
+| `projects_project` | 11 | да / да | 1 | 0 | **нет** | id, code, name, status, description, status_reason, created_at, idempotency_key, company_id, created_by_id, customer_id |
+| `receivables_customer_receipt` | 25 | да / да | 2 | 2 | да | id, amount, currency, amount_base, comment, created_at, is_confidential, idempotency_key, number, kind, method, money_account_id, received_on, receivable_part, receivable_base, advance_part, advance_base, advance_entry_id, company_id, contract_id, created_by_id, customer_id, payment_entry_id, project_id, stage_id |
+| `receivables_customer_refund` | 16 | да / да | 2 | 2 | да | id, amount, currency, amount_base, comment, created_at, is_confidential, idempotency_key, money_account_id, refunded_on, company_id, contract_id, created_by_id, customer_id, entry_id, project_id |
+| `receivables_work_acceptance` | 22 | да / да | 2 | 2 | да | id, amount, currency, amount_base, comment, created_at, is_confidential, idempotency_key, number, accepted_on, document_id, offset_amount, offset_advance_base, offset_receivable_base, company_id, contract_id, created_by_id, customer_id, entry_id, offset_entry_id, project_id, stage_id |
+| `recurring_occurrence` | 9 | да / да | 2 | 0 | **нет** | id, period_start, due_date, auto_approved, note, created_at, company_id, payment_request_id, schedule_id |
+| `recurring_schedule` | 25 | да / да | 2 | 0 | да | id, number, title, payee, budget_item, amount, approved_limit, currency, periodicity, pay_day, required_doc_types, valid_from, valid_to, status, created_at, approved_at, status_comment, idempotency_key, approved_by_id, company_id, created_by_id, expense_category_id, project_id, responsible_id, supplier_id |
+| `requests_approval_event` | 9 | да / да | 1 | 2 | да | id, action, comment, amount_before, amount_after, created_at, actor_id, company_id, request_id |
+| `requests_document` | 12 | да / да | 1 | 0 | **нет** | id, document_id, file_sha256, doc_type, number, document_date, amount, currency, created_at, company_id, registered_by_id, supplier_id |
+| `requests_document_allocation` | 14 | да / да | 1 | 0 | **нет** | id, amount, confirms_receipt, received_on, status, verified_at, comment, idempotency_key, created_at, company_id, registered_by_id, verified_by_id, request_id, document_id |
+| `requests_expense_recognition` | 13 | да / да | 1 | 2 | да | id, amount, currency, amount_base, account_code, fact_date, entry_date, created_at, allocation_id, company_id, entry_id, recognized_by_id, request_id |
+| `requests_operation_reversal` | 18 | да / да | 2 | 2 | **нет** | id, kind, amount, amount_base, unoffset_amount, adjustment_id, reason, is_confidential, created_at, company_id, original_entry_id, payment_id, recognition_id, refund_id, request_id, reversal_entry_id, reversed_by_id, unoffset_entry_id |
+| `requests_payment` | 19 | да / да | 2 | 2 | **нет** | id, amount, currency, amount_base, money_account_id, source_kind, supplier_id, paid_on, over_limit, violation_reason, duplicate_confirmed, comment, is_confidential, idempotency_key, created_at, company_id, entry_id, paid_by_id, request_id |
+| `requests_payment_request` | 45 | да / да | 1 | 0 | да | id, number, created_at, budget_item, purpose, currency, requested_amount, approved_amount, base_rate, due_date, priority, comment, approval_status, payment_status, document_status, is_closed, closed_at, close_mode, funding_mode, approved_at, paid_total, refunded_total, recognized_total, offset_total, paid_base, recognized_base, prepaid_base, payable_base, has_over_limit, budget_overrun, idempotency_key, approved_by_id, closed_by_id, company_id, expense_category_id, initiator_id, project_id, responsible_id, supplier_id, additional_request_reason, additional_requested_amount, additional_requested_at, additional_requested_by_id, verification_requested_at, verification_requested_by_id |
+| `requests_payment_request_item` | 11 | да / да | 1 | 0 | **нет** | id, position, name, manufacturer, model, quantity, unit, price, total, company_id, request_id |
+| `requests_supplier_offset` | 7 | да / да | 1 | 2 | да | id, seq, amount, created_at, company_id, entry_id, request_id |
+| `requests_supplier_refund` | 15 | да / да | 1 | 2 | **нет** | id, amount, currency, amount_base, money_account_id, target_kind, must_return_to_cash, received_on, comment, idempotency_key, created_at, company_id, entry_id, received_by_id, request_id |
+| `treasury_cash_reconciliation` | 22 | да / да | 2 | 2 | да | id, day, opening, received, issued, paid, returned, fx_in, fx_out, other_in, other_out, calculated, actual, difference, explanation, status, created_at, is_confidential, idempotency_key, company_id, confirmed_by_id, money_account_id |
+| `treasury_fx_exchange` | 19 | да / да | 2 | 2 | **нет** | id, amount_from, amount_to, actual_rate, carrying_base, realized_difference, fee, fee_currency, exchanged_at, comment, is_confidential, idempotency_key, created_at, company_id, entry_id, fee_entry_id, responsible_id, from_account_id, to_account_id |
+| `treasury_fx_revaluation` | 15 | да / да | 2 | 2 | да | id, as_of, currency, rate, rate_source, rate_date, trigger, gain_total, loss_total, items, created_at, idempotency_key, is_confidential, company_id, created_by_id |
+| `treasury_money_account` | 12 | да / да | 2 | 2 | да | id, kind, name, currency, ledger_code, employee_id, is_confidential, is_active, last_reconciled_at, created_at, company_id, responsible_user_id |
+| `treasury_money_account_balance` | 7 | да / да | 2 | 2 | да | id, balance, balance_base, is_confidential, company_id, money_account_id, updated_entry_id |
+| `treasury_reconciliation_note` | 7 | да / да | 2 | 2 | **нет** | id, text, created_at, is_confidential, author_id, company_id, reconciliation_id |
+| `treasury_reservation` | 12 | да / да | 1 | 2 | да | id, payment_request_id, currency, initial_amount, amount, funding_mode, status, money_account_id, created_at, released_at, company_id, created_by_id |
+| `treasury_reservation_event` | 8 | да / да | 1 | 2 | **нет** | id, delta, reason, entry_id, created_at, company_id, created_by_id, reservation_id |
+| `treasury_transfer` | 31 | да / да | 2 | 2 | да | id, number, kind, to_ceo, from_confidential, to_confidential, currency, amount, amount_base, received_amount, purpose, comment, status, created_at, sent_at, confirmed_at, payment_request_id, is_confidential, idempotency_key, send_key, confirm_key, discrepancy_resolution, resolved_at, company_id, created_by_id, from_account_id, receive_entry_id, receiver_id, send_entry_id, sender_id, to_account_id |
+| `treasury_transfer_hidden_side` | 5 | да / да | 2 | 2 | **нет** | id, company_id, from_account_id, to_account_id, transfer_id |
+
+### 8.3. Расхождения документа и базы
+
+**Таблицы есть в базе, но не описаны в разделах 1–7 (39):** `adjustments_adjustment_request`, `core_company_settings`, `core_idempotency_record`, `core_sequence`, `counterparties_customer`, `counterparties_supplier`, `documents_download_link`, `expenses_category`, `expenses_required_document_rule`, `ledger_history_actual_balance`, `loans_loan`, `loans_operation`, `loans_schedule_line`, `payroll_accrual_reversal`, `payroll_advance`, `payroll_employee`, `payroll_employee_rate`, `payroll_payout_reversal`, `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_timesheet`, `payroll_timesheet_import`, `payroll_timesheet_line`, `projects_budget`, `projects_budget_overrun_approval`, `projects_contract`, `projects_contract_amendment`, `projects_project`, `recurring_occurrence`, `requests_document`, `requests_document_allocation`, `requests_operation_reversal`, `requests_payment`, `requests_payment_request_item`, `requests_supplier_refund`, `treasury_fx_exchange`, `treasury_reconciliation_note`, `treasury_reservation_event`, `treasury_transfer_hidden_side`. Владельцы модулей описывают их назначение; состав колонок — в таблице 8.2.
+
+**Имена из разделов 1–7, которых нет в базе — запланировано на T2/T3, не реализовано (24):** `ai_chat_message`, `ai_chat_session`, `ai_check`, `ai_check_result`, `ai_check_run`, `ai_daily_report`, `ai_extraction`, `ai_finding`, `ai_report`, `ai_request_log`, `ai_run`, `ai_settings`, `ai_usage_daily`, `catalog_merge_proposal`, `catalog_purchase_record`, `director_operation`, `expenses_admin_allocation_method`, `expenses_admin_budget`, `expenses_fixed_asset`, `importer_import_batch`, `notifications_preference`, `notifications_telegram_link`, `receivables_expected_receipt`, `reports_export_job`.
+
+**Имена из разделов 1–7, которых нет в базе — реализовано под другим именем или иначе (19):** `audit_audit_log`, `audit_log`, `core_company_setting`, `identity_login_event`, `identity_membership`, `identity_security_event`, `identity_user_grant`, `payables_supplier_advance`, `payables_supplier_payment_allocation`, `payroll_line`, `payroll_payroll_line`, `payroll_payroll_payout`, `payroll_rate_history`, `payroll_salary_advance`, `receivables_advance_offset`, `requests_assignment`, `requests_request_payment`, `requests_request_refund`, `treasury_incoming_transfer`. Например: строки и выплаты ведомости — `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_advance`, история ставок — `payroll_employee_rate`; оплаты и возвраты заявки — `requests_payment`, `requests_supplier_refund`; журнал аудита — `audit_event`; события входа — `identity_login_attempt`; зачёт аванса заказчика — проводкой `ADVANCE_OFFSET` без отдельной таблицы. Сопоставление каждого имени проверяют владельцы модулей; разделы 2–7 остаются проектными и этим сверкой не переписаны.
+
+Чужие миграции при сверке не менялись. Повторить сверку: создать пустую базу, `manage.py migrate`, выполнить запрос раздела 8 из истории коммита (каталог `pg_tables`, `information_schema.columns`, `pg_policies`, `pg_trigger`).

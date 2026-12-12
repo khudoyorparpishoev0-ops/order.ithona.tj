@@ -30,7 +30,7 @@ interface Operation { date: string; type?: string; operation_type?: string; numb
 
 const enc = encodeURIComponent;
 // Названия отчётов лежат в разделах словаря по ролям; чего в словаре роли нет — показывается текстом сервера.
-const TITLE_SECTIONS = ["reports.titles", "reportsCash.titles", "reportsAcc.titles", "reportsCeo.titles"] as const;
+const TITLE_SECTIONS = ["reports.titles", "reportsCash.titles", "reportsCeo.titles"] as const;
 const NOTE_SECTIONS = ["reports.notes", "reportsCeo.notes"] as const;
 
 function useReportTitle() {
@@ -93,7 +93,8 @@ function Drilldown({ code, line, query, onClose }: { code: string; line: Row; qu
                 columns={[
                   { key: "d", header: t("reports.op.date"), cell: (o) => (o.date.length > 10 ? formatDateTime(o.date, locale) : formatDate(o.date, locale)) },
                   { key: "t", header: t("reports.op.type"), cell: (o) => typeLabel(o) || "—" },
-                  { key: "n", header: t("reports.op.number"), cell: (o) => o.number ?? "—" },
+                  // Идентификатор проводки сервер отдаёт только директору: ссылка на карточку проводки есть только у него.
+                  { key: "n", header: t("reports.op.number"), cell: (o) => (o.entry_id ? <Link className="text-accent underline" data-testid="report-drill-entry" href={`/ledger/entries/${o.entry_id}`}>{o.number}</Link> : o.number ?? "—") },
                   { key: "a", header: t("reports.op.amount"), numeric: true, cell: (o) => <><Amount value={o.amount} /> {o.currency}</> },
                   { key: "c", header: t("reports.op.description"), cell: (o) => o.description || o.account || "—" },
                   { key: "r", header: t("reports.op.request"), cell: (o) => (o.payment_request_id ? <Link className="text-accent underline" href={`/requests/${o.payment_request_id}`}>{t("reports.op.open")}</Link> : "—") },

@@ -1421,16 +1421,12 @@
       "cash-accounts": "Cash report"
     }
   },
-  "reportsAcc": {
-    "titles": {
-      "expense-recognition": "Expenses: recognised vs paid"
-    }
-  },
   "reportsCeo": {
     "titles": {
       "cash-flow": "Cash flow (direct method)",
       "pnl": "Management profit and loss",
-      "balance-sheet": "Management balance sheet"
+      "balance-sheet": "Management balance sheet",
+      "expense-recognition": "Expenses: recognised vs paid"
     },
     "notes": {
       "YEAR_CLOSE": "Year-end closing entries within the period are included in income and expense turnover."

@@ -21,7 +21,8 @@ REPORTS = {r.code: r for r in (
     ReportDef("balance-sheet", "Управленческий баланс", ("CEO",), True),
     ReportDef("cash-accounts", "Отчёт по кассам", ("CEO", "CASHIER"), True),
     ReportDef("accountable", "Отчёт по подотчётным средствам", ("CEO", "CASHIER", "ACCOUNTANT"), False, False),
-    ReportDef("expense-recognition", "Расходы: признано и оплачено", ("CEO", "ACCOUNTANT"), True, False),
+    # RBAC_MATRIX: до решения директора отчёт закрыт всем, кроме CEO (строгий вариант; вопрос — в OPEN_QUESTIONS).
+    ReportDef("expense-recognition", "Расходы: признано и оплачено", ("CEO",), True, False),
 )}
 
 EXPORT_FORMATS = ("XLSX", "PDF")

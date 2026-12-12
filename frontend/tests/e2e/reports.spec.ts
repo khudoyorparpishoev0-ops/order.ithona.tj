@@ -89,6 +89,10 @@ test("отчёты по ролям: кассир видит только сво�
     for (const format of ["XLSX", "PDF"]) expect((await cashier.request.post(`/api/v1/reports/${code}/exports`, { data: { format }, headers: { "X-CSRFToken": csrf } })).status(), `${code} ${format}`).toBe(404);
   }
   // Свой неконфиденциальный отчёт кассир экспортирует без кода подтверждения.
+  await cashier.goto("/reports/cash-accounts");
+  await cashier.getByTestId("report-drill-open-acc-office").click();
+  await expect(cashier.getByTestId("report-drill-rows")).toBeVisible();
+  await expect(cashier.getByTestId("report-drill-entry")).toHaveCount(0);
   await cashier.goto("/reports/accountable");
   await expect(cashier.getByTestId("report-empty")).toBeVisible();
   const download = cashier.waitForEvent("download");
@@ -98,10 +102,16 @@ test("отчёты по ролям: кассир видит только сво�
   const accountant = await (await browser.newContext()).newPage();
   await login(accountant, "ACCOUNTANT");
   await accountant.goto("/reports");
-  await expect(accountant.getByTestId("reports-list")).toHaveAttribute("data-count", "2");
-  await accountant.getByTestId("report-link-expense-recognition").click();
-  await expect(accountant.getByTestId("module-page")).toHaveAttribute("data-page-id", "P-134");
-  expect(await accountant.content()).not.toContain("Отчёт по кассам");
+  // Бухгалтеру «признано и оплачено» закрыт: нет в каталоге, страница и API — «не найдено».
+  await expect(accountant.getByTestId("reports-list")).toHaveAttribute("data-count", "1");
+  await expect(accountant.getByTestId("report-link-expense-recognition")).toHaveCount(0);
+  expect(await accountant.content()).not.toMatch(/Отчёт по кассам|признано и оплачено/);
+  await accountant.goto("/reports/expense-recognition");
+  await expect(accountant.getByTestId("not-found")).toBeVisible();
+  expect((await accountant.request.get("/api/v1/reports/expense-recognition")).status()).toBe(404);
+  await accountant.request.get("/api/v1/auth/csrf");
+  const token = (await accountant.context().cookies()).find((c) => c.name === "csrftoken")?.value ?? "";
+  for (const format of ["XLSX", "PDF"]) expect((await accountant.request.post("/api/v1/reports/expense-recognition/exports", { data: { format }, headers: { "X-CSRFToken": token } })).status(), format).toBe(404);
 
   const requester = await (await browser.newContext()).newPage();
   await login(requester, "REQUESTER");
@@ -128,6 +138,11 @@ test("разделы директора: журнал проводок и кар
   await expect(page.getByTestId("entry-balance")).toHaveAttribute("data-ok", "1");
   // Проводка только читается: команд изменения на странице нет.
   await expect(page.getByTestId("entry-card").getByRole("button")).toHaveCount(0);
+  // Раскрытие строки P&L ведёт к карточке проводки.
+  await page.goto("/reports/pnl");
+  await page.getByTestId("report-drill-open-6010").click();
+  await page.getByTestId("report-drill-entry").click();
+  await expect(page.getByTestId("entry-card")).toBeVisible();
   await page.goto("/ledger/accounts");
   await expect(page.getByTestId("turnover-rows")).toHaveAttribute("data-count", "2");
   await expect(page.getByTestId("turnover-totals")).toHaveAttribute("data-ok", "1");

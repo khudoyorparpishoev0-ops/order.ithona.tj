@@ -16,7 +16,7 @@ const ROLE_OVERRIDES: Record<string, readonly Role[]> = {
   "P-085": ["CEO", "ACCOUNTANT"], "P-086": ["CEO", "ACCOUNTANT"],
   // Отчёты: роли — по серверной матрице (backend/apps/reports/policies.py). Каталог и шаблон отчёта открыты тем, у кого
   // есть хотя бы один отчёт; какой именно отчёт доступен, решает сервер (закрытый — 404, как несуществующий).
-  "P-130": ["CEO", "CASHIER", "ACCOUNTANT"], "P-131": ["CEO", "CASHIER", "ACCOUNTANT"], "P-134": ["CEO", "ACCOUNTANT"],
+  "P-130": ["CEO", "CASHIER", "ACCOUNTANT"], "P-131": ["CEO", "CASHIER", "ACCOUNTANT"],
 };
 /**
  * Страницы, чья волна в карте — T2, но серверная часть уже входит в T1 (замена временных остатков историей — §9.3 канона,

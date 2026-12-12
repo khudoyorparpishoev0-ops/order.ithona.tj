@@ -108,7 +108,7 @@ describe("словарь по ролям", () => {
   });
   it("отчёты, главная книга, аудит, копии, кредиторка: разделы и названия отчётов директора закрыты остальным ролям во всех локалях", () => {
     const ceoOnly = ["reportsCeo", "ledger", "audit", "adminCeo", "payables"];
-    const ceoTexts = /Cash Flow|прибылях и убытках|Управленческий баланс|profit and loss|balance sheet|Тавозуни идоравӣ|Журнал проводок|Журнал аудита|Резервные копии|Кредиторская задолженность/;
+    const ceoTexts = /Cash Flow|признано и оплачено|recognised vs paid|эътирофшуда ва пардохтшуда|прибылях и убытках|Управленческий баланс|profit and loss|balance sheet|Тавозуни идоравӣ|Журнал проводок|Журнал аудита|Резервные копии|Кредиторская задолженность/;
     for (const tree of [ru, en, tg] as Tree[]) {
       for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
         const got = messagesForRole(tree, role);
@@ -117,10 +117,8 @@ describe("словарь по ролям", () => {
       }
       for (const ns of ceoOnly) expect(tree, ns).toHaveProperty(ns);
       expect(messagesForRole(tree, "CASHIER")).toHaveProperty("reportsCash");
-      expect(messagesForRole(tree, "CASHIER")).not.toHaveProperty("reportsAcc");
-      expect(messagesForRole(tree, "ACCOUNTANT")).toHaveProperty("reportsAcc");
       expect(messagesForRole(tree, "ACCOUNTANT")).not.toHaveProperty("reportsCash");
-      for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) for (const ns of ["reports", "reportsCash", "reportsAcc"]) expect(messagesForRole(tree, role), `${role}: ${ns}`).not.toHaveProperty(ns);
+      for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) for (const ns of ["reports", "reportsCash"]) expect(messagesForRole(tree, role), `${role}: ${ns}`).not.toHaveProperty(ns);
     }
   });
   it("директор получает словарь целиком; общие разделы есть у всех", () => {

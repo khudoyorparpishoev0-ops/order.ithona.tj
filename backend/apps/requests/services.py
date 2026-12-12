@@ -352,8 +352,15 @@ def _accountable_outstanding(req) -> Decimal:
 def _mirror_reserve(req, kind, payment, refund_row, entry_id):
     company_id, uid = current_company_id(), current_user_id()
     if kind == "PAYMENT" and payment.source_kind in FUND_KINDS:
+        # D-28: как и при возврате (D-26), резерв восстанавливается только на ту часть сторно, на которую
+        # отток по заявке опустился ниже утверждённой суммы. Сторнированная оплата уже исключена из оттока.
+        spent_after = _fund_spent(req)
+        restore = (max(ZERO, req.approved_amount - spent_after)
+                   - max(ZERO, req.approved_amount - (spent_after + payment.amount)))
+        if restore <= 0:
+            return []
         restored = treasury.restore_reservation(
-            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=payment.amount,
+            company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=restore,
             reason=f"Сторно оплаты по заявке №{req.number}", entry_id=entry_id)
         if restored is None:  # активного резерва нет (заявка открыта повторно) — пересчёт от фактического оттока
             return _reserve(req, allow_unfunded=True)

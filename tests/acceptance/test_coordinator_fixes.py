@@ -101,8 +101,6 @@ def test_d26_reserve_tracks_unpaid_through_refunds(flow):
         assert flow.reserved(rid) == D(want), (amount, flow.reserved(rid), flow.totals(rid))
 
 
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-28: сторно оплаты сверх лимита восстанавливает резерв "
-                                       "на всю сумму сторно, хотя оплачено остаётся ≥ утверждённого")
 def test_d26_reversal_of_over_limit_payment_does_not_restore_reserve(flow):
     rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
     acc = str(flow.w["office"].pk)

@@ -905,7 +905,7 @@ AI **не имеет** доступа к командам этого разде�
 | GET | `/reports` | каталог отчётов роли: `code`, `title`, `confidential`, `uses_period`, `export_formats` | все (у `CHIEF_ENGINEER` и `REQUESTER` список пуст) |
 | GET | `/reports/{code}?date_from=&date_to=&currency=` | отчёт единой формы: `columns`, `rows` (`key`, `label`, `kind` = `SECTION`/`LINE`/`TOTAL`/`MEMO`, `cells`, `drill`), `control` (`reconciled`, `checks`), `notes`; суммы — строками | по матрице, иначе `404` |
 | GET | `/reports/{code}/drilldown?line={key}&…` | операции строки (`drill = true`); чужая и несуществующая строка — одинаковый `404` | по матрице |
-| POST | `/reports/{code}/exports` ⚑ (для грифа «К») | тело `{format: "XLSX", params: {…}}` → файл `.xlsx` в ответе; пишется `reports.exported` в аудит (формат, параметры, число строк, SHA-256) | по матрице |
+| POST | `/reports/{code}/exports` ⚑ (для грифа «К») | тело `{format: "XLSX" | "PDF", params: {…}}` → файл `.xlsx` или `.pdf` в ответе (PDF строится из того же словаря отчёта, внешние ресурсы при рендере не загружаются); пишется `reports.exported` в аудит (формат, параметры, число строк, SHA-256) | по матрице |
 
 Готовые коды: `cash-flow`, `pnl`, `balance-sheet` (только CEO), `cash-accounts` (CEO; кассир — свои кассы), `accountable`
 (CEO; бухгалтер — свой подотчёт; кассир — выданное им и возвращённое ему), `expense-recognition` (CEO; бухгалтер — свои и назначенные заявки).

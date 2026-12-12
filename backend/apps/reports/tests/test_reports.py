@@ -154,7 +154,7 @@ def test_export_by_staff_notifies_ceo_without_figures(env):
 
 def test_unsupported_format_and_bad_params(env):
     client = client_for(env.ceo)
-    resp = client.post(f"{URL}/pnl/exports", {"format": "PDF"}, format="json")
+    resp = client.post(f"{URL}/pnl/exports", {"format": "CSV"}, format="json")
     assert resp.status_code == 400 and resp.json()["error"]["code"] == "format_not_supported"
     assert client.get(f"{URL}/pnl?date_from=2027-13-01").status_code == 400
     assert client.get(f"{URL}/pnl?date_from=2027-02-01&date_to=2027-01-01").status_code == 400
@@ -353,3 +353,57 @@ def test_unreconciled_report_is_marked_and_not_exported(env, monkeypatch):
     assert body["control"]["reconciled"] is False
     resp = client.post(f"{URL}/cash-flow/exports", {"format": "XLSX"}, format="json")
     assert resp.status_code == 409 and resp.json()["error"]["code"] == "report_not_reconciled"
+
+
+# ------------------------------------------------------------------ PDF
+
+@pytest.mark.parametrize("role", ROLES)
+def test_pdf_export_follows_same_permissions(env, role):
+    """PDF идёт тем же путём, что Excel: закрытый отчёт — 404 как неизвестный, файл не формируется."""
+    client = client_for(env.users[role])
+    unknown = client.post(f"{URL}/no-such-report/exports", {"format": "PDF"}, format="json")
+    for code in CODES:
+        resp = client.post(f"{URL}/{code}/exports", {"format": "PDF"}, format="json")
+        if role in EXPECTED[code]:
+            assert resp.status_code == 200, (role, code, resp.content[:200])
+            assert resp["Content-Type"] == "application/pdf" and resp.content.startswith(b"%PDF-")
+            assert resp["Content-Disposition"].endswith('.pdf"') and resp["Cache-Control"] == "no-store"
+        else:
+            assert resp.status_code == 404 and resp.json() == unknown.json(), (role, code)
+            assert b"%PDF" not in resp.content
+    exported = AuditEvent.objects.filter(action="reports.exported", actor_id=env.users[role].pk)
+    assert {e.object_id for e in exported} == {c for c in CODES if role in EXPECTED[c]}
+    assert all(e.data["format"] == "PDF" and len(e.data["sha256"]) == 64 for e in exported)
+
+
+def test_pdf_confidential_needs_fresh_second_factor(env):
+    stale = client_for(env.ceo, fresh_mfa=False)
+    resp = stale.post(f"{URL}/pnl/exports", {"format": "PDF"}, format="json")
+    assert resp.status_code == 403 and resp.json()["error"]["code"] == "mfa_step_up_required"
+    assert not AuditEvent.objects.filter(action="reports.exported").exists()
+
+
+def test_pdf_is_built_from_screen_data_and_escapes_text(env):
+    scenario(env, 5)
+    data = build(env.ceo, "cash-accounts")
+    closing = data["rows"][0]["cells"]["closing"]
+    data["rows"][0]["label"] = "<script>alert(1)</script><img src=\"file:///etc/passwd\">"
+    page = services.render_html(data, company_name="<b>ООО</b>", user_name="a&b")
+    assert "<script>alert" not in page and "<img" not in page and "<b>ООО" not in page
+    assert "&lt;script&gt;" in page and "&lt;b&gt;ООО" in page and "a&amp;b" in page
+    assert f"{closing:,.2f}".replace(",", "\u00a0") in page
+    assert services.render_pdf(data, company_name="ООО", user_name="u").startswith(b"%PDF-")
+
+
+def test_unreconciled_report_is_not_exported_as_pdf(env, monkeypatch):
+    original = selectors.BUILDERS["cash-flow"]
+
+    def broken(params):
+        data = original(params)
+        data["control"]["reconciled"] = False
+        return data
+
+    monkeypatch.setitem(selectors.BUILDERS, "cash-flow", broken)
+    resp = client_for(env.ceo).post(f"{URL}/cash-flow/exports", {"format": "PDF"}, format="json")
+    assert resp.status_code == 409 and resp.json()["error"]["code"] == "report_not_reconciled"
+    assert not AuditEvent.objects.filter(action="reports.exported").exists()

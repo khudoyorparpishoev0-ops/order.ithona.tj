@@ -9,7 +9,8 @@ from apps.reports import policies, services
 
 from .serializers import catalogue_out, report_out
 
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+CONTENT_TYPES = {"XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                 "PDF": "application/pdf"}
 
 
 class Base(APIView):
@@ -39,10 +40,10 @@ class ExportView(Base):
         if report.confidential:  # гриф «К»: нужен свежий второй фактор (REPORTS_SPEC §1.1)
             step_up(request, self)
         params = request.data.get("params") if isinstance(request.data.get("params"), dict) else {}
-        content, filename = services.export(
+        content, filename, fmt = services.export(
             code, params, request.data.get("format", "XLSX"),
             company_name=request.user.company.name, user_name=request.user.full_name or request.user.email)
-        response = HttpResponse(content, content_type=XLSX)
+        response = HttpResponse(content, content_type=CONTENT_TYPES[fmt])
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["Cache-Control"] = "no-store"
         return response

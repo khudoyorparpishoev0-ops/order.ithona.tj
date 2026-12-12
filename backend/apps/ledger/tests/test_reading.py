@@ -8,7 +8,7 @@ from django.db.models import Sum
 from apps.core.context import company_context
 from apps.ledger import selectors
 from apps.ledger.models import EntryLine
-from apps.ledger.services import Line, business_today, reverse_entry
+from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, business_today, reverse_entry
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import as_user, fund, key, make_accounts, set_fx_limits
 from conftest import client_for, make_user
@@ -252,3 +252,65 @@ def test_other_company_sees_nothing(company, ceo, book, other_company):
     assert get(client, "journal-entries").json()["results"] == []
     with company_context(other_company.pk, stranger.pk, "CEO"):
         assert selectors.money_flow(other_company.pk, TODAY, TODAY) == []
+
+
+# --- явный признак конфиденциальности проводки (зарплата конфиденциального сотрудника и т. п.) ----------------
+
+def _hidden_payroll(company, ceo, *, flag=True, k=None):
+    from apps.ledger.services import post_entry
+
+    emp = uid()
+    return post_entry(
+        company_id=company.pk, actor_id=ceo.pk, operation_type="PAYROLL_ACCRUE_OFFICE", entry_date=TODAY,
+        idempotency_key=k or key(), is_confidential=flag,
+        lines=[Line("6020", "DEBIT", D("7777.77"), employee_id=emp, expense_category_id=uid()),
+               Line("2030", "CREDIT", D("7777.77"), employee_id=emp)])
+
+
+def test_explicitly_confidential_entry_is_hidden_from_non_ceo_everywhere(company, ceo, users, book, api_client_for):
+    with as_user(ceo):
+        open_entry = _hidden_payroll(company, ceo, flag=False)
+        entry = _hidden_payroll(company, ceo)
+        ceo_turn = selectors.turnover(company.pk, "6020", TODAY, TODAY)["debit"].amount_base
+        ceo_lines = selectors.account_lines(company.pk, "6020", TODAY, TODAY)
+        ceo_count = selectors.journal(company.pk, account_code="6020").count()
+    assert entry.is_confidential and not open_entry.is_confidential
+    assert set(EntryLine.unscoped.filter(entry=entry).values_list("is_confidential", flat=True)) == {True}
+    # номер — из отдельного ряда: открытая нумерация не выдаёт существование скрытой проводки
+    assert entry.number >= CONFIDENTIAL_NUMBER_BASE > open_entry.number
+    assert ceo_turn == D("15555.54") and ceo_lines["total"] == 2 and ceo_count == 2
+    for role in ROLES[1:]:
+        with as_user(users[role]):
+            assert selectors.turnover(company.pk, "6020", TODAY, TODAY)["debit"].amount_base == D("7777.77")
+            assert selectors.account_balance(company.pk, "2030").amount_base == D("7777.77")
+            lines = selectors.account_lines(company.pk, "6020", TODAY, TODAY)
+            assert lines["total"] == 1 and lines["debit"] == D("7777.77")
+            assert [r["entry_id"] for r in lines["rows"]] == [open_entry.pk]
+            ids = set(selectors.journal(company.pk).values_list("pk", flat=True))
+            assert open_entry.pk in ids and entry.pk not in ids
+            assert selectors.journal(company.pk, account_code="6020").count() == 1
+            assert selectors.entry_with_lines(company.pk, entry.pk) is None
+            chart = {r["code"]: r for r in selectors.chart_with_turnover(company.pk, TODAY, TODAY)}
+            assert chart["6020"]["debit"] == D("7777.77")
+            by = selectors.turnover_by(company.pk, "6020", TODAY, TODAY, "employee_id")
+            assert sum(r["debit"] for r in by) == D("7777.77")
+        assert get(api_client_for(role), f"journal-entries/{entry.pk}").status_code == 404
+    assert get(api_client_for("CEO"), f"journal-entries/{entry.pk}").status_code == 200
+
+
+def test_reversal_inherits_explicit_confidentiality_and_flag_cannot_unhide(company, ceo, users, acc):
+    from apps.adjustments.testing import approved_adjustment
+
+    with as_user(ceo):
+        entry = _hidden_payroll(company, ceo)
+        reversal = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk,
+                                 adjustment_id=approved_adjustment(company, ceo, target_id=entry.pk),
+                                 idempotency_key=key(), reason="тест")
+        # счёт 1010: признак по умолчанию (False) скрытость не снимает
+        home = post(company, ceo, op="OPENING_PROVISIONAL", entry_date=TODAY, lines=[
+            Line("1010", "DEBIT", D("10.00"), money_account_id=acc.home.pk), Line("3090", "CREDIT", D("10.00"))])
+    assert reversal.is_confidential and reversal.number >= CONFIDENTIAL_NUMBER_BASE
+    assert home.is_confidential
+    with as_user(users["ACCOUNTANT"]):
+        assert selectors.account_balance(company.pk, "6020").amount_base == ZERO
+        assert not selectors.journal(company.pk).filter(pk__in=[entry.pk, reversal.pk, home.pk]).exists()

@@ -24,7 +24,7 @@ found=0
 for pattern in "${patterns[@]}" "$generic"; do
   extra=()
   [[ "$pattern" == "$generic" ]] && extra=("${test_paths[@]}")
-  hits=$(git grep -nIiE -e "$pattern" -- . ':!*.lock' ':!*package-lock.json' ':!infra/security/secret_scan.sh' \
+  hits=$(git grep -nIiE -e "$pattern" -- . ':!*.lock' ':!*package-lock.json' ':!infra/security/secret_scan.sh' ':!infra/security/secret_scan.allow' \
          "${extra[@]}" || true)
   if [[ -n "$hits" && -s "$allow" ]]; then
     hits=$(printf '%s\n' "$hits" | grep -vEf <(grep -vE '^\s*(#|$)' "$allow") || true)
@@ -34,6 +34,19 @@ for pattern in "${patterns[@]}" "$generic"; do
     found=1
   fi
 done
+
+# История Git: точные шаблоны ключей во всех коммитах всех веток (удалённый из рабочего дерева ключ
+# остаётся в истории и считается утёкшим). Общий шаблон к истории не применяется (ложные срабатывания).
+if [[ "${SECRET_SCAN_HISTORY:-1}" == "1" ]]; then
+  joined=$(IFS='|'; echo "${patterns[*]}")
+  hist=$(git log --all -p --no-color -E -G"$joined" --format='commit %h' -- . ':!infra/security/secret_scan.sh' \
+         | grep -E -e '^(commit |\+)' | grep -E -e "^commit " -e "$joined" | grep -E -B1 -e "$joined" \
+         | grep -vE -e '^--$' || true)
+  if [[ -n "$hist" ]]; then
+    printf 'в истории Git:\n%s\n' "$hist" | cut -c1-160
+    found=1
+  fi
+fi
 
 # Файлы, которым в репозитории не место.
 bad=$(git ls-files | grep -E '(^|/)\.env(\.[a-z]+)?$|\.pem$|\.key$|\.p12$|\.pfx$|id_rsa|\.age$' | grep -vE '\.env\.example$' || true)

@@ -10,7 +10,8 @@
 #   AGE_RECIPIENT         — публичный ключ age (age1…) или AGE_RECIPIENTS_FILE — файл с ключами
 #   DOCUMENTS_ROOT        — каталог документов (необязательно; если не задан, документы не копируются)
 #   AUDIT_ANCHOR_FILE     — файл внешнего якоря журнала аудита (manage.py audit_anchor export), необязательно
-# Результат: $BACKUP_DIR/fin-backup-<UTC>/ {db.pgc.age, documents.tar.age, audit-anchor.json.age,
+#   FINGERPRINT_FILE      — отпечаток базы (manage.py db_fingerprint): счётчики строк и обороты книги, необязательно
+# Результат: $BACKUP_DIR/fin-backup-<UTC>/ {db.pgc.age, documents.tar.age, audit-anchor.json.age, fingerprint.json.age,
 #            manifest.json, SHA256SUMS}; последняя строка вывода: BACKUP_OK <каталог>
 set -euo pipefail
 umask 077
@@ -75,6 +76,11 @@ if [ -n "${AUDIT_ANCHOR_FILE:-}" ]; then
   encrypt audit-anchor.json < "$AUDIT_ANCHOR_FILE"
 else
   echo "[3/4] якорь журнала аудита: не задан — пропущено"
+fi
+
+if [ -n "${FINGERPRINT_FILE:-}" ]; then
+  echo "[3/4] отпечаток базы"
+  encrypt fingerprint.json < "$FINGERPRINT_FILE"
 fi
 
 echo "[4/4] манифест и контрольные суммы"

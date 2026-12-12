@@ -12,7 +12,20 @@ def discover_api_urls():
     ]
 
 
-urlpatterns = discover_api_urls()
+def healthz(_request):
+    """Проверка живости для контейнера и nginx: только «БД отвечает», без данных и без версии."""
+    from django.db import connection
+    from django.http import JsonResponse
+
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1")
+    except Exception:  # noqa: BLE001 — любая ошибка соединения означает «не готов»
+        return JsonResponse({"status": "unavailable"}, status=503)
+    return JsonResponse({"status": "ok"})
+
+
+urlpatterns = [path("healthz", healthz, name="healthz"), *discover_api_urls()]
 
 if settings.DEBUG:
     from drf_spectacular.views import SpectacularAPIView

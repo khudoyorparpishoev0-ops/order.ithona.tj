@@ -85,7 +85,10 @@ def test_revenue_only_from_work_acceptance_with_automatic_advance_offset(flow):
         D("9000.00"), D("6000.00"), D("0.00"), D("3000.00"))
     assert p["remaining_contract_value"] == D("1000.00")
     # оплата принятых работ гасит дебиторку и не создаёт ни выручки, ни аванса
-    out = _receipt(flow, "3000.00", kind="FINAL", account="bank")
+    # решение №82 (вариант В): при открытой дебиторке распределение задаёт только CEO, автоматики нет
+    _receipt(flow, "3000.00", kind="FINAL", account="bank", expect=422)
+    out = _receipt(flow, "3000.00", kind="FINAL", account="bank", allocations=[
+        {"target": "RECEIVABLE", "contract_id": str(flow.w["contract"].pk), "amount": "3000.00"}])
     assert out["paid_for_accepted_work"] == "3000.00" and out["advance"] == "0.00"
     assert flow.bal("1200") == 0 and flow.bal("2020") == 0 and flow.bal("4010") == D("-9000.00")
     # T-50: деньги получены 9000, выручка 9000 — ничего не посчитано дважды

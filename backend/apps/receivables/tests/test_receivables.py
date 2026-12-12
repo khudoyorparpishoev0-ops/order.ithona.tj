@@ -84,7 +84,12 @@ def test_payment_for_accepted_work_then_excess_becomes_advance(deal):
     accept(deal, "30000.00")
     assert balance(deal, "1200") == D("30000.00")
     fund(deal.ceo, deal.acc.bank, "0.01")
-    row = receipt(deal, "35000.00", kind="PARTIAL", account=deal.acc.bank)
+    with pytest.raises(DomainError) as e:  # решение №82: при открытой дебиторке без явного распределения — отказ
+        receipt(deal, "35000.00", kind="PARTIAL", account=deal.acc.bank)
+    assert e.value.code == "allocation_required"
+    row = receipt(deal, "35000.00", kind="PARTIAL", account=deal.acc.bank, allocations=[
+        {"target": "RECEIVABLE", "contract_id": deal.contract.pk, "amount": D("30000.00")},
+        {"target": "ADVANCE", "contract_id": deal.contract.pk, "amount": D("5000.00")}])
     assert (row.method, row.receivable_part, row.advance_part) == ("NONCASH", D("30000.00"), D("5000.00"))
     # одна проводка на поступление (матрица): Дт деньги / Кт 1200 + Кт 2020 второй строкой
     assert row.payment_entry_id == row.advance_entry_id and row.payment_entry.operation_type == "CUST_PAYMENT"
@@ -258,7 +263,8 @@ def test_overdue_only_for_accepted_work_past_stage_due_date(deal):
         D("20000.00"), D("20000.00"), D("5000.00"))
     assert report["oldest_overdue_due_date"] == late.due_date and report["days_overdue"] == 10
     assert report["remaining_contract_value"] == D("45000.00")  # остаток договора в просрочку не входит
-    receipt(deal, "20000.00", kind="PARTIAL")                   # оплата принятых работ гасит просрочку первой
+    receipt(deal, "20000.00", kind="PARTIAL", allocations=[    # оплата принятых работ гасит просрочку первой
+        {"target": "RECEIVABLE", "contract_id": deal.contract.pk, "amount": D("20000.00")}])
     report = selectors.receivables_report([deal.contract])[0]
     assert (report["overdue"], report["receivable"], report["days_overdue"]) == (D("0.00"), D("25000.00"), 0)
 
@@ -283,3 +289,194 @@ def test_customer_entries_carry_source_and_are_not_reversible_separately(deal):
                                            idempotency_key=key())
         assert "не сторнируются" in str(exc.value)
     assert (balance(deal, "2020"), balance(deal, "1200")) == (D("10000.00"), D("0.00"))
+
+
+# ------------------------------------------------------------------ решение №82: распределение поступления CEO
+
+
+def second_contract(deal, number="Д-2", amount="50000.00"):
+    project = Project.unscoped.create(company=deal.company, code=f"PRJ-{number}", name=f"Объект {number}",
+                                      status="ACTIVE", customer=deal.customer)
+    return Contract.unscoped.create(company=deal.company, project=project, number=number, amount=D(amount))
+
+
+def test_82_no_automatic_allocation_and_summary_shows_debt(deal):
+    acceptance = accept(deal, "30000.00")
+    other = second_contract(deal)
+    with as_ceo(deal):
+        s = services.allocation_summary(deal.customer.pk, "TJS")
+    assert s["allocation_required"] is True and s["total_receivable"] == D("30000.00")
+    row = {c["contract_id"]: c for c in s["contracts"]}[str(deal.contract.pk)]
+    assert row["receivable"] == D("30000.00") and row["project_name"] == deal.project.name
+    assert row["open_acceptances"][0]["work_acceptance_id"] == str(acceptance.pk)
+    assert {c["contract_id"] for c in s["contracts"]} == {str(deal.contract.pk), str(other.pk)}
+    # долг на одном договоре блокирует «автоматический аванс» и по другому договору того же заказчика
+    for contract in (deal.contract, other):
+        with as_ceo(deal), pytest.raises(DomainError) as e:
+            services.register_receipt({"contract_id": contract.pk, "kind": "ADVANCE", "amount": D("100.00"),
+                                       "money_account_id": deal.acc.onhand.pk}, key())
+        assert e.value.code == "allocation_required"
+    assert not CustomerReceipt.unscoped.exists()
+
+
+@pytest.mark.parametrize("plan,code", [
+    ([("RECEIVABLE", "20000.00")], "allocation_sum_mismatch"),                     # меньше поступления
+    ([("RECEIVABLE", "20000.00"), ("ADVANCE", "6000.00")], "allocation_sum_mismatch"),  # больше
+    ([("RECEIVABLE", "25000.00")], "allocation_exceeds_receivable"),              # больше долга
+])
+def test_82_allocation_must_match_receipt_and_debt(deal, plan, code):
+    accept(deal, "20000.00")
+    amount = "25000.00"
+    with as_ceo(deal), pytest.raises(DomainError) as e:
+        services.register_receipt({"contract_id": deal.contract.pk, "kind": "PARTIAL", "amount": D(amount),
+                                   "money_account_id": deal.acc.onhand.pk,
+                                   "allocations": [{"target": t, "contract_id": deal.contract.pk, "amount": D(a)}
+                                                   for t, a in plan]}, key())
+    assert e.value.code == code
+    assert balance(deal, "1200") == D("20000.00") and not CustomerReceipt.unscoped.exists()
+
+
+def test_82_ceo_choices_all_debt_all_advance_split_across_contracts(deal):
+    first = accept(deal, "20000.00")
+    other = second_contract(deal)
+    with as_ceo(deal):
+        services.accept_work({"contract_id": other.pk, "amount": D("10000.00")}, key())
+    # вариант «всё в аванс» при открытом долге — разрешён явным решением
+    adv = receipt(deal, "5000.00", kind="ADVANCE", allocations=[
+        {"target": "ADVANCE", "contract_id": deal.contract.pk, "amount": D("5000.00")}])
+    assert (adv.receivable_part, adv.advance_part) == (D("0.00"), D("5000.00"))
+    assert balance(deal, "1200") == D("20000.00")  # долг не тронут — автоматики нет
+    # частично: долг по приёмке первого договора, долг второго договора и аванс — одной проводкой
+    row = receipt(deal, "33000.00", kind="PARTIAL", allocations=[
+        {"target": "RECEIVABLE", "work_acceptance_id": first.pk, "amount": D("20000.00")},
+        {"target": "RECEIVABLE", "contract_id": other.pk, "amount": D("10000.00")},
+        {"target": "ADVANCE", "contract_id": other.pk, "amount": D("3000.00")}])
+    assert row.payment_entry_id == row.advance_entry_id
+    with as_ceo(deal):
+        lines = sorted((ln.account_code, ln.side, ln.amount_base) for ln in row.payment_entry.lines.all())
+    assert lines == [("1005", "DEBIT", D("33000.00")), ("1200", "CREDIT", D("10000.00")),
+                     ("1200", "CREDIT", D("20000.00")), ("2020", "CREDIT", D("3000.00"))]
+    assert selectors.contract_position(deal.contract.pk).receivable == D("0.00")
+    pos = selectors.contract_position(other.pk)
+    assert (pos.receivable, pos.advance_balance) == (D("0.00"), D("3000.00"))
+    with as_ceo(deal):
+        assert row.allocations.count() == 3
+    from apps.audit.models import AuditEvent
+    with as_ceo(deal):
+        ev = AuditEvent.objects.filter(action="receivables.receipt_registered", object_id=row.pk).get()
+    assert ev.data["decision"] == "CEO_ALLOCATION" and len(ev.data["allocations"]) == 3
+
+
+def test_82_validation_kind_foreign_customer_and_fx(deal):
+    accept(deal, "1000.00")
+    stranger = Customer.unscoped.create(company=deal.company, name="Чужой заказчик")
+    sp = Project.unscoped.create(company=deal.company, code="PRJ-X", name="X", status="ACTIVE", customer=stranger)
+    sc = Contract.unscoped.create(company=deal.company, project=sp, number="Д-X", amount=D("1000.00"))
+    cases = [
+        ({"kind": "ADVANCE", "allocations": [{"target": "RECEIVABLE", "contract_id": deal.contract.pk,
+                                              "amount": D("1000.00")}]}, "kind_mismatch"),
+        ({"kind": "PARTIAL", "allocations": [{"target": "ADVANCE", "contract_id": sc.pk,
+                                              "amount": D("1000.00")}]}, "invalid_allocation"),
+        ({"kind": "PARTIAL", "allocations": [{"target": "BONUS", "contract_id": deal.contract.pk,
+                                              "amount": D("1000.00")}]}, "invalid_allocation"),
+    ]
+    for extra, code in cases:
+        with as_ceo(deal), pytest.raises(DomainError) as e:
+            services.register_receipt({"contract_id": deal.contract.pk, "amount": D("1000.00"),
+                                       "money_account_id": deal.acc.onhand.pk, **extra}, key())
+        assert e.value.code == code, extra
+    from apps.treasury import services as treasury
+    with as_ceo(deal):
+        usd = treasury.create_money_account(company_id=deal.company.pk, actor_id=deal.ceo.pk, kind="CEO_ON_HAND",
+                                            name="USD", currency="USD", responsible_user_id=None)
+    uc = Contract.unscoped.create(company=deal.company, project=deal.project, number="Д-U", amount=D("900.00"),
+                                  currency_id="USD")
+    with as_ceo(deal):
+        services.accept_work({"contract_id": uc.pk, "amount": D("100.00"), "fx_rate": "10.00000000"}, key())
+        with pytest.raises(DomainError) as e:
+            services.register_receipt({"contract_id": uc.pk, "kind": "PARTIAL", "amount": D("100.00"),
+                                       "money_account_id": usd.pk, "fx_rate": "11.00000000", "allocations": [
+                                           {"target": "RECEIVABLE", "contract_id": uc.pk, "amount": D("100.00")}]},
+                                      key())
+        assert e.value.code == "fx_receivable_payment_unsupported"
+        adv, _ = services.register_receipt({"contract_id": uc.pk, "kind": "ADVANCE", "amount": D("100.00"),
+                                            "money_account_id": usd.pk, "fx_rate": "11.00000000", "allocations": [
+                                                {"target": "ADVANCE", "contract_id": uc.pk, "amount": D("100.00")}]},
+                                           key())
+    assert adv.advance_base == D("1100.00")
+
+
+def test_82_idempotent_replay_and_api(deal, api_client_for):
+    accept(deal, "1000.00")
+    ceo = api_client_for("CEO")
+    body = {"kind": "PARTIAL", "amount": "1500.00", "money_account_id": str(deal.acc.onhand.pk), "allocations": [
+        {"target": "RECEIVABLE", "contract_id": str(deal.contract.pk), "amount": "1000.00"},
+        {"target": "ADVANCE", "contract_id": str(deal.contract.pk), "amount": "500.00"}]}
+    head = {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}
+    first = ceo.post("/api/v1/customer-receipts", body, format="json", **head)
+    again = ceo.post("/api/v1/customer-receipts", body, format="json", **head)
+    assert (first.status_code, again.status_code) == (201, 200), first.content
+    assert first.json()["id"] == again.json()["id"] and len(first.json()["allocations"]) == 2
+    assert CustomerReceipt.unscoped.count() == 1 and balance(deal, "1200") == D("0.00")
+    summary = ceo.get(f"/api/v1/customer-receipts/allocation-summary?customer_id={deal.customer.pk}")
+    assert summary.status_code == 200 and summary.json()["total_receivable"] == "0.00"
+    assert summary.json()["contracts"][0]["advance_balance"] == "500.00"
+    missing = ceo.post("/api/v1/customer-receipts", {**body, "allocations": []}, format="json",
+                       HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert missing.status_code == 400  # нет ни договора, ни распределения
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_82_summary_does_not_exist_for_non_ceo(deal, api_client_for, role):
+    accept(deal, "1000.00")
+    client = api_client_for(role)
+    known = client.get(f"/api/v1/customer-receipts/allocation-summary?customer_id={deal.customer.pk}")
+    unknown = client.get(f"/api/v1/customer-receipts/{uuid.uuid4()}")
+    assert known.status_code == unknown.status_code == 404 and known.content == unknown.content
+
+
+@pytest.mark.concurrency
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_82_parallel_allocations_cannot_overpay_debt(deal):
+    import threading
+
+    accept(deal, "1000.00")
+    results, barrier = [], threading.Barrier(4)
+
+    def worker():
+        try:
+            barrier.wait(timeout=10)
+            with as_ceo(deal):
+                services.register_receipt({"contract_id": deal.contract.pk, "kind": "PARTIAL",
+                                           "amount": D("1000.00"), "money_account_id": deal.acc.onhand.pk,
+                                           "allocations": [{"target": "RECEIVABLE", "contract_id": deal.contract.pk,
+                                                            "amount": D("1000.00")}]}, key())
+            results.append("ok")
+        except DomainError as exc:
+            results.append(exc.code)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    [t.start() for t in threads]
+    [t.join(timeout=60) for t in threads]
+    assert sorted(results) == ["allocation_exceeds_receivable"] * 3 + ["ok"], results
+    assert balance(deal, "1200") == D("0.00")
+    with as_ceo(deal):
+        assert CustomerReceipt.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_82_allocations_hidden_from_non_ceo_in_db(deal):
+    accept(deal, "1000.00")
+    receipt(deal, "1000.00", kind="PARTIAL", allocations=[
+        {"target": "RECEIVABLE", "contract_id": deal.contract.pk, "amount": D("1000.00")}])
+    from apps.receivables.models import ReceiptAllocation
+    for role in ROLES:
+        user = deal.users[role]
+        with rls_context(deal.company.pk, user.pk, role):
+            assert ReceiptAllocation.unscoped.count() == 0
+    with rls_context(deal.company.pk, deal.ceo.pk, "CEO"):
+        assert ReceiptAllocation.unscoped.count() == 1
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
+        cur.execute("UPDATE receivables_receipt_allocation SET amount = 1")

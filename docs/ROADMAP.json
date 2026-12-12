@@ -1673,15 +1673,17 @@
    "deps": [
     "A3-05a"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "orch: expenses/payroll/accountable/loans 100 passed обычный и строгий",
+   "commits": [
+    "55a3dbb"
+   ],
    "blocked_reason": "",
    "kind": "code",
    "accepted": false,

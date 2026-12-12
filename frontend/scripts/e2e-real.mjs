@@ -753,15 +753,19 @@ await step("директор проверяет документ: расход �
   expect((await metric(ceo, "paid_without_verified_documents")) === "0.00" && (await metric(ceo, "recognized_unpaid")) === "0.00", `без документов ${await metric(ceo, "paid_without_verified_documents")}, не оплачено ${await metric(ceo, "recognized_unpaid")}`);
   const rec = await (await ceo.request.get(`${BASE}/api/v1${reqPath.replace("/requests/", "/payment-requests/")}/expense-recognitions`)).json();
   expect(rec.results.length === 1 && rec.results[0].amount === "300.00" && rec.results[0].fact_date === today, `признание: ${JSON.stringify(rec.results)}`);
-  // Панель закрытия перезапрашивает close-check после проверки документа; нажатие во время перерисовки
-  // терялось (POST не уходил). Ждём затишья сети и проверяем, что команда действительно отправлена.
-  await ceo.waitForLoadState("networkidle");
+  // D-32: нажимаем сразу, без ожидания затишья сети (панель может ещё перечитывать close-check), и дважды:
+  // команда уходит ровно одна.
   await ceo.locator('[data-testid="close-panel"][data-blockers=""]').waitFor();
+  const closePosts = [];
+  const onClose = (r) => { if (r.method() === "POST" && r.url().endsWith("/close")) closePosts.push(r.url()); };
+  ceo.on("request", onClose);
   const closeSent = ceo.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/close"), { timeout: 30_000 });
-  await ceo.getByTestId("close-request").click();
+  await ceo.getByTestId("close-request").dblclick();
   await closeSent;
   await stepUpIfAsked(ceo, ceoSecret);
   await waitAttr(ceo, "closed", "true");
+  ceo.off("request", onClose);
+  expect(closePosts.length === 1, `команд закрытия: ${closePosts.length}, ожидалась одна`);
   const summary = await (await ceo.request.get(`${BASE}/api/v1/treasury/summary`)).json();
   expect(summary.results.find((r) => r.currency === "TJS").reserved_funded === "0.00", "после закрытия остался резерв");
   await requester.page.goto(`${BASE}${reqPath}`);
@@ -1279,7 +1283,7 @@ await step("дебиторка: поля просрочки приходят с�
   await stepUpIfAsked(ceo, ceoSecret);
   await ceo.locator('[data-testid="receipt-row"][data-amount="100.00"]').waitFor();
 });
-await step("распределение поступления (решение №82): без распределения при долге — allocation_required, сумма ≠ поступлению — allocation_sum_mismatch, частично через окно, повтор ключа — та же запись", async () => {
+await step("распределение поступления (решение №82): без распределения — allocation_required; сумма ≠ поступлению; частично; повтор ключа — та же запись без второй проводки; сверх долга — отказ; всё в погашение; всё в аванс; права кассира и бухгалтера", async () => {
   const headers = async (key) => ({ "X-CSRFToken": await csrfOf(ceo), "Idempotency-Key": key, Referer: `${BASE}/` });
   const post = async (data, key = crypto.randomUUID()) => {
     let res = await ceo.request.post(`${BASE}/api/v1/customer-receipts`, { data, headers: await headers(key) });
@@ -1336,10 +1340,61 @@ await step("распределение поступления (решение �
   // повтор ключа — та же запись, второго поступления нет
   const key = crypto.randomUUID();
   const once = { ...base, kind: "PARTIAL", amount: "10.00", allocations: [{ target: "ADVANCE", contract_id: contract.contract_id, amount: "10.00" }] };
+  const countBefore = (await get("/customer-receipts")).results.length;
   const a = await post(once, key);
+  const advBefore = (await summaryOf()).total_advance_balance;
   const b = await post(once, key);
   const [ja, jb] = [await a.json(), await b.json()];
   expect(a.status() === 201 && b.status() === 200 && ja.id === jb.id, `повтор ключа: ${a.status()} ${b.status()} ${ja.id} ${jb.id}`);
+  const countAfter = (await get("/customer-receipts")).results.length;
+  expect(countAfter === countBefore + 1, `поступлений ${countBefore} → ${countAfter}, ожидалось +1 (повтор без второй записи)`);
+  expect((await summaryOf()).total_advance_balance === advBefore, "повтор ключа изменил сальдо авансов (вторая проводка)");
+  // ошибочная сумма: в погашение больше открытого долга — отказ, ничего не записано
+  const debtNow = (await summaryOf()).contracts.find((c) => c.contract_id === contract.contract_id).receivable;
+  const tooMuch = (Number(debtNow) + 1).toFixed(2);
+  res = await post({ ...base, amount: tooMuch, allocations: [{ target: "RECEIVABLE", contract_id: contract.contract_id, amount: tooMuch }] });
+  expect(res.status() === 422 && (await res.json()).error?.code === "allocation_exceeds_receivable", `погашение сверх долга: ${res.status()} ${await res.text()}`);
+  expect((await get("/customer-receipts")).results.length === countAfter, "отказ создал поступление");
+  // через окно: «всё в погашение» и «всё в аванс» одной кнопкой
+  const viaWindow = async (mode, amount) => {
+    await ceo.goto(`${BASE}/receipts`);
+    const f = ceo.getByTestId("receipt-form");
+    await f.getByLabel("Договор").selectOption(contract.contract_id);
+    await f.getByTestId("receipt-allocation").waitFor();
+    await f.getByLabel("Вид поступления").selectOption("PARTIAL");
+    await f.getByLabel("Счёт зачисления").selectOption({ label: `${ACC.ceo} · Деньги у генерального директора · TJS` });
+    await f.getByLabel("Сумма").fill(amount);
+    await f.getByTestId(`alloc-all-${mode}-${contract.number}`).click();
+    await f.locator('[data-testid="allocation-counter"][data-ok="true"]').waitFor();
+    const s2 = ceo.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/customer-receipts"));
+    await f.getByRole("button", { name: "Зарегистрировать поступление" }).click();
+    const sentBody = (await s2).postDataJSON();
+    await stepUpIfAsked(ceo, ceoSecret);
+    await ceo.locator(`[data-testid="receipt-row"][data-amount="${Number(amount).toFixed(2)}"]`).first().waitFor();
+    return sentBody.allocations;
+  };
+  const d0 = Number((await summaryOf()).contracts.find((c) => c.contract_id === contract.contract_id).receivable);
+  expect(d0 >= 20, `для сценария «всё в погашение» нужен долг ≥ 20, есть ${d0}`);
+  let sentAlloc = await viaWindow("debt", "20");
+  expect(JSON.stringify(sentAlloc) === JSON.stringify([{ target: "RECEIVABLE", contract_id: contract.contract_id, amount: "20.00" }]), `всё в погашение: ${JSON.stringify(sentAlloc)}`);
+  const s1 = await summaryOf();
+  const d1 = Number(s1.contracts.find((c) => c.contract_id === contract.contract_id).receivable);
+  expect(Math.round((d0 - d1) * 100) === 2000, `долг ${d0} → ${d1}, ожидалось −20,00`);
+  const adv1 = Number(s1.total_advance_balance);
+  sentAlloc = await viaWindow("advance", "30");
+  expect(JSON.stringify(sentAlloc) === JSON.stringify([{ target: "ADVANCE", contract_id: contract.contract_id, amount: "30.00" }]), `всё в аванс: ${JSON.stringify(sentAlloc)}`);
+  const s2 = await summaryOf();
+  expect(Number(s2.contracts.find((c) => c.contract_id === contract.contract_id).receivable) === d1, "«всё в аванс» изменило долг");
+  expect(Math.round((Number(s2.total_advance_balance) - adv1) * 100) === 3000, `аванс ${adv1} → ${s2.total_advance_balance}, ожидалось +30,00`);
+  // недостаточные права: кассиру и бухгалтеру экрана, сводки и кнопки нет
+  for (const who of [cashier.page, accountant.page]) {
+    expect((await who.request.get(`${BASE}/receipts`)).status() === 404, "экран поступлений открыт не директору");
+    expect((await apiStatus(who, `/customer-receipts/allocation-summary?customer_id=${customer}&currency=TJS`)) === 404, "сводка распределения открыта не директору");
+    expect((await apiStatus(who, "/customer-receipts")) === 404, "API поступлений открыт не директору");
+    await who.goto(`${BASE}/`);
+    await who.waitForLoadState("domcontentloaded");
+    expect((await who.locator('a[href="/receipts"], [data-testid="receipt-form"]').count()) === 0, "ссылка или форма поступления видна не директору");
+  }
 });
 await step("история 2026: состояние источника остатков, временные остатки, ввод фактического остатка для сверки; остальным ролям раздел не существует", async () => {
   await ceo.goto(`${BASE}/history-2026/opening-source`);

@@ -10,7 +10,8 @@ export interface Column<T> {
 
 export function Table<T>({ caption, columns, rows, rowKey }: { caption: string; columns: readonly Column<T>[]; rows: readonly T[]; rowKey: (row: T) => string }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    // Область с горизонтальной прокруткой доступна с клавиатуры (axe: scrollable-region-focusable) и названа подписью таблицы.
+    <div role="region" aria-label={caption} tabIndex={0} className="overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

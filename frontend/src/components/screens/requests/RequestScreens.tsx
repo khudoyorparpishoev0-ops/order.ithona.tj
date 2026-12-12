@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { registerRequestDocument } from "@/lib/api/upload";
 import { CommandForm, type Field, type Values } from "@/components/data/CommandForm";
@@ -250,23 +250,38 @@ function ApprovePanel({ r, onDone }: { r: Req; onDone: (result: unknown) => void
 
 interface CloseCheck { blockers: string[]; requires_ceo: boolean }
 
-/** Закрытие: препятствия перечисляет сервер; бухгалтер закрывает сам только в пределах лимита, иначе — директор. */
-function ClosePanel({ r, isCeo, onDone }: { r: Req; isCeo: boolean; onDone: () => void }) {
+/**
+ * Закрытие: препятствия перечисляет сервер; бухгалтер закрывает сам только в пределах лимита, иначе — директор.
+ * D-32: панель не пересоздаётся при обновлении карточки, а перечитывает close-check. Нажатие во время
+ * перечитывания не теряется: кнопка показывает ожидание, а команда уходит после ответа сервера — только если
+ * препятствий по-прежнему нет (иначе на экране остаются препятствия). Повторные нажатия второй команды не дают.
+ */
+function ClosePanel({ r, isCeo, onDone, version }: { r: Req; isCeo: boolean; onDone: () => void; version: number }) {
   const t = useTranslations();
-  const { state, reload } = useResource<CloseCheck>(`/payment-requests/${enc(r.id)}/close-check`);
+  const { state, reload, refreshing } = useResource<CloseCheck>(`/payment-requests/${enc(r.id)}/close-check?v=${version}`);
   const cmd = useCommand(onDone);
+  const [pending, setPending] = useState(false);
+  const allowed = (c: CloseCheck) => c.blockers.length === 0 && (isCeo || !c.requires_ceo);
+  const submit = useCallback(() => { void cmd.run("close", `/payment-requests/${enc(r.id)}/close`); }, [cmd, r.id]);
+  useEffect(() => {
+    if (!pending || refreshing) return;
+    setPending(false);
+    if (state.phase === "ready" && allowed(state.data)) submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, refreshing, state]);
+  const click = () => { if (refreshing) setPending(true); else submit(); };
   return (
     <Card title={t("reqOps.close.title")}>
       <Loaded state={state} reload={reload}>
         {(check) => (
-          <div className="flex flex-col gap-2" data-testid="close-panel" data-blockers={check.blockers.join(",")} data-requires-ceo={check.requires_ceo ? "true" : "false"}>
+          <div className="flex flex-col gap-2" data-testid="close-panel" data-blockers={check.blockers.join(",")} data-requires-ceo={check.requires_ceo ? "true" : "false"} data-refreshing={refreshing ? "true" : "false"}>
             {check.blockers.length > 0 ? (
               <ul className="list-disc pl-5 text-sm text-text" data-testid="close-blockers">
                 {check.blockers.map((b) => <li key={b}>{t.has(`reqOps.close.blocker.${b}`) ? t(`reqOps.close.blocker.${b}`) : b}</li>)}
               </ul>
             ) : <p className="text-sm text-text-secondary">{t("reqOps.close.ready")}</p>}
             {!isCeo && check.requires_ceo ? <p className="text-sm text-text-secondary" data-testid="close-requires-ceo">{t("reqOps.close.requiresCeo")}</p> : null}
-            {check.blockers.length === 0 && (isCeo || !check.requires_ceo) ? <div><Button data-testid="close-request" busy={cmd.busy === "close"} onClick={() => void cmd.run("close", `/payment-requests/${enc(r.id)}/close`)}>{t("reqOps.close.submit")}</Button></div> : null}
+            {allowed(check) ? <div><Button data-testid="close-request" data-pending={pending ? "true" : "false"} busy={cmd.busy === "close" || pending} onClick={click}>{t("reqOps.close.submit")}</Button></div> : null}
             <CommandError error={cmd.error} />
           </div>
         )}
@@ -514,7 +529,7 @@ export function RequestCard({ id }: { id: string }) {
               </CommandForm>
             ) : null}
 
-            {open && (isCeo || role === "ACCOUNTANT") ? <ClosePanel key={version} r={r} isCeo={isCeo} onDone={refresh} /> : null}
+            {open && (isCeo || role === "ACCOUNTANT") ? <ClosePanel r={r} isCeo={isCeo} onDone={refresh} version={version} /> : null}
 
             {r.history && r.history.length > 0 ? (
               <Card title={t("req.history")}>

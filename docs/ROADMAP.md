@@ -13,9 +13,9 @@
 
 | Показатель | Готовность |
 |---|---|
-| Платформа в целом | 70 % (39 из 56) |
+| Платформа в целом | 71 % (40 из 56) |
 | T1 — пилот | 94 % (33 из 35) |
-| T2 | 35 % (6 из 17) |
+| T2 | 41 % (7 из 17) |
 | T3 | 0 % (0 из 4) |
 | Дизайн | 0 % (0 из 7) |
 | Тестирование | 42 % (5 из 12) |
@@ -30,14 +30,14 @@
 | Волна | Всего задач с кодом | Реализовано | Проверено координатором | Принято независимо (AGENT-05) |
 |---|---|---|---|---|
 | T1 | 35 | 33 | 33 | 12 |
-| T2 | 17 | 6 | 6 | 4 |
+| T2 | 17 | 7 | 7 | 4 |
 | T3 | 4 | 0 | 0 | 0 |
 
 | Агент | Готовность |
 |---|---|
 | AGENT-01 — Архитектура и безопасность | 89 % (8 из 9) |
 | AGENT-02 — Финансовое ядро | 100 % (7 из 7) |
-| AGENT-03 — Бизнес-финансы | 75 % (12 из 16) |
+| AGENT-03 — Бизнес-финансы | 81 % (13 из 16) |
 | AGENT-04 — Интерфейс | 58 % (7 из 12) |
 | AGENT-05 — AI, аудит, тестирование | 42 % (5 из 12) |
 
@@ -45,9 +45,9 @@
 
 | Статус | Задач |
 |---|---|
-| Готово, проверено | 58 |
+| Готово, проверено | 59 |
 | В работе | 4 |
-| Запланировано | 15 |
+| Запланировано | 14 |
 | Заблокировано | 7 |
 | Сдано агентом, ждёт проверки | 0 |
 
@@ -151,7 +151,7 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | D-06 | Claude Designer: экраны T2 (зарплата, отчёты, календарь, импорт) | DESIGN TRACK | D-05 | — | — | Заблокировано | — | — | — | — |
 | A2-09 | Закрытие и переоткрытие периодов: день, месяц, год | AGENT-02 | GATE-P | — | — | Готово, проверено | да | да | backend: 538 passed под ролью приложения (прогон координатора) | [d3c193b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d3c193b) |
 | A3-04 | payables: закупки в долг, кредиторка | AGENT-03 | GATE-P | — | — | Готово, проверено | да | — | backend: 562 passed (обычный), 563 passed (запросы под ролью приложения) — прогон координатора | [b3fbf80](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/b3fbf80) |
-| A3-05b | Административный бюджет, долгосрочные активы | AGENT-03 | A3-05a | — | — | Запланировано | — | — | — | — |
+| A3-05b | Административный бюджет, долгосрочные активы | AGENT-03 | A3-05a | — | — | Готово, проверено | да | — | orch: expenses/payroll/accountable/loans 100 passed обычный и строгий | [55a3dbb](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/55a3dbb) |
 | A3-06 | payroll: сотрудники, ставки, табели, ведомости, выплаты | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [1a64452](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/1a64452), [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A3-07 | recurring: регулярные платежи, автозаявки | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A3-08 | loans: займы и проценты | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |

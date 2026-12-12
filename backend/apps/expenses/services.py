@@ -73,3 +73,100 @@ def replace_rules(cat, rules):
     audit.record("required_documents.replaced", object_type="expense_category", object_id=cat.pk,
                  data={"before": before, "after": rules})
     return cat
+
+
+# ---------- Административный бюджет (A3-05b, T2) ----------
+# Только план и сравнение с фактом. Блокировки утверждения заявок по административному бюджету нет:
+# правило контроля не утверждено директором (OPEN_QUESTIONS.md, вопрос 102).
+
+def _admin_lines(lines):
+    from decimal import Decimal
+
+    from .models import CategoryKind
+
+    seen, out = set(), []
+    for line in lines:
+        cat = ExpenseCategory.objects.filter(pk=line["category_id"]).first()
+        if cat is None or cat.kind != CategoryKind.ADMINISTRATIVE:
+            raise DomainError("invalid_category", "Категория должна быть административной", status=422)
+        month, amount = int(line["month"]), Decimal(str(line["amount"]))
+        if not 1 <= month <= 12:
+            raise DomainError("invalid_month", "Месяц — от 1 до 12", status=422)
+        if not amount.is_finite() or amount < 0 or amount != amount.quantize(Decimal("0.01")):
+            raise DomainError("invalid_amount", "Сумма — неотрицательная, не более двух знаков", status=422)
+        if (cat.pk, month) in seen:
+            raise DomainError("duplicate_line", "Категория и месяц повторяются", status=422)
+        seen.add((cat.pk, month))
+        out.append({"category": cat, "month": month, "amount": amount})
+    return out
+
+
+def create_admin_budget(year: int, lines: list, idempotency_key: str):
+    from .models import AdminBudget, AdminBudgetLine, AdminBudgetStatus
+
+    _require_ceo()
+    found = AdminBudget.objects.filter(idempotency_key=idempotency_key).first()
+    if found:
+        return found, False
+    if not 2026 <= int(year) <= 2100:
+        raise DomainError("invalid_year", "Недопустимый год", status=422)
+    clean = _admin_lines(lines)
+    with transaction.atomic():
+        if AdminBudget.objects.select_for_update().filter(year=year, status=AdminBudgetStatus.DRAFT).exists():
+            raise DomainError("draft_exists", "На этот год уже есть черновик", status=409)
+        version = (AdminBudget.objects.filter(year=year).order_by("-version").values_list("version", flat=True)
+                   .first() or 0) + 1
+        budget = AdminBudget.objects.create(year=year, version=version, idempotency_key=idempotency_key)
+        for line in clean:
+            AdminBudgetLine.objects.create(budget=budget, **line)
+        audit.record("admin_budget.created", object_type="admin_budget", object_id=budget.pk,
+                     data={"year": year, "version": version})
+    return budget, True
+
+
+def update_admin_budget(budget_id, lines: list):
+    from .models import AdminBudget, AdminBudgetLine, AdminBudgetStatus
+
+    _require_ceo()
+    clean = _admin_lines(lines)
+    with transaction.atomic():
+        budget = AdminBudget.objects.select_for_update().filter(pk=budget_id).first()
+        if budget is None:
+            raise DomainError("not_found", "Не найдено", status=404)
+        if budget.status != AdminBudgetStatus.DRAFT:
+            raise DomainError("budget_not_draft", "Изменять можно только черновик; создайте новую версию", status=409)
+        budget.lines.all().delete()
+        for line in clean:
+            AdminBudgetLine.objects.create(budget=budget, **line)
+        audit.record("admin_budget.updated", object_type="admin_budget", object_id=budget.pk,
+                     data={"lines": len(clean)})
+    return budget
+
+
+def approve_admin_budget(budget_id):
+    from django.utils import timezone
+
+    from apps.core.context import current_user_id
+
+    from .models import AdminBudget, AdminBudgetStatus
+
+    _require_ceo()
+    with transaction.atomic():
+        budget = AdminBudget.objects.select_for_update().filter(pk=budget_id).first()
+        if budget is None:
+            raise DomainError("not_found", "Не найдено", status=404)
+        if budget.status == AdminBudgetStatus.APPROVED:
+            return budget
+        if budget.status != AdminBudgetStatus.DRAFT:
+            raise DomainError("budget_not_draft", "Утвердить можно только черновик", status=409)
+        if not budget.lines.exists():
+            raise DomainError("budget_empty", "В бюджете нет строк", status=422)
+        AdminBudget.objects.filter(year=budget.year, status=AdminBudgetStatus.APPROVED).update(
+            status=AdminBudgetStatus.SUPERSEDED)
+        budget.status, budget.approved_by_id, budget.approved_at = (
+            AdminBudgetStatus.APPROVED, current_user_id(), timezone.now())
+        budget.save(update_fields=["status", "approved_by", "approved_at"])
+        audit.record("admin_budget.approved", object_type="admin_budget", object_id=budget.pk,
+                     data={"year": budget.year, "version": budget.version,
+                           "total": f"{sum(line.amount for line in budget.lines.all()):.2f}"})
+    return budget

@@ -314,3 +314,23 @@ def test_reversal_inherits_explicit_confidentiality_and_flag_cannot_unhide(compa
     with as_user(users["ACCOUNTANT"]):
         assert selectors.account_balance(company.pk, "6020").amount_base == ZERO
         assert not selectors.journal(company.pk).filter(pk__in=[entry.pk, reversal.pk, home.pk]).exists()
+
+
+def test_treasury_payout_and_receipt_pass_confidentiality_through(company, ceo, users, acc):
+    """Выплата зарплаты конфиденциального сотрудника из офисной кассы не видна кассиру даже в своей кассе."""
+    fund(ceo, acc.office, "1000.00")
+    emp = uid()
+    with as_user(ceo):
+        paid = treasury.pay_out_from_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.office.pk, amount=D("300.00"),
+            debit_line=Line("2030", "DEBIT", D("300.00"), employee_id=emp), operation_type="PAYROLL_PAY",
+            entry_date=TODAY, idempotency_key=key(), approved_by_id=ceo.pk, is_confidential=True)
+        got = treasury.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.office.pk, amount=D("50.00"),
+            credit_line=Line("4020", "CREDIT", D("50.00")), operation_type="OTHER_INCOME", entry_date=TODAY,
+            idempotency_key=key(), is_confidential=True)
+    assert paid.is_confidential and got.is_confidential
+    with as_user(users["CASHIER"]):
+        lines = selectors.account_lines(company.pk, "1020", None, None)
+        assert not {paid.pk, got.pk} & {r["entry_id"] for r in lines["rows"]}
+        assert not selectors.journal(company.pk).filter(pk__in=[paid.pk, got.pk]).exists()

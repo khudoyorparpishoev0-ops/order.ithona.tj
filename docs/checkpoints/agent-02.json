@@ -2,8 +2,8 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-12",
-  "current_task": "Волна 8: итоговый прогон",
-  "last_completed_task": "Волна 8: селектор account_lines, exclude_operation_types в оборотах; вторая проверка проводок payroll и receivables (находки в отчёте координатору, код не правился)",
+  "current_task": "нет (ждёт следующей директивы)",
+  "last_completed_task": "Волна 7: API чтения книги и селекторы для reports, extra_credit_lines, строгий режим тестов, явный is_confidential в post_entry и казначействе, проверка проводок payroll/receivables",
   "remaining_tasks": [
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
@@ -16,8 +16,8 @@
     "docs/LEDGER_IMPLEMENTATION_NOTES.md",
     "docs/checkpoints/agent-02.json"
   ],
-  "last_commit": "06a537f (код и заметки); см. git log agent/02-financial-core",
-  "test_results": "полный прогон backend на 06a537f: 542 passed, 1 skipped in 595.95s (0:09:55); ruff: All checks passed!; makemigrations --check: No changes detected. Тесты каталога tests/ (AGENT-05) с этими изменениями не запускались",
+  "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
+  "test_results": "строгий режим (TEST_AS_APP_ROLE=2) ledger+treasury+adjustments на e0675f4: 157 passed in 210.28s; test_reading.py после is_confidential: 15 passed в обычном режиме; полный прогон backend — см. отчёт координатору",
   "known_issues": [
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",

@@ -19,6 +19,7 @@ urlpatterns = [
          name="auth-session-terminate"),
     path("users", views.UserListView.as_view(), name="users"),
     path("users/<uuid:user_id>", views.UserDetailView.as_view(), name="user-detail"),
+    path("users/<uuid:user_id>/login-attempts", views.UserLoginAttemptsView.as_view(), name="user-login-attempts"),
     path("users/<uuid:user_id>/<slug:action>", views.UserActionView.as_view(), name="user-action"),
     path("security/login-attempts", views.LoginAttemptListView.as_view(), name="security-login-attempts"),
 ]

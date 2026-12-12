@@ -87,12 +87,13 @@ def test_failed_command_does_not_consume_key(api_client_for):
 
 
 def test_keys_are_isolated_between_companies(api_client_for, other_ceo, company, other_company):
-    from conftest import client_for
+    from conftest import as_owner, client_for
 
     key = str(uuid.uuid4())
     assert _post(api_client_for("CEO"), {"amount": "1.00"}, key).status_code == 201
     assert _post(client_for(other_ceo), {"amount": "2.00"}, key).status_code == 201
-    assert IdempotencyRecord.unscoped.filter(key=key).count() == 2
+    with as_owner():
+        assert IdempotencyRecord.unscoped.filter(key=key).count() == 2
     with rls.rls_context(company.pk):
         assert IdempotencyRecord.unscoped.filter(key=key).count() == 1
     assert Sequence.unscoped.count() >= 0

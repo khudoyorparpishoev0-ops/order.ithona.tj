@@ -107,6 +107,9 @@ def _mirror_context(execute, sql, params, many, context):
     aborted = conn.connection.info.transaction_status == psycopg.pq.TransactionStatus.INERROR
     if conn.needs_rollback or aborted or getattr(conn, "_fin_in_request", False):
         return execute(sql, params, many, context)
+    if getattr(conn, "_fin_explicit", 0) > 0:
+        # Внутри rls_context контекстом БД управляет само приложение (в том числе пустым — «аноним»).
+        return execute(sql, params, many, context)
     ctx = get_context()
     key = (str(ctx.company_id or ""), str(ctx.user_id or ""), ctx.role or "")
     last = getattr(conn, "_fin_mirrored", None)
@@ -124,10 +127,44 @@ def _mirror_context(execute, sql, params, many, context):
     return execute(sql, params, many, context)
 
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "db_owner(reason): тест намеренно действует как владелец схемы (DDL, отключение триггеров, команды "
+        "развёртывания и обслуживания) — в строгом режиме TEST_AS_APP_ROLE=2 его тело не переводится под fin_app",
+    )
+    if STRICT_APP_ROLE:
+        _track_explicit_rls_context()
+
+
+def _track_explicit_rls_context():
+    """rls_context сам ставит контекст БД; на время его действия зеркалирование теста отключается."""
+    from django.db import connection
+
+    from apps.core import rls
+
+    if getattr(rls, "_fin_tracked", False):
+        return
+    original = rls.company_context
+
+    @contextmanager
+    def tracked(*args, **kwargs):
+        connection._fin_explicit = getattr(connection, "_fin_explicit", 0) + 1
+        try:
+            with original(*args, **kwargs):
+                yield
+        finally:
+            connection._fin_explicit -= 1
+            connection._fin_mirrored = ("?",)  # контекст БД восстановлен приложением — пересинхронизировать
+
+    rls.company_context = tracked
+    rls._fin_tracked = True
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_call(item):
     """Строгий режим: тело теста с БД идёт пользователем сеанса fin_app; фикстуры — под владельцем."""
-    uses_db = STRICT_APP_ROLE and any(
+    uses_db = STRICT_APP_ROLE and item.get_closest_marker("db_owner") is None and any(
         name in item.fixturenames for name in ("db", "transactional_db", "django_db_setup")
     )
     if not uses_db:
@@ -139,6 +176,7 @@ def pytest_runtest_call(item):
     with connection.cursor() as cur:
         cur.execute(f'SET SESSION AUTHORIZATION "{settings.DB_APP_ROLE}"')
     connection._fin_mirrored = None
+    connection._fin_explicit = 0
     default_company = item.funcargs.get("company") if hasattr(item, "funcargs") else None
     connection._fin_default = str(default_company.pk) if getattr(default_company, "pk", None) else None
     connection.execute_wrappers.append(_mirror_context)

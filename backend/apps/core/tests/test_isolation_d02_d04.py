@@ -12,7 +12,7 @@ from apps.core import rls
 from apps.core.models import Company
 from apps.identity import backends
 from apps.identity.models import User
-from conftest import TEST_PASSWORD, make_company, make_user
+from conftest import TEST_PASSWORD, as_owner, make_company, make_user
 
 
 def test_user_and_company_tables_have_forced_rls(db):
@@ -57,7 +57,8 @@ def test_foreign_user_cannot_be_modified_from_company_context(company, ceo, othe
                 cur.execute("INSERT INTO core_company (id, name, short_name, base_currency, is_active, created_at) "
                             "VALUES (%s, 'x', '', 'TJS', true, now())", [uuid.uuid4()])
             cur.execute("ROLLBACK TO SAVEPOINT s")
-    other_ceo.refresh_from_db()
+    with as_owner():
+        other_ceo.refresh_from_db()
     assert other_ceo.full_name != "взлом"
 
 
@@ -76,6 +77,7 @@ def test_email_of_foreign_company_is_reported_as_taken(api_client_for, other_ceo
     assert response.status_code == 409 and response.json()["error"]["code"] == "email_taken"
 
 
+@pytest.mark.db_owner("компании создаёт только владелец схемы")
 def test_company_bootstrap_runs_registered_seeds(db):
     from apps.core import company_bootstrap
     from apps.core.models import CompanySettings
@@ -92,6 +94,7 @@ def test_company_bootstrap_runs_registered_seeds(db):
         company_bootstrap._registry.remove(fn)
 
 
+@pytest.mark.db_owner("проверяет соединение владельца-суперпользователя")
 def test_check_db_security_reports_superuser_connection(db):
     problems = rls.db_role_problems()
     assert any("SUPERUSER" in p for p in problems)  # тесты идут под владельцем-суперпользователем

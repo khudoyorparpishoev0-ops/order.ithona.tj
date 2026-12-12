@@ -5,7 +5,7 @@ from django.db import connection
 from apps.core import rls
 from apps.identity import mfa, sessions
 from apps.identity.models import LoginAttempt, RecoveryCode, TOTPDevice, UserSession
-from conftest import TEST_PASSWORD, client_for, enroll_totp
+from conftest import TEST_PASSWORD, as_owner, client_for, enroll_totp
 
 pytestmark = pytest.mark.django_db
 TABLES = ["identity_login_attempt", "identity_recovery_code", "identity_totp_device", "identity_user_session"]
@@ -28,8 +28,9 @@ def _seed(user):
 
 def test_company_context_sees_only_own_rows(company, ceo, other_ceo):
     _seed(ceo)
-    _seed(other_ceo)
-    LoginAttempt.objects.create(user=None, email="nobody@example.test", stage="PASSWORD", success=False)
+    with as_owner():  # данные чужой компании и «анонимная» попытка — подготовка, не действие приложения
+        _seed(other_ceo)
+        LoginAttempt.objects.create(user=None, email="nobody@example.test", stage="PASSWORD", success=False)
     with rls.rls_context(company.pk, ceo.pk, "CEO"):
         for model in (TOTPDevice, RecoveryCode, UserSession, LoginAttempt):
             owners = set(model.objects.values_list("user_id", flat=True))
@@ -48,8 +49,9 @@ def test_company_context_sees_only_own_rows(company, ceo, other_ceo):
                     "INSERT INTO identity_recovery_code (id, user_id, code_hash, created_at) "
                     "VALUES (gen_random_uuid(), %s, 'forged', now())", [other_ceo.pk])
             cur.execute("ROLLBACK TO SAVEPOINT s")
-    assert TOTPDevice.objects.filter(user=other_ceo).exists()
-    assert not UserSession.objects.filter(user=other_ceo, end_reason="взлом").exists()
+    with as_owner():
+        assert TOTPDevice.objects.filter(user=other_ceo).exists()
+        assert not UserSession.objects.filter(user=other_ceo, end_reason="взлом").exists()
 
 
 def test_anonymous_context_sees_nothing_but_can_log_attempts(company, ceo):
@@ -64,7 +66,8 @@ def test_anonymous_context_sees_nothing_but_can_log_attempts(company, ceo):
             assert cur.fetchone()[0] == 1
             cur.execute("SELECT count(*) FROM fin_auth_session_by_hash('no-such-hash')")
             assert cur.fetchone()[0] == 0
-    assert LoginAttempt.objects.filter(email="nobody@example.test").count() == 1
+    with as_owner():
+        assert LoginAttempt.objects.filter(email="nobody@example.test").count() == 1
 
 
 def test_session_touch_and_idle_end_work_without_company_context(company, ceo, settings):

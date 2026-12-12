@@ -5,6 +5,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -67,6 +68,13 @@ def _digest(dbname):
             "SELECT event_object_table, trigger_name, event_manipulation FROM information_schema.triggers "
             "WHERE trigger_schema = 'public' ORDER BY 1, 2, 3").fetchall()
     return out
+
+
+def _verify_restore(dbname, documents_root, anchor):
+    """manage.py verify_restore в отдельном процессе, подключённом к восстановленной базе."""
+    env = {**os.environ, "DB_NAME": dbname, "DOCUMENTS_ROOT": str(documents_root)}
+    return subprocess.run([sys.executable, "manage.py", "verify_restore", "--anchor", str(anchor)],
+                          cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=120)
 
 
 def test_full_backup_encrypt_restore_cycle(tmp_path, settings):
@@ -135,6 +143,38 @@ def test_full_backup_encrypt_restore_cycle(tmp_path, settings):
         assert source["documents_stored_file"][0] == 2 and source["audit_event"][0] >= 3
         for stored, content in zip(files, (PDF, PNG), strict=True):
             assert (restored_docs / stored.storage_key).read_bytes() == content
+
+        # 5. Сверка восстановленной копии командой verify_restore (в отдельном процессе, на новой базе):
+        #    sha256 каждого файла = запись в базе, цепочка аудита цела, журнал согласован с якорем из копии.
+        restored_anchor = tmp_path / "restored-anchor.json"
+        subprocess.run(["age", "-d", "-i", str(key_file), "-o", str(restored_anchor),
+                        str(backup_dir / "audit-anchor.json.age")], check=True, capture_output=True)
+        check = _verify_restore(restored_db, restored_docs, restored_anchor)
+        assert check.returncode == 0, check.stdout + check.stderr
+        lines = check.stdout.strip().splitlines()
+        assert lines[0] == "documents: checked=2" and "audit anchor: ok" in check.stdout
+        assert lines[-1].startswith("RESTORE_VERIFY_OK files=2 ") and lines[-1].endswith("anchor=ok")
+        (tmp_path / "verify-restore.log").write_text(result.stdout + check.stdout, encoding="utf-8")
+        if os.environ.get("BACKUP_CYCLE_LOG"):
+            shutil.copy(tmp_path / "verify-restore.log", os.environ["BACKUP_CYCLE_LOG"])
+
+        # Порча восстановленного файла, лишний файл и изменённая запись журнала обнаруживаются.
+        victim = restored_docs / files[0].storage_key
+        victim.chmod(0o600)
+        victim.write_bytes(PDF[:-1] + b"X")
+        (restored_docs / "stray.bin").write_bytes(b"x")
+        bad = _verify_restore(restored_db, restored_docs, restored_anchor)
+        assert bad.returncode != 0 and "RESTORE_VERIFY_FAILED" in bad.stderr
+        assert "sha256 не совпадает" in bad.stderr and "stray.bin" in bad.stderr
+        victim.write_bytes(PDF)
+        (restored_docs / "stray.bin").unlink()
+        cfg = connection.settings_dict
+        with psycopg.connect(dbname=restored_db, user=cfg["USER"], password=cfg["PASSWORD"], host=cfg["HOST"],
+                             port=cfg["PORT"], autocommit=True) as conn:
+            conn.execute("ALTER TABLE audit_event DISABLE TRIGGER USER")
+            conn.execute("DELETE FROM audit_event WHERE action = 'test.backup_probe'")
+        cut = _verify_restore(restored_db, restored_docs, restored_anchor)
+        assert cut.returncode != 0 and "якорь" in cut.stderr
 
         # Восстановление поверх существующей базы запрещено.
         again = _run("restore.sh", str(backup_dir), AGE_IDENTITY_FILE=str(key_file), TARGET_DB=restored_db)

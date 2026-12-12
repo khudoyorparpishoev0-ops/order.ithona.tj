@@ -22,6 +22,7 @@ def _age(key, hours):
     os.utime(path, (old, old))
 
 
+@pytest.mark.db_owner("команда обслуживания выполняется владельцем")
 def test_only_old_objects_without_record_are_removed(company, users, other_company, capsys):
     with rls.rls_context(company.pk, users["ACCOUNTANT"].pk, "ACCOUNTANT"):
         live = services.upload(users["ACCOUNTANT"], name="n.pdf", content=PDF).file
@@ -41,6 +42,7 @@ def test_only_old_objects_without_record_are_removed(company, users, other_compa
     assert store.exists(live.storage_key) and StoredFile.unscoped.filter(pk=live.pk).exists()
 
 
+@pytest.mark.db_owner("команда обслуживания выполняется владельцем")
 def test_refuses_to_run_under_role_subject_to_rls(company, users, settings):
     with rls.rls_context(company.pk, users["ACCOUNTANT"].pk, "ACCOUNTANT"):
         live = services.upload(users["ACCOUNTANT"], name="n.pdf", content=PDF).file

@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from apps.audit.models import AuditEvent
 from apps.identity.models import Role, User
 from apps.identity.permissions import DenyByDefault, HasRole, IsCEO
-from conftest import TEST_PASSWORD, make_user
+from conftest import TEST_PASSWORD, as_owner, make_user
 
 pytestmark = pytest.mark.django_db
 
@@ -42,7 +42,8 @@ def test_login_wrong_password_is_uniform_and_audited(anon_client, ceo):
     assert bad.status_code == missing.status_code == 401
     assert bad.data == missing.data
     assert bad.data["error"]["code"] == "invalid_credentials"
-    assert AuditEvent.objects.filter(action="auth.login_failed", company__isnull=True).count() == 2
+    with as_owner():  # системная цепочка (без компании) видна только обслуживанию
+        assert AuditEvent.objects.filter(action="auth.login_failed", company__isnull=True).count() == 2
 
 
 def test_inactive_user_cannot_login(anon_client, users):

@@ -24,11 +24,14 @@ async function totp(email) { // каждый шаг кода принимает�
     if (next <= now + 1) { used.set(email, next); return totpAt(next); } await new Promise((r) => setTimeout(r, 1000)); }
 }
 
-const DEVICES = [["iPhone 13", "phone"], ["Pixel 7", "phone"], ["iPad (gen 7)", "tablet"]];
+// Только движок Chromium с профилями устройств: это ЭМУЛЯЦИЯ размеров, касаний и user-agent, не Safari и не реальные устройства.
+const DEVICES = [["iPhone 13", "phone"], ["Pixel 7", "phone"], ["iPad (gen 7)", "tablet"], ["Galaxy Tab S4", "tablet"],
+  ["Desktop Chrome", "desktop"]];
 const ROLES = [["CEO", "m-ceo", "dashboard-ceo"], ["CASHIER", "m-cash", "dashboard-cashier"],
   ["ACCOUNTANT", "m-acc", "dashboard-accountant"], ["REQUESTER", "m-req", "dashboard-own"]];
 const SECRETS = ["777123.45", "777 123,45", "888234.56", "888 234,56", "Деньги у директора", "Домашняя касса"];
 const browser = await chromium.launch();
+let created = null;
 
 async function login(dev, email) {
   const ctx = await browser.newContext({ ...devices[dev], locale: "ru-RU" });
@@ -108,6 +111,63 @@ await step("Pixel 7: заявитель создаёт заявку с теле�
   await page.waitForURL(/\/requests\/[0-9a-f-]{36}/);
   const after = (await (await page.request.get(`${BASE}/api/v1/payment-requests`)).json()).results.length;
   expect(after === before + 1, `заявок было ${before}, стало ${after}`);
+  created = page.url().match(/[0-9a-f-]{36}/)[0];
+  await ctx.close();
+});
+
+await step("iPhone 13: директор утверждает заявку с телефона", async () => {
+  expect(created, "нет заявки из предыдущего шага");
+  const { ctx, page } = await login("iPhone 13", "m-ceo");
+  await page.goto(`${BASE}/requests/${created}`);
+  const form = page.getByTestId("approve-form");
+  await form.waitFor();
+  const o = await overflow(page); expect(o <= 1, `утверждение: прокрутка ${o}px`);
+  await form.getByRole("button", { name: "Утвердить заявку" }).click();
+  for (let i = 0; i < 40; i++) {
+    const c = await (await page.request.get(`${BASE}/api/v1/payment-requests/${created}`)).json();
+    if (c.approval_status === "APPROVED") break;
+    await page.waitForTimeout(250);
+  }
+  const card = await (await page.request.get(`${BASE}/api/v1/payment-requests/${created}`)).json();
+  expect(card.approval_status === "APPROVED", `статус ${card.approval_status}`);
+  await ctx.close();
+});
+
+await step("Pixel 7: бухгалтер загружает документ к заявке с телефона", async () => {
+  const { ctx, page } = await login("Pixel 7", "m-acc");
+  await page.goto(`${BASE}/requests/${SEED.request}`);
+  const form = page.getByTestId("document-form");
+  await form.waitFor();
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+  await form.getByLabel("Файл").setInputFiles({ name: "nakl.pdf", mimeType: "application/pdf", buffer: pdf });
+  await form.getByLabel("Номер документа").fill("QA-1");
+  const today = new Date().toISOString().slice(0, 10);
+  await form.getByLabel("Дата документа").fill(today);
+  await form.getByLabel("Сумма по этой заявке").fill("100,00");
+  await form.getByRole("button", { name: "Зарегистрировать документ" }).click();
+  let docs = [];
+  for (let i = 0; i < 40 && !docs.length; i++) {
+    const c = await (await page.request.get(`${BASE}/api/v1/payment-requests/${SEED.request}/documents`)).json();
+    docs = c.results ?? [];
+    if (!docs.length) await page.waitForTimeout(250);
+  }
+  expect(docs.length >= 1, "документ не зарегистрирован");
+  const o = await overflow(page); expect(o <= 1, `документ: прокрутка ${o}px`);
+  await ctx.close();
+});
+
+await step("Galaxy Tab S4: бухгалтер — отчёты, уведомления, документы, фильтр заявок без тайн директора", async () => {
+  const { ctx, page } = await login("Galaxy Tab S4", "m-acc");
+  for (const path of ["/reports", "/notifications", "/documents", "/requests?approval_status=APPROVED"]) {
+    const resp = await page.goto(`${BASE}${path}`);
+    await page.waitForLoadState("networkidle");
+    expect(resp.status() < 400, `${path}: ${resp.status()}`);
+    const html = await page.content();
+    for (const s of SECRETS) expect(!html.includes(s), `${path}: видна тайна «${s}»`);
+    const o = await overflow(page); expect(o <= 1, `${path}: прокрутка ${o}px`);
+  }
+  const list = await (await page.request.get(`${BASE}/api/v1/payment-requests?approval_status=APPROVED`)).json();
+  expect(list.results.every((r) => r.approval_status === "APPROVED"), "фильтр списка заявок не работает");
   await ctx.close();
 });
 

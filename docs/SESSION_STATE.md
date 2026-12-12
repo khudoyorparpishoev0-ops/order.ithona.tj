@@ -1,45 +1,44 @@
 # Состояние сессии
 
-Собрано автоматически (`tools/session_state.py`): 12.12.2026 05:21 UTC.
+Собрано автоматически (`tools/session_state.py`): 12.12.2026 12:27 UTC.
 
-- **Этап:** STAGE 1 — разработка T1
-- **Координатор сейчас:** STAGE 1: интеграция всех веток, исправлены D-19/D-22/D-24/D-26, полная проверка пройдена; агенты на лимите модели
-- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `a4ad63f`
-- **Незакоммиченное в интеграционном каталоге:** 4 файлов
+- **Этап:** STAGE 1 — разработка T1 (решения директора №82–84 от 12.12.2026 реализованы и приняты)
+- **Координатор сейчас:** Приёмка STAGE 1: решения 82–84 реализованы и приняты, D-28 исправлен, полная проверка координатора зелёная; T1 ждёт дизайна и сервера
+- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `6c8507b`
+- **Незакоммиченное в интеграционном каталоге:** 9 файлов
 
 ## Агенты
 
 | Агент | Ветка | HEAD | Не слито коммитов | Текущая задача | Последняя завершённая | Следующее действие | Тесты |
 |---|---|---|---|---|---|---|---|
-| AGENT-01 | `agent/01-architecture-security` | `571d5bf` | 0 | нет (пакет 7 завершён) | Пакет 7 | Ждать следующего пакета от координатора | {'normal': '664 passed, 2 skipped in 916.33s (0:15:16)', 'TEST_AS_APP_ROLE=1': '665 passed, 1 skipped in 580.72s (0:09:40)', 'TEST_AS_APP_ROLE=2': '26 failed, 639 passed, 1 skipped in 675.77s (0:11:15) — все 26 в чужих модулях: counterparties 2, expenses 2, ledger 10, notifications 7, projects 3, reports 1, requests 1', 'ruff': 'All checks passed!', 'makemigrations --check': 'No changes detected'} |
-| AGENT-02 | `agent/02-financial-core` | `fefbd1b` | 0 | нет (ждёт следующей директивы) | — | AGENT-04: раскрытие строк P&L/баланса через ledger.selectors.account_lines, P&L с exclude_operation_types=("YEAR_CLOSE",); AGENT-03: CUST_PAYMENT одной проводкой через extra_credit_lines, source_type у поступлений и приёмки | строгий режим (TEST_AS_APP_ROLE=2) ledger+treasury+adjustments на e0675f4: 157 passed in 210.28s; test_reading.py после is_confidential: 15 passed в обычном режиме; полный прогон backend — см. отчёт координатору |
-| AGENT-03 | `agent/03-business-finance` | `fbc3ad6` | 0 | нет (пакет 6 сдан) | A3-08 loans; до него: A3-07 recurring, зарплата (корректировки, импорт табеля), находки второй проверки проводок, строгий режим тестов | после слияния agent/02 с is_confidential — прогнать test_confidential_employee_postings_never_reach_ledger_unmarked; затем A3-05b и обработчик сторно receivables | Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected |
-| AGENT-04 | `agent/04-frontend` | `c0344e0` | 0 | итоговые проверки пакета «отчёты, PDF, разделы директора на API чтения» | PDF-экспорт отчётов (WeasyPrint) на backend; экраны отчётов P-130/P-131/P-134 (выпущены досрочно); журнал проводок, карточка проводки, обороты счетов, журнал аудита, валюты, резервные копии, история входов пользователя; кредиторка P-089 (досрочно); корректировка возврата поставщика (kind=REFUND) в карточке заявки | дождаться решения директора по досрочному выпуску отчётов и кредиторки; затем экраны зарплаты | {'typecheck': 'tsc --noEmit: 0 ошибок', 'lint': 'No ESLint warnings or errors', 'unit': 'Test Files 8 passed (8); Tests 93 passed (93)', 'build': 'Compiled successfully', 'e2e_mock': '55 passed', 'e2e_real': 'e2e-real: 57 passed, 0 failed (база fin_e2e_a04)'} |
-| AGENT-05 | `agent/05-ai-audit-qa` | `348e979` | 0 | None | Независимая приёмка ledger и treasury (AGENT-02): инварианты книги и касс, конкурентность, конфиденциальность 1005/1010, матрица RBAC для identity и treasury; находки D-09…D-18 | После сдачи requests/accountable: страж матрицы укажет новые маршруты — заполнить, проверить №28 и резерв на заявках; после исправлений владельцев снять соответствующие xfail | 12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend |
+| AGENT-01 | `agent/01-architecture-security` | `4069f51` | 0 | нет (пакет 8 завершён) | Пакет 8 | Ждать сервер компании; учения на сервере | {'normal': '727 passed, 2 skipped, 1 warning in 1677.27s (0:27:57)', 'app_role_1': '728 passed, 1 skipped, 1 warning in 1000.11s (0:16:40)', 'strict_2': '734 passed, 1 skipped, 1 warning in 771.38s (0:12:51)', 'tests_dir': '1726 passed, 3 skipped, 17 xfailed in 1781.58s (0:29:41)', 'ruff': 'All checks passed! (после правки длины строки)', 'migrations': 'No changes detected', 'drill': 'RESTORE_VERIFY_OK files=2 chains=1 events=11 anchor=ok; FINGERPRINT_OK tables=77 rows=203; DB_SECURITY_OK; backup 0.5 s, restore+verify 7.4 s', 'secret_scan': 'SECRET_SCAN_OK (дерево + история 215 коммитов)', 'pip_audit': 'No known vulnerabilities found', 'npm_audit': 'found 0 vulnerabilities'} |
+| AGENT-02 | `agent/02-financial-core` | `44bb60a` | 0 | None | Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM | Ждать директив координатора | {'full_normal': '713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)', 'strict_ledger_treasury_adjustments': '169 passed in 449.72s (0:07:29)', 'ruff': 'All checks passed!', 'migrations': 'No changes detected'} |
+| AGENT-03 | `agent/03-business-finance` | `d403a7b` | 0 | нет (пакет №82/№83/№84 сдан) | №82 явное распределение поступления CEO + валютное погашение дебиторки с курсовой разницей (R2); №83 предварительная ведомость; №84 удержание долга по подотчёту | ждать решения координатора / находок AGENT-05 | Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected |
+| AGENT-04 | `agent/04-frontend` | `459c6b7` | 0 | нет (пакет завершён) | M-071 переведено на настоящий контракт AGENT-03: allocations[] + allocation-summary; e2e-real со сценариями №82 | Ждать утверждения дизайна; экраны №83–84 — после согласования досрочного выпуска страниц зарплаты (T2) | {'frontend_build': 'ok', 'lint': 'No ESLint warnings or errors', 'tsc': 'ok', 'vitest': 'Tests 108 passed (108)', 'playwright_mock': '64 passed (1.7m)', 'e2e_real': 'e2e-real: 61 passed, 0 failed', 'backend_reports_notifications': '48 passed', 'backend_strict_a04s': '48 passed'} |
+| AGENT-05 | `agent/05-ai-audit-qa` | `5285396` | 0 | None | повторная независимая приёмка: D-19/22/24/26, payroll/loans/recurring, №82–84, конфиденциальность всех каналов, мобильные e2e | после исправления D-28 и установки pypdf — полный ../tests во всех режимах | 12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend |
 
 ## Задачи в работе и на проверке
 
 - D-01 · Финальные документы Design Track; утверждение промпта и фирменных цветов директором — В работе
 - S1-SYNC · Синхронизация модели, проводок, БД, API и прав с утверждёнными решениями — В работе
 - A1-09 · Production-контур: Nginx, HTTPS, secret scanning, аудит зависимостей — В работе
-- A5-10 · Учения по восстановлению из резервной копии — В работе
 - A4-08 · 16 отчётов, PDF и Excel, платёжный календарь — В работе
 
 ## Последние коммиты интеграционной ветки
 
 ```
-a4ad63f RBAC matrix: D-24 rows now enforced
-13d63d9 Fix D-19: cashier cannot create payment requests (RBAC_MATRIX 3.3)
-c958324 Fix D-22 (issued + paid can exceed approved), D-24 (scan of registered document deletable), D-26 (refund over-restores reserve)
-8bcbcd3 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
-5f06cb7 Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49
-348e979 AGENT-05: acceptance verdict after integration merge (D-22..D-27), RBAC matrix rows for payroll/payables/reports/loans/recurring
-1542078 Merge branch 'claude/magical-pasteur-brkj49' into agent/05-ai-audit-qa
-c0344e0 AGENT-04 package: expense-recognition report CEO-only, notifications on identity selectors/audit hooks, strict-mode tests, ledger drill-down
-b78fe0a OPEN_QUESTIONS: extend 79-80, add questions 81-95 from agent reviews
-6b9cd88 Merge branch 'agent/03-business-finance' into claude/magical-pasteur-brkj49
-b2fd435 Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
-571d5bf A01 package 7: checkpoint with test results
+6c8507b AUDIT_FINDINGS: decisions 82-84 entries marked implemented and independently confirmed
+cdd36b7 AUDIT_FINDINGS: renumber UI finding to D-32
+3a02b6f Fix D-28 (reversal of over-limit payment over-restores reserve); add pypdf dev dependency; D-29 noted
+409d49e Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
+5285396 AGENT-05: test results and checkpoint for re-acceptance
+ee5e58e Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49
+459c6b7 M-071 on the real receipt allocation contract (allocations[], allocation-summary); e2e-real scenarios for decision 82; robust close and export waits
+210501a AGENT-05: decisions 82-84 verified against implementation, attacks on withholding/preliminary sheet, RBAC rows for new routes, concurrency tests isolated
+d403a7b recurring: task lists companies via system_company_ids in SYSTEM context (works under fin_app); test without company ids
+fdb83b4 Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
+4069f51 A01 package 8: checkpoint with test results; ruff line length
+ecbafbf Merge branch 'claude/magical-pasteur-brkj49' into agent/05-ai-audit-qa
 ```
 
 Порядок восстановления — `docs/HANDOVER.md`; ближайшие действия — `docs/NEXT_ACTIONS.md`.

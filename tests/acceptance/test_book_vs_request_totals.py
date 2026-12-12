@@ -88,7 +88,8 @@ def _run(flow, ops):
             _check(flow, each, codes[n], log)
         assert flow.account_balance("office") == office - spent, log
     assert book_is_balanced(flow.company)
-    # занятость бюджета проектной заявки = max(утверждено, оплачено, признано); отменённая/закрытая — max(оплачено, признано)
+    # занятость бюджета проектной заявки = max(утверждено, оплачено, признано);
+    # отменённая/закрытая — max(оплачено, признано)
     t, card = _check(flow, reqs[1], "5010", log), flow.card(reqs[1])
     row = next(r for r in flow.ok("CEO", "GET", f"/projects/{flow.w['project'].pk}/budget-status")["items"]
                if r["budget_item"] == "MATERIALS")

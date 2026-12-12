@@ -263,3 +263,32 @@ def test_one_document_cannot_be_allocated_beyond_its_amount(flow):
     c = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
     flow.call("ACCOUNTANT", "POST", f"/payment-requests/{c}/documents",
               {"source_document_id": src, "amount": "0.01"}, expect=(409, 422))
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="AUDIT_FINDINGS D-24: скан зарегистрированного документа удаляется до проверки, "
+    "после чего расход признаётся по документу без файла",
+)
+def test_scan_of_registered_document_cannot_vanish_before_verification(flow):
+    """ТЗ §14, RBAC «Документы: удалить — никто»: расход нельзя признать по документу, скан которого удалён."""
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    flow.pay(rid, "300.00")
+    doc = flow.register_doc(rid, "300.00", who="ACCOUNTANT")["document"]
+    file_id = doc["files"][0]["id"]
+    deleted = flow.call("ACCOUNTANT", "DELETE", f"/documents/files/{file_id}")
+    if deleted.status_code in (403, 404, 409, 422):
+        return  # удаление запрещено — требование выполнено
+    resp = flow.verify(rid, doc["id"], expect=tuple(range(200, 500)))
+    assert resp.status_code in (409, 422), "расход признан по документу без файла"
+    assert flow.totals(rid)["expense_recognized"] == 0
+
+
+def test_verified_document_scan_is_never_deleted(flow):
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    flow.pay(rid, "300.00")
+    doc = flow.register_doc(rid, "300.00", who="ACCOUNTANT")["document"]
+    flow.verify(rid, doc["id"])
+    for who in ("ACCOUNTANT", "CEO"):
+        flow.call(who, "DELETE", f"/documents/files/{doc['files'][0]['id']}", expect=(403, 404, 409))
+    assert flow.call("CEO", "GET", f"/documents/files/{doc['files'][0]['id']}/content", expect=200).content

@@ -100,8 +100,9 @@ def test_role_access(key, role, api_client_for, users, company):
     finding = entry.get("deviation", {}).get(role)
     if role in entry.get("empty", ()):
         # Раздел роли закрыт; допустимый сегодня ответ — пустой список (ничего не раскрывает), но не данные.
-        assert resp.status_code == 404 or resp.json().get("results") == [], f"{role}: получены данные закрытого раздела"
-        finding = "D-13"
+        is_empty = entry.get("is_empty", lambda data: data.get("results") == [])
+        assert resp.status_code == 404 or is_empty(resp.json()), f"{role}: получены данные закрытого раздела"
+        finding = entry.get("empty_finding", "D-13")
     if finding:
         if problem is None:
             pytest.fail(f"расхождение {finding} устранено — уберите пометку из tests/security/rbac_matrix.py")

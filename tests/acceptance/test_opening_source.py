@@ -30,7 +30,8 @@ def make_backup(root, name="backup-qa-001", *, age_hours=1, database=None, corru
     for fname in (["db.pgc.age"] if with_dump else []) + ["files.tar.age"]:
         data = f"вымышленное содержимое {fname}".encode()
         (folder / fname).write_bytes(data + (b"!" if corrupt else b""))
-        files.append({"name": fname, "size": len(data) + (1 if corrupt else 0), "sha256": hashlib.sha256(data).hexdigest()})
+        size = len(data) + (1 if corrupt else 0)
+        files.append({"name": fname, "size": size, "sha256": hashlib.sha256(data).hexdigest()})
     created = dt.datetime.now(dt.UTC) - dt.timedelta(hours=age_hours)
     manifest = {"format": "fin-backup/1", "database": database or connection.settings_dict["NAME"],
                 "created_at": created.strftime("%Y%m%dT%H%M%SZ"), "files": files}
@@ -215,8 +216,11 @@ def test_history_that_changes_total_balances_is_rolled_back_completely(flow, tmp
     assert state(flow)["mode"] == "PROVISIONAL" and picture(flow, rid) == before
 
 
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-21: контроль замены сверяет остатки по коду счёта и валюте, "
-                                       "а не по каждому денежному счёту — перенос между счетами одного вида проходит")
+@pytest.mark.xfail(
+    strict=True,
+    reason="AUDIT_FINDINGS D-21: контроль замены сверяет остатки по коду счёта и валюте, "
+    "а не по каждому денежному счёту — перенос между счетами одного вида проходит",
+)
 def test_history_cannot_move_money_between_accounts_of_same_kind(flow, tmp_path):
     """Контроль обязан быть по каждому денежному счёту, а не только по коду счёта главной книги:
     история, перекладывающая 700 TJS с одного банковского счёта на другой, меняет остатки обоих счетов."""

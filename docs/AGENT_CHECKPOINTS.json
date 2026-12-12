@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-12T19:37:59+00:00",
- "integration_head": "59efd26",
+ "generated": "2026-12-12T19:44:35+00:00",
+ "integration_head": "f18b849",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
@@ -151,7 +151,7 @@
    "branch": "agent/03-business-finance",
    "head": "55a3dbb",
    "head_subject": "AGENT-03: №84 limit re-read under lock + bypass tests; concurrency tests (accountable, loans); A3-05b admin budget and fixed-asset register (CEO only, RLS); OPEN_QUESTIONS v0.4 unified table, questions 100-102",
-   "ahead_of_integration": "1",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",

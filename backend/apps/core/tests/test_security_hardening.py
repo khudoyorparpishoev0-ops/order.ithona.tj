@@ -182,3 +182,26 @@ def test_production_connects_as_app_role_and_migrates_as_owner():
     assert result.stdout.split() == ["fin_app", "fin_owner", "True"], result.stderr
     refused = _run(["manage.py", "check"], _prod_env(DB_APP_ROLE_LOGIN="0"))
     assert refused.returncode != 0 and "DB_APP_ROLE_LOGIN" in refused.stderr
+
+
+def test_ssl_redirect_switch_behind_nginx_keeps_https_policy():
+    """В контуре compose редирект HTTP→HTTPS делает nginx; backend его не дублирует, остальное — без изменений."""
+    code = ("from django.conf import settings as s; import django; django.setup(); "
+            "print(s.SECURE_SSL_REDIRECT, s.SECURE_HSTS_SECONDS, s.SECURE_PROXY_SSL_HEADER[0], "
+            "s.SESSION_COOKIE_SECURE, s.CSRF_COOKIE_SECURE, s.SECURE_REDIRECT_EXEMPT)")
+    result = _run(["-c", code], _prod_env(DJANGO_SECURE_SSL_REDIRECT="0"))
+    assert result.stdout.split() == ["False", "31536000", "HTTP_X_FORWARDED_PROTO", "True", "True", "['^healthz$']"], (
+        result.stderr)
+
+
+def test_healthz_is_not_redirected_even_with_ssl_redirect_on():
+    """Проверка живости контейнера идёт по http://127.0.0.1:8000/healthz: при включённом редиректе она не 301."""
+    code = ("import django; django.setup(); from django.test import Client; "
+            "from django.conf import settings as s; assert s.SECURE_SSL_REDIRECT; "
+            "c = Client(HTTP_HOST='finance.example.test', raise_request_exception=False); "
+            "print(c.get('/healthz').status_code, c.get('/api/v1/auth/me').status_code)")
+    result = _run(["-c", code], _prod_env())
+    codes = result.stdout.split()
+    assert codes and codes[1] == "301", result.stdout + result.stderr  # остальное по HTTP — редирект на HTTPS
+    # Не редирект; 200 или отказ из-за недоступной в этом процессе БД (учётные данные вымышленные).
+    assert codes[0] != "301" and codes[0] in {"200", "500", "503"}, result.stdout + result.stderr

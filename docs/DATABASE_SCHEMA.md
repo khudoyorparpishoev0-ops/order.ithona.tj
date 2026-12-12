@@ -501,10 +501,983 @@ Object-level правила «свои / назначенные» (бухгал�
 
 ### 8.3. Расхождения документа и базы
 
-**Таблицы есть в базе, но не описаны в разделах 1–7 (39):** `adjustments_adjustment_request`, `core_company_settings`, `core_idempotency_record`, `core_sequence`, `counterparties_customer`, `counterparties_supplier`, `documents_download_link`, `expenses_category`, `expenses_required_document_rule`, `ledger_history_actual_balance`, `loans_loan`, `loans_operation`, `loans_schedule_line`, `payroll_accrual_reversal`, `payroll_advance`, `payroll_employee`, `payroll_employee_rate`, `payroll_payout_reversal`, `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_timesheet`, `payroll_timesheet_import`, `payroll_timesheet_line`, `projects_budget`, `projects_budget_overrun_approval`, `projects_contract`, `projects_contract_amendment`, `projects_project`, `recurring_occurrence`, `requests_document`, `requests_document_allocation`, `requests_operation_reversal`, `requests_payment`, `requests_payment_request_item`, `requests_supplier_refund`, `treasury_fx_exchange`, `treasury_reconciliation_note`, `treasury_reservation_event`, `treasury_transfer_hidden_side`. Владельцы модулей описывают их назначение; состав колонок — в таблице 8.2.
+**(Закрыто 12–13.12.2026 разделом 9: каждая таблица описана в §9.3.)** Таблицы есть в базе, но не были описаны в разделах 1–7 (39): `adjustments_adjustment_request`, `core_company_settings`, `core_idempotency_record`, `core_sequence`, `counterparties_customer`, `counterparties_supplier`, `documents_download_link`, `expenses_category`, `expenses_required_document_rule`, `ledger_history_actual_balance`, `loans_loan`, `loans_operation`, `loans_schedule_line`, `payroll_accrual_reversal`, `payroll_advance`, `payroll_employee`, `payroll_employee_rate`, `payroll_payout_reversal`, `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_timesheet`, `payroll_timesheet_import`, `payroll_timesheet_line`, `projects_budget`, `projects_budget_overrun_approval`, `projects_contract`, `projects_contract_amendment`, `projects_project`, `recurring_occurrence`, `requests_document`, `requests_document_allocation`, `requests_operation_reversal`, `requests_payment`, `requests_payment_request_item`, `requests_supplier_refund`, `treasury_fx_exchange`, `treasury_reconciliation_note`, `treasury_reservation_event`, `treasury_transfer_hidden_side`. Владельцы модулей описывают их назначение; состав колонок — в таблице 8.2.
 
 **Имена из разделов 1–7, которых нет в базе — запланировано на T2/T3, не реализовано (24):** `ai_chat_message`, `ai_chat_session`, `ai_check`, `ai_check_result`, `ai_check_run`, `ai_daily_report`, `ai_extraction`, `ai_finding`, `ai_report`, `ai_request_log`, `ai_run`, `ai_settings`, `ai_usage_daily`, `catalog_merge_proposal`, `catalog_purchase_record`, `director_operation`, `expenses_admin_allocation_method`, `expenses_admin_budget`, `expenses_fixed_asset`, `importer_import_batch`, `notifications_preference`, `notifications_telegram_link`, `receivables_expected_receipt`, `reports_export_job`.
 
-**Имена из разделов 1–7, которых нет в базе — реализовано под другим именем или иначе (19):** `audit_audit_log`, `audit_log`, `core_company_setting`, `identity_login_event`, `identity_membership`, `identity_security_event`, `identity_user_grant`, `payables_supplier_advance`, `payables_supplier_payment_allocation`, `payroll_line`, `payroll_payroll_line`, `payroll_payroll_payout`, `payroll_rate_history`, `payroll_salary_advance`, `receivables_advance_offset`, `requests_assignment`, `requests_request_payment`, `requests_request_refund`, `treasury_incoming_transfer`. Например: строки и выплаты ведомости — `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_advance`, история ставок — `payroll_employee_rate`; оплаты и возвраты заявки — `requests_payment`, `requests_supplier_refund`; журнал аудита — `audit_event`; события входа — `identity_login_attempt`; зачёт аванса заказчика — проводкой `ADVANCE_OFFSET` без отдельной таблицы. Сопоставление каждого имени проверяют владельцы модулей; разделы 2–7 остаются проектными и этим сверкой не переписаны.
+**(Сопоставление — §9.2.)** Имена из разделов 1–7, которых нет в базе — реализовано под другим именем или иначе (19): `audit_audit_log`, `audit_log`, `core_company_setting`, `identity_login_event`, `identity_membership`, `identity_security_event`, `identity_user_grant`, `payables_supplier_advance`, `payables_supplier_payment_allocation`, `payroll_line`, `payroll_payroll_line`, `payroll_payroll_payout`, `payroll_rate_history`, `payroll_salary_advance`, `receivables_advance_offset`, `requests_assignment`, `requests_request_payment`, `requests_request_refund`, `treasury_incoming_transfer`. Например: строки и выплаты ведомости — `payroll_sheet_line`, `payroll_sheet_line_project`, `payroll_advance`, история ставок — `payroll_employee_rate`; оплаты и возвраты заявки — `requests_payment`, `requests_supplier_refund`; журнал аудита — `audit_event`; события входа — `identity_login_attempt`; зачёт аванса заказчика — проводкой `ADVANCE_OFFSET` без отдельной таблицы. Сопоставление каждого имени проверяют владельцы модулей; разделы 2–7 остаются проектными и этим сверкой не переписаны.
 
 Чужие миграции при сверке не менялись. Повторить сверку: создать пустую базу, `manage.py migrate`, выполнить запрос раздела 8 из истории коммита (каталог `pg_tables`, `information_schema.columns`, `pg_policies`, `pg_trigger`).
+
+## 9. Каталог фактических таблиц (AGENT-01, 12–13.12.2026)
+
+Источник истины — модели и миграции интеграционной ветки (чистая база после `migrate --database owner`), а не проектные разделы 2–7: схема под документ **не менялась**. Каталог 9.3 сгенерирован командой `python manage.py db_schema_doc` по каталогу PostgreSQL; тест `backend/apps/core/tests/test_schema_doc.py` падает, если в базе появилась таблица, не описанная здесь. Расхождение с §8 («77 таблиц»): §8 не учитывал таблицы Django и таблицы, добавленные после 12.12 (`payroll_settings`, `payroll_sheet_event`, `payroll_withholding`, `receivables_receipt_allocation` и др.).
+
+### 9.1. Сводная ER-диаграмма фактических таблиц (основные связи)
+
+```mermaid
+erDiagram
+  core_company ||--o{ identity_user : "сотрудники"
+  core_company ||--|| core_company_settings : "настройки"
+  core_company ||--o{ treasury_money_account : "счета"
+  ledger_journal_entry ||--|{ ledger_entry_line : "строки"
+  ledger_account ||--o{ ledger_entry_line : "счёт"
+  treasury_money_account ||--o{ ledger_entry_line : "аналитика"
+  treasury_money_account ||--o{ treasury_transfer : "откуда / куда"
+  treasury_transfer ||--o| treasury_transfer_hidden_side : "скрытая сторона"
+  requests_payment_request ||--|{ requests_payment_request_item : "позиции"
+  requests_payment_request ||--o{ requests_payment : "оплаты"
+  requests_payment_request ||--o{ requests_document_allocation : "документы"
+  requests_document ||--o{ requests_document_allocation : "распределение"
+  requests_document_allocation ||--o| requests_expense_recognition : "признание"
+  requests_payment_request ||--o{ treasury_reservation : "резерв"
+  treasury_reservation ||--o{ treasury_reservation_event : "история"
+  requests_payment_request ||--o{ accountable_issue : "под отчёт"
+  projects_project ||--o{ projects_contract : "договоры"
+  projects_contract ||--o{ projects_contract_stage : "этапы"
+  projects_project ||--o{ projects_budget : "бюджеты"
+  projects_budget ||--|{ projects_budget_line : "статьи"
+  counterparties_customer ||--o{ receivables_customer_receipt : "поступления"
+  receivables_customer_receipt ||--|{ receivables_receipt_allocation : "распределение CEO"
+  projects_contract ||--o{ receivables_work_acceptance : "приёмка"
+  payroll_employee ||--o{ payroll_sheet_line : "строки"
+  payroll_sheet ||--|{ payroll_sheet_line : "ведомость"
+  payroll_sheet ||--o{ payroll_withholding : "удержания"
+  payroll_timesheet ||--|{ payroll_timesheet_line : "табель"
+  adjustments_adjustment_request ||--o| ledger_journal_entry : "сторно"
+  core_company ||--o{ audit_event : "журнал"
+```
+
+### 9.2. Сопоставление проектных имён с фактическими (19 имён из §8.3)
+
+| Имя в проектных разделах 2–7 | Фактически | Пояснение |
+|---|---|---|
+| `audit_audit_log`, `audit_log` | `audit_event` | журнал аудита с хеш-цепочкой по компании, только вставка |
+| `core_company_setting` | `core_company_settings` | одна строка на компанию (лимит закрытия бухгалтером, лимит удержания и т. п.) |
+| `identity_login_event` | `identity_login_attempt` | журнал входов: успех/отказ, IP, устройство; только вставка |
+| `identity_membership` | нет таблицы: `identity_user.company_id` + `identity_user.role` | пользователь принадлежит одной компании и имеет одну роль канона §4 |
+| `identity_security_event` | `audit_event` (действия `security.*`) | отказы доступа, чужие объекты, отказ в документе — в общем журнале аудита |
+| `identity_user_grant` | нет таблицы | права — фиксированная матрица ролей в коде (`policies.py`) + RLS; персональных грантов нет (строгий вариант) |
+| `payables_supplier_advance` | сальдо счёта 1210 по заявке/поставщику в `ledger_entry_line` | единый механизм §9.7: оплата без документа — Дт 1210 |
+| `payables_supplier_payment_allocation` | `requests_supplier_offset` | зачёт Дт 2010 / Кт 1210 в пределах заявки и поставщика |
+| `payroll_line`, `payroll_payroll_line` | `payroll_sheet_line` (+ `payroll_sheet_line_project`) | строка ведомости и её распределение по проектам |
+| `payroll_payroll_payout` | `payroll_payout` (+ `payroll_payout_reversal`) | выплата по ведомости и её сторно |
+| `payroll_rate_history` | `payroll_employee_rate` | история ставок сотрудника |
+| `payroll_salary_advance` | `payroll_advance` | аванс по зарплате (Дт 1220), зачитывается окончательным расчётом (решение №83) |
+| `receivables_advance_offset` | нет таблицы: проводка `ADVANCE_OFFSET` + `receivables_receipt_allocation` | распределение поступления решением CEO (№82); зачёт аванса при приёмке — проводкой |
+| `requests_assignment` | **не реализовано** | явное назначение заявки исполнителю в T1 не делалось; доступ — по роли и объекту |
+| `requests_request_payment` | `requests_payment` | оплата по заявке |
+| `requests_request_refund` | `requests_supplier_refund` (поставщик), `accountable_return` (подотчёт) | возвраты разделены по источнику |
+| `treasury_incoming_transfer` | `treasury_transfer` + `treasury_transfer_hidden_side` | одна передача с двумя сторонами; скрытая сторона (1005/1010) для не-CEO |
+
+### 9.3. Каталог таблиц
+
+Для каждой таблицы: назначение, связи (внешние ключи), ограничения (UNIQUE/CHECK/EXCLUDE), индексы, изоляция (RLS, FORCE, политики), права роли приложения, триггеры защиты. «Права `fin_app`: … DELETE» у журнальных таблиц не означает возможность удаления: проведённые записи защищены триггерами (`*_guard`, `*_immutable`) и запретом TRUNCATE (тест `test_db_protection.py`).
+
+Всего таблиц: **87**.
+
+#### `accountable_issue`
+
+- Назначение: Выдача денег сотруднику под отчёт (Дт 1100 / Кт деньги) по заявке.
+- Модель: `accountable.AccountableIssue`
+- Связи: `company_id` → `core_company`, `employee_id` → `identity_user`, `issued_by_id` → `identity_user`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`acc_issue_idem_unique`, `accountable_issue_company_id_5daa8245`, `accountable_issue_employee_id_801c2176`, `accountable_issue_issued_by_id_baab4593`, `accountable_issue_request_id_d63e2848`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `accountable_return`
+
+- Назначение: Возврат неизрасходованного подотчёта в кассу (Дт деньги / Кт 1100).
+- Модель: `accountable.AccountableReturn`
+- Связи: `company_id` → `core_company`, `employee_id` → `identity_user`, `receiver_id` → `identity_user`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`acc_return_idem_unique`, `accountable_return_company_id_ddfc4ac8`, `accountable_return_employee_id_bb8eb3f4`, `accountable_return_receiver_id_f90e89ed`, `accountable_return_request_id_46728196`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `adjustments_adjustment_request`
+
+- Назначение: Запрос на корректировку. Проведённые операции исправляются только так (канон §1.3), в том числе для CEO.
+- Модель: `adjustments.AdjustmentRequest`
+- Связи: `company_id` → `core_company`, `decided_by_id` → `identity_user`, `requested_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((((decided_by_id IS NULL) AND ((status)::text = 'REQUESTED'::text)) OR ((NOT ((status)::text = 'REQUESTED'::text)) AND (decided_by_id`; CHECK `CHECK ((NOT (reason = ''::text)))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 9 (`adjustment_idem_unique`, `adjustment_number_unique`, `adjustment_one_open_per_target`, `adjustments_adjustment_request_company_id_8a9cc156`, `adjustments_adjustment_request_decided_by_id_88d06542`, `adjustments_adjustment_request_requested_by_id_61f56ead`, `adjustments_company_039c72_idx`, `adjustments_company_e9d792_idx`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `adjustments_adjustment_request_guard`
+
+#### `audit_event`
+
+- Назначение: Журнал аудита. Только вставка: UPDATE/DELETE запрещены триггером БД. Хеш-цепочка по компании.
+- Модель: `audit.AuditEvent`
+- Связи: `company_id` → `core_company`
+- Ограничения: UNIQUE `UNIQUE NULLS NOT DISTINCT (company_id, seq)`
+- Индексы: 4 (`audit_chain_seq_unique`, `audit_event_company_0af037_idx`, `audit_event_company_id_0993d3dd`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `audit_event_immutable`
+
+#### `auth_group`
+
+- Назначение: Groups are a generic way of categorizing users to apply permissions, or some other label, to those users. A user can belong to any number of groups.
+- Модель: `auth.Group`
+- Связи: нет
+- Ограничения: UNIQUE `UNIQUE (name)`
+- Индексы: 3 (`auth_group_name_a6ea08ec_like`, `auth_group_name_key`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `auth_group_permissions`
+
+- Назначение: Служебная связь Django групп и прав; не используется.
+- Модель: `auth.Group_permissions`
+- Связи: `group_id` → `auth_group`, `permission_id` → `auth_permission`
+- Ограничения: UNIQUE `UNIQUE (group_id, permission_id)`
+- Индексы: 4 (`auth_group_permissions_group_id_b120cbf9`, `auth_group_permissions_group_id_permission_id_0cd325b0_uniq`, `auth_group_permissions_permission_id_84c5c92e`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `auth_permission`
+
+- Назначение: The permissions system provides a way to assign permissions to specific users and groups of users.
+- Модель: `auth.Permission`
+- Связи: `content_type_id` → `django_content_type`
+- Ограничения: UNIQUE `UNIQUE (content_type_id, codename)`
+- Индексы: 3 (`auth_permission_content_type_id_2f476e4b`, `auth_permission_content_type_id_codename_01ab375a_uniq`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `core_company`
+
+- Назначение: Компания — граница изоляции данных (`company_id` + RLS во всех бизнес-таблицах).
+- Модель: `core.Company`
+- Связи: нет
+- Индексы: 1
+- Изоляция: без `company_id`; RLS включена, FORCE; политики: `company_isolation` (ALL), `owner_all` (ALL)
+- Права `fin_app`: SELECT
+
+#### `core_company_settings`
+
+- Назначение: Настройки компании. Изменяет только CEO; изменения журналируются вызывающим сервисом.
+- Модель: `core.CompanySettings`
+- Связи: `company_id` → `core_company`
+- Ограничения: CHECK `CHECK ((((fx_exchange_limit_per_operation IS NULL) OR (fx_exchange_limit_per_operation >= (0)::numeric)) AND ((fx_exchange_limit_per_day IS `; CHECK `CHECK ((accountable_report_days >= 0))`; CHECK `CHECK ((accountant_self_close_limit >= (0)::numeric))`; CHECK `CHECK ((budget_warn_threshold_pct >= 0))`; CHECK `CHECK ((transfer_confirm_hours >= 0))`; UNIQUE `UNIQUE (company_id)`
+- Индексы: 2 (`core_company_settings_company_id_key`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `ceo_write_insert` (INSERT), `ceo_write_update` (UPDATE), `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `core_currency`
+
+- Назначение: Справочник валют (TJS — базовая; USD активна; EUR, RUB, CNY, AED — неактивны).
+- Модель: `core.Currency`
+- Связи: нет
+- Индексы: 2 (`core_currency_code_0c3ee469_like`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT
+
+#### `core_fx_rate`
+
+- Назначение: Курс валюты к базовой (TJS). Исторические курсы неизменяемы (триггер БД).
+- Модель: `core.FxRate`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `currency_id` → `core_currency`
+- Ограничения: CHECK `CHECK ((rate > (0)::numeric))`
+- Индексы: 6 (`core_fx_rat_company_5b4f99_idx`, `core_fx_rate_company_id_9736cef7`, `core_fx_rate_created_by_id_3d962283`, `core_fx_rate_currency_id_72401604`, `core_fx_rate_currency_id_72401604_like`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `ceo_write_insert` (INSERT), `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `core_fx_rate_immutable`
+
+#### `core_idempotency_record`
+
+- Назначение: Сохранённый ответ командного POST: (компания, ключ) → отпечаток запроса и ответ.
+- Модель: `core.IdempotencyRecord`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((response_status >= 0))`; UNIQUE `UNIQUE (company_id, key)`
+- Индексы: 4 (`core_idempotency_record_company_id_614b050d`, `core_idempotency_record_created_by_id_71a809a3`, `idempotency_key_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `core_sequence`
+
+- Назначение: Нумератор документов: (компания, ключ, год) → последнее выданное значение.
+- Модель: `core.Sequence`
+- Связи: `company_id` → `core_company`
+- Ограничения: CHECK `CHECK ((year >= 0))`; UNIQUE `UNIQUE (company_id, key, year)`
+- Индексы: 3 (`core_sequence_company_id_ecbd961c`, `sequence_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `counterparties_customer`
+
+- Назначение: Заказчик. Доступ — только CEO (поступления от заказчиков конфиденциальны).
+- Модель: `counterparties.Customer`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`
+- Индексы: 5 (`counterparties_customer_company_id_69870af3`, `counterparties_customer_created_by_id_e71074d3`, `customer_idem_unique`, `customer_name_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `counterparties_supplier`
+
+- Назначение: Поставщик. Задолженность и история закупок считаются модулями payables/requests.
+- Модель: `counterparties.Supplier`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `default_currency_id` → `core_currency`
+- Ограничения: CHECK `CHECK ((payment_terms_days >= 0))`
+- Индексы: 7 (`counterparties_supplier_company_id_4bf83944`, `counterparties_supplier_created_by_id_94070aa5`, `counterparties_supplier_default_currency_id_c2c7eb7c`, `counterparties_supplier_default_currency_id_c2c7eb7c_like`, `supplier_idem_unique`, `supplier_name_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `django_content_type`
+
+- Назначение: Служебный реестр типов моделей Django.
+- Модель: `contenttypes.ContentType`
+- Связи: нет
+- Ограничения: UNIQUE `UNIQUE (app_label, model)`
+- Индексы: 2 (`django_content_type_app_label_model_76bd3d3b_uniq`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `django_migrations`
+
+- Назначение: Журнал применённых миграций Django.
+- Связи: нет
+- Индексы: 1
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `django_session`
+
+- Назначение: Django provides full support for anonymous sessions. The session framework lets you store and retrieve arbitrary data on a per-site-visitor basis. It stores data on the server side and abstracts the sending and receiving of cookies. Cookies contain a session ID -- not the data itself.
+- Модель: `sessions.Session`
+- Связи: нет
+- Индексы: 3 (`django_session_expire_date_a5c62663`, `django_session_session_key_c0390e0f_like`)
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `documents_document`
+
+- Назначение: Первичный документ. После проверки (VERIFIED) реквизиты неизменяемы (триггер БД).
+- Модель: `documents.Document`
+- Связи: `company_id` → `core_company`, `currency_id` → `core_currency`, `supplier_id` → `counterparties_supplier`, `uploaded_by_id` → `identity_user`, `verified_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((NOT (((verification_status)::text = 'VERIFIED'::text) AND confirms_receipt)) OR (received_on IS NOT NULL)))`; CHECK `CHECK (((NOT ((verification_status)::text = 'VERIFIED'::text)) OR ((verified_by_id IS NOT NULL) AND (verified_at IS NOT NULL))))`; CHECK `CHECK (((verification_status)::text = ANY ((ARRAY['REGISTERED'::character varying, 'VERIFIED'::character varying, 'REJECTED'::character vary`; CHECK `CHECK ((total_amount > (0)::numeric))`
+- Индексы: 9 (`documents_d_company_26dc87_idx`, `documents_d_company_489cba_idx`, `documents_document_company_id_a2323c19`, `documents_document_currency_id_08d4bf80`, `documents_document_currency_id_08d4bf80_like`, `documents_document_supplier_id_b7d37066`, `documents_document_uploaded_by_id_cc1ba81a`, `documents_document_verified_by_id_61af1fc4`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `documents_document_guard`
+
+#### `documents_document_allocation`
+
+- Назначение: Распределение суммы документа на объект учёта (заявку). Сумма распределений ≤ суммы документа.
+- Модель: `documents.DocumentAllocation`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `document_id` → `documents_document`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (document_id, target_type, target_id)`
+- Индексы: 6 (`allocation_target_unique`, `documents_d_company_2bd7b9_idx`, `documents_document_allocation_company_id_f58c793c`, `documents_document_allocation_created_by_id_28010a8e`, `documents_document_allocation_document_id_f41f3636`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `documents_allocation_check`
+
+#### `documents_download_link`
+
+- Назначение: Одноразовая короткоживущая ссылка на файл. Хранится только хеш токена; привязана к пользователю.
+- Модель: `documents.DownloadLink`
+- Связи: `company_id` → `core_company`, `file_id` → `documents_stored_file`, `user_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (token_hash)`
+- Индексы: 6 (`documents_download_link_company_id_7a8bc651`, `documents_download_link_file_id_edcb3285`, `documents_download_link_token_hash_cab7d964_like`, `documents_download_link_token_hash_key`, `documents_download_link_user_id_1b5d4911`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `documents_stored_file`
+
+- Назначение: Файл в защищённом хранилище. Содержимое неизменяемо; закреплённый (is_locked) файл неудаляем.
+- Модель: `documents.StoredFile`
+- Связи: `company_id` → `core_company`, `document_id` → `documents_document`, `uploaded_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((size > 0))`; UNIQUE `UNIQUE (storage_key)`
+- Индексы: 8 (`documents_s_company_cb9911_idx`, `documents_s_company_fb25d7_idx`, `documents_stored_file_company_id_40fc3edf`, `documents_stored_file_document_id_ae9be80a`, `documents_stored_file_storage_key_f3fc48ab_like`, `documents_stored_file_storage_key_key`, `documents_stored_file_uploaded_by_id_cd969994`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `documents_stored_file_guard`
+
+#### `expenses_category`
+
+- Назначение: Категории административных расходов (аналитика `expense_category_id` счёта 6010).
+- Модель: `expenses.ExpenseCategory`
+- Связи: `company_id` → `core_company`
+- Ограничения: CHECK `CHECK ((sort_order >= 0))`; UNIQUE `UNIQUE (company_id, code)`
+- Индексы: 3 (`expense_category_code_unique`, `expenses_category_company_id_1fffbbbd`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `expenses_required_document_rule`
+
+- Назначение: Строка матрицы обязательных документов (WORKFLOWS.md §5.2). Изменяет только CEO.
+- Модель: `expenses.RequiredDocumentRule`
+- Связи: `category_id` → `expenses_category`, `company_id` → `core_company`
+- Ограничения: UNIQUE `UNIQUE (company_id, category_id, doc_type, payment_form)`
+- Индексы: 4 (`expenses_required_document_rule_category_id_fac37537`, `expenses_required_document_rule_company_id_50dfa098`, `required_doc_rule_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `identity_login_attempt`
+
+- Назначение: Журнал входов: успех и отказ, IP, устройство. Только вставка.
+- Модель: `identity.LoginAttempt`
+- Связи: `user_id` → `identity_user`
+- Индексы: 4 (`identity_lo_created_1fded3_idx`, `identity_lo_user_id_c21ffb_idx`, `identity_login_attempt_user_id_e6a63467`)
+- Изоляция: без `company_id`; RLS включена, FORCE; политики: `attempt_insert` (INSERT), `attempt_select` (SELECT), `owner_all` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `identity_login_attempt_immutable`
+
+#### `identity_recovery_code`
+
+- Назначение: Одноразовый резервный код. Хранится только HMAC-хеш.
+- Модель: `identity.RecoveryCode`
+- Связи: `user_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (code_hash)`
+- Индексы: 4 (`identity_recovery_code_code_hash_664a77cc_like`, `identity_recovery_code_code_hash_key`, `identity_recovery_code_user_id_2eb2542c`)
+- Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `identity_recovery_code_foreign_credentials_guard`
+
+#### `identity_totp_device`
+
+- Назначение: Второй фактор (TOTP). Секрет хранится только в зашифрованном виде (ключ — из окружения).
+- Модель: `identity.TOTPDevice`
+- Связи: `user_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (user_id)`
+- Индексы: 2 (`identity_totp_device_user_id_key`)
+- Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `identity_totp_device_foreign_credentials_guard`
+
+#### `identity_user`
+
+- Назначение: Индивидуальная учётная запись. Суперпользователей и скрытых администраторов нет.
+- Модель: `identity.User`
+- Связи: `company_id` → `core_company`
+- Ограничения: CHECK `CHECK (((role)::text = ANY ((ARRAY['CEO'::character varying, 'CASHIER'::character varying, 'ACCOUNTANT'::character varying, 'CHIEF_ENGINEER'`; UNIQUE `UNIQUE (email)`
+- Индексы: 5 (`identity_user_company_id_d269d59f`, `identity_user_email_65af1202_like`, `identity_user_email_key`, `one_active_ceo`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `owner_all` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `identity_user_foreign_credentials_guard`, `identity_user_write_guard`
+
+#### `identity_user_session`
+
+- Назначение: Учёт сессий: список, принудительное завершение, тайм-аут бездействия. Ключ сессии — только хеш.
+- Модель: `identity.UserSession`
+- Связи: `user_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (key_hash)`
+- Индексы: 5 (`identity_us_user_id_2e6852_idx`, `identity_user_session_key_hash_166ad70a_like`, `identity_user_session_key_hash_key`, `identity_user_session_user_id_48b38a12`)
+- Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `identity_user_session_foreign_credentials_guard`
+
+#### `ledger_account`
+
+- Назначение: План счетов компании (канон `CLAUDE.md` §5, 1005…6090).
+- Модель: `ledger.Account`
+- Связи: `company_id` → `core_company`
+- Ограничения: UNIQUE `UNIQUE (company_id, code)`
+- Индексы: 3 (`ledger_account_code_unique`, `ledger_account_company_id_0dba66aa`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `ledger_account_guard`, `ledger_account_immutable`
+
+#### `ledger_entry_line`
+
+- Назначение: Строка проводки: счёт, дебет/кредит, валюта, сумма, сумма в TJS, курс, аналитики; неизменяема.
+- Модель: `ledger.EntryLine`
+- Связи: `account_id` → `ledger_account`, `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`
+- Ограничения: CHECK `CHECK (((amount > (0)::numeric) OR (amount_base > (0)::numeric)))`; CHECK `CHECK (((amount >= (0)::numeric) AND (amount_base >= (0)::numeric)))`; CHECK `CHECK ((fx_rate > (0)::numeric))`; CHECK `CHECK ((line_no >= 0))`; UNIQUE `UNIQUE (entry_id, line_no)`
+- Индексы: 10 (`ledger_entr_company_2754b5_idx`, `ledger_entr_company_4ef0c9_idx`, `ledger_entr_company_85826e_idx`, `ledger_entr_company_8b0748_idx`, `ledger_entr_company_d2ba38_idx`, `ledger_entry_line_account_id_4f720efd`, `ledger_entry_line_company_id_32847494`, `ledger_entry_line_entry_id_0aa98421`, `ledger_line_no_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `ledger_entry_line_balance`, `ledger_entry_line_immutable`, `ledger_entry_line_seal`
+
+#### `ledger_fiscal_period`
+
+- Назначение: Строка появляется при первом закрытии. Отсутствие строки = период открыт.
+- Модель: `ledger.FiscalPeriod`
+- Связи: `closed_by_id` → `identity_user`, `company_id` → `core_company`, `reopened_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((end_date >= start_date))`
+- Индексы: 6 (`ledger_fiscal_period_closed_by_id_d6cd9e94`, `ledger_fiscal_period_company_id_3ef37e01`, `ledger_fiscal_period_reopened_by_id_3bdbee3e`, `ledger_period_account_unique`, `ledger_period_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `ledger_fiscal_period_immutable`
+
+#### `ledger_history_actual_balance`
+
+- Назначение: Фактический остаток статьи на дату сверки истории (31.12.2026), введённый директором: касса, банк, подотчёт, дебиторка, кредиторка. Сам по себе учёт не меняет — расхождение закрывает только явная проводка HISTORY_RECONCILIATION, утверждённая директором (канон §9.3). Сумма — в естественном знаке счёта.
+- Модель: `ledger.HistoryActualBalance`
+- Связи: `company_id` → `core_company`, `entered_by_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE NULLS NOT DISTINCT (company_id, as_of, account_code, currency, money_account_id, counterparty_id, employee_id)`
+- Индексы: 4 (`ledger_history_actual_balance_company_id_36922155`, `ledger_history_actual_balance_entered_by_id_13f918ef`, `ledger_history_actual_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `ledger_journal_entry`
+
+- Назначение: Проводка главной книги: шапка, дата, `fact_date`, `operation_type`, идемпотентность; неизменяема.
+- Модель: `ledger.JournalEntry`
+- Связи: `approved_by_id` → `identity_user`, `company_id` → `core_company`, `created_by_id` → `identity_user`, `reversal_of_id` → `ledger_journal_entry`, `reversed_by_id` → `ledger_journal_entry`
+- Ограничения: CHECK `CHECK ((fiscal_year >= 0))`; UNIQUE `UNIQUE (company_id, fiscal_year, number)`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 11 (`ledger_entry_idem_unique`, `ledger_entry_number_unique`, `ledger_jour_company_5d9d3c_idx`, `ledger_jour_company_6dfd01_idx`, `ledger_jour_company_c02d60_idx`, `ledger_journal_entry_approved_by_id_b8a81d6f`, `ledger_journal_entry_company_id_a5673dee`, `ledger_journal_entry_created_by_id_9632419f`, `ledger_journal_entry_reversal_of_id_b57a8dff`, `ledger_journal_entry_reversed_by_id_03265b43`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `ledger_journal_entry_balance`, `ledger_journal_entry_guard`, `ledger_journal_entry_immutable`
+
+#### `ledger_opening_source`
+
+- Назначение: Единственный источник остатков на 01.01.2027 (канон §9.3): одна строка на компанию.
+- Модель: `ledger.OpeningSource`
+- Связи: `company_id` → `core_company`, `provisional_entry_id` → `ledger_journal_entry`, `switched_by_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (company_id)`
+- Индексы: 5 (`ledger_opening_source_company_id_d01febfa`, `ledger_opening_source_provisional_entry_id_d64fde7d`, `ledger_opening_source_single`, `ledger_opening_source_switched_by_id_20376ce7`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `ledger_opening_source_immutable`
+
+#### `loans_loan`
+
+- Назначение: Денежный заём (полученный): стороны, валюта, сумма, проценты; проводки — через ledger.
+- Модель: `loans.Loan`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((drawn_total <= principal))`; CHECK `CHECK ((interest_paid <= interest_accrued))`; CHECK `CHECK ((principal > (0)::numeric))`; CHECK `CHECK ((principal_repaid <= drawn_total))`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 5 (`loan_idem_unique`, `loan_number_unique`, `loans_loan_company_id_75c14233`, `loans_loan_created_by_id_cbe2b2ae`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `loans_operation`
+
+- Назначение: Фактическая операция по займу. Неизменяема (триггер БД).
+- Модель: `loans.LoanOperation`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `entry_id` → `ledger_journal_entry`, `loan_id` → `loans_loan`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, batch_key, kind)`
+- Индексы: 7 (`loan_accrual_date_unique`, `loan_operation_idem_unique`, `loans_operation_company_id_d6c5d6b9`, `loans_operation_created_by_id_50da04ee`, `loans_operation_entry_id_cc8c2e65`, `loans_operation_loan_id_b407bb18`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `loans_operation_immutable`
+
+#### `loans_schedule_line`
+
+- Назначение: Плановый платёж по договору займа (для платёжного календаря и просрочки).
+- Модель: `loans.LoanScheduleLine`
+- Связи: `company_id` → `core_company`, `loan_id` → `loans_loan`
+- Индексы: 3 (`loans_schedule_line_company_id_06d7d3cd`, `loans_schedule_line_loan_id_f115f7cd`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `notifications_notification`
+
+- Назначение: Внутреннее уведомление. Текст не хранится: клиент собирает его из `kind` и `params` на языке пользователя. В `params` нет сумм, остатков и названий счетов — только номера объектов и коды причин.
+- Модель: `notifications.Notification`
+- Связи: `company_id` → `core_company`, `recipient_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((severity)::text = ANY ((ARRAY['INFO'::character varying, 'WARNING'::character varying, 'CRITICAL'::character varying])::text[])))`
+- Индексы: 5 (`notif_dedup_per_recipient`, `notif_recipient_unread`, `notifications_notification_company_id_b6cbe5b5`, `notifications_notification_recipient_id_d055f3f0`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `recipient_only_delete` (DELETE), `recipient_only_select` (SELECT), `recipient_only_update` (UPDATE)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Триггеры: `notifications_notification_guard`
+
+#### `payroll_accrual_reversal`
+
+- Назначение: Отмена начисления ведомости по утверждённой корректировке: сторно начисления, премий, удержаний и зачёта авансов одной транзакцией; ведомость возвращается в черновик.
+- Модель: `payroll.PayrollAccrualReversal`
+- Связи: `company_id` → `core_company`, `reversed_by_id` → `identity_user`, `sheet_id` → `payroll_sheet`
+- Ограничения: CHECK `CHECK ((accrual_round >= 0))`; UNIQUE `UNIQUE (sheet_id, accrual_round)`
+- Индексы: 5 (`payroll_accrual_reversal_company_id_5e5d8443`, `payroll_accrual_reversal_reversed_by_id_c69d3af8`, `payroll_accrual_reversal_round_unique`, `payroll_accrual_reversal_sheet_id_bfba5f35`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `payroll_accrual_reversal_immutable`
+
+#### `payroll_advance`
+
+- Назначение: Аванс по зарплате до начисления: Дт 1220 / Кт деньги. Не расход.
+- Модель: `payroll.PayrollAdvance`
+- Связи: `company_id` → `core_company`, `employee_id` → `payroll_employee`, `entry_id` → `ledger_journal_entry`, `paid_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((amount > (0)::numeric) AND (offset_total >= (0)::numeric) AND (offset_total <= amount)))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`payroll_advance_company_id_8e8edd0e`, `payroll_advance_employee_id_cf46dca9`, `payroll_advance_entry_id_e739dd21`, `payroll_advance_idem_unique`, `payroll_advance_paid_by_id_f9e7c333`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `payroll_advance_immutable`
+
+#### `payroll_employee`
+
+- Назначение: Сотрудник для расчёта зарплаты: схема оплаты `pay_scheme`, ставки, конфиденциальность.
+- Модель: `payroll.Employee`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `user_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`payroll_employee_company_id_6859da56`, `payroll_employee_created_by_id_670735b4`, `payroll_employee_idem_unique`, `payroll_employee_user_id_ea80fd24`, `payroll_employee_user_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_employee_rate`
+
+- Назначение: Ставка с даты: оклад в месяц (FIXED_MONTHLY) или ставка за день (DAILY_RATE). История неизменяема.
+- Модель: `payroll.EmployeeRate`
+- Связи: `company_id` → `core_company`, `employee_id` → `payroll_employee`, `set_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, employee_id, valid_from)`
+- Индексы: 5 (`payroll_employee_rate_company_id_88cee9dc`, `payroll_employee_rate_employee_id_4eedcda6`, `payroll_employee_rate_set_by_id_6ddaeae9`, `payroll_rate_date_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `payroll_employee_rate_immutable`
+
+#### `payroll_payout`
+
+- Назначение: Выплата по строке ведомости (в т. ч. частичная): Дт 2030 / Кт деньги. Неизменяема.
+- Модель: `payroll.PayrollPayout`
+- Связи: `company_id` → `core_company`, `employee_id` → `payroll_employee`, `entry_id` → `ledger_journal_entry`, `line_id` → `payroll_sheet_line`, `paid_by_id` → `identity_user`, `sheet_id` → `payroll_sheet`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, batch_key, line_id)`
+- Индексы: 8 (`payroll_payout_company_id_4179ed23`, `payroll_payout_employee_id_1121d43a`, `payroll_payout_entry_id_f546397d`, `payroll_payout_idem_unique`, `payroll_payout_line_id_e13e2e13`, `payroll_payout_paid_by_id_0bd21af6`, `payroll_payout_sheet_id_150192c6`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `payroll_payout_immutable`
+
+#### `payroll_payout_reversal`
+
+- Назначение: Сторно выплаты по утверждённой корректировке. Сама выплата неизменяема; строка фиксирует её отмену.
+- Модель: `payroll.PayrollPayoutReversal`
+- Связи: `company_id` → `core_company`, `payout_id` → `payroll_payout`, `reversal_entry_id` → `ledger_journal_entry`, `reversed_by_id` → `identity_user`
+- Ограничения: UNIQUE `UNIQUE (payout_id)`
+- Индексы: 5 (`payroll_payout_reversal_company_id_77585186`, `payroll_payout_reversal_payout_id_key`, `payroll_payout_reversal_reversal_entry_id_8b2e20d6`, `payroll_payout_reversal_reversed_by_id_5d24500b`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `payroll_payout_reversal_immutable`
+
+#### `payroll_settings`
+
+- Назначение: Настройки зарплаты компании. Меняет только CEO (и в БД), изменение — в журнале аудита. `withholding_limit_percent` — законодательный предел удержания из зарплаты, % от начисленного за месяц. Значение вводит CEO после юридической проверки норм РТ; пока не задано, удержание недоступно (№84).
+- Модель: `payroll.PayrollSettings`
+- Связи: `company_id` → `core_company`, `updated_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((withholding_limit_percent IS NULL) OR ((withholding_limit_percent > (0)::numeric) AND (withholding_limit_percent <= (100)::numeric)`; UNIQUE `UNIQUE (company_id)`
+- Индексы: 4 (`payroll_settings_company_id_7eb68116`, `payroll_settings_one_per_company`, `payroll_settings_updated_by_id_9851acc3`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `ceo_write_delete` (DELETE), `ceo_write_insert` (INSERT), `ceo_write_update` (UPDATE), `company_isolation` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_sheet`
+
+- Назначение: Зарплатная ведомость (предварительная и окончательная, решение №83).
+- Модель: `payroll.PayrollSheet`
+- Связи: `accrual_entry_id` → `ledger_journal_entry`, `approved_by_id` → `identity_user`, `bonus_entry_id` → `ledger_journal_entry`, `company_id` → `core_company`, `created_by_id` → `identity_user`, `deduction_entry_id` → `ledger_journal_entry`, `offset_entry_id` → `ledger_journal_entry`
+- Ограничения: CHECK `CHECK ((accrual_round >= 0))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 10 (`payroll_sheet_accrual_entry_id_13c595b6`, `payroll_sheet_approved_by_id_b968d9b0`, `payroll_sheet_bonus_entry_id_48e4bb1d`, `payroll_sheet_company_id_736188e5`, `payroll_sheet_created_by_id_da457fbb`, `payroll_sheet_deduction_entry_id_7ffbe00b`, `payroll_sheet_idem_unique`, `payroll_sheet_number_unique`, `payroll_sheet_offset_entry_id_8947a5e7`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_sheet_event`
+
+- Назначение: История изменений и утверждений ведомости (№83). Видна тем же ролям, что и ведомость; неизменяема.
+- Модель: `payroll.PayrollSheetEvent`
+- Связи: `actor_id` → `identity_user`, `company_id` → `core_company`, `sheet_id` → `payroll_sheet`
+- Индексы: 4 (`payroll_sheet_event_actor_id_a00e638e`, `payroll_sheet_event_company_id_8a77029d`, `payroll_sheet_event_sheet_id_b47be346`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `payroll_sheet_event_immutable`
+
+#### `payroll_sheet_line`
+
+- Назначение: Строка ведомости: начислено, авансы, удержания, к выплате.
+- Модель: `payroll.PayrollLine`
+- Связи: `company_id` → `core_company`, `employee_id` → `payroll_employee`, `sheet_id` → `payroll_sheet`
+- Ограничения: CHECK `CHECK (((accrued >= (0)::numeric) AND (advance_offset >= (0)::numeric) AND (bonus >= (0)::numeric) AND (deduction >= (0)::numeric) AND (paid`; CHECK `CHECK ((accrued >= ((((deduction + advance_offset) + withheld) + paid) - bonus)))`; UNIQUE `UNIQUE (company_id, employee_id, period)`
+- Индексы: 5 (`payroll_line_period_unique`, `payroll_sheet_line_company_id_70db4367`, `payroll_sheet_line_employee_id_a2338fb1`, `payroll_sheet_line_sheet_id_deeef309`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_sheet_line_project`
+
+- Назначение: Распределение начисления производственного сотрудника по объектам (по табелю).
+- Модель: `payroll.PayrollLineProject`
+- Связи: `company_id` → `core_company`, `line_id` → `payroll_sheet_line`, `project_id` → `projects_project`
+- Ограничения: UNIQUE `UNIQUE (line_id, project_id)`
+- Индексы: 5 (`payroll_line_project_unique`, `payroll_sheet_line_project_company_id_90d24931`, `payroll_sheet_line_project_line_id_d1ad664e`, `payroll_sheet_line_project_project_id_abacde67`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_timesheet`
+
+- Назначение: Табель за период (`DRAFT`→`SUBMITTED`→`ACCEPTED`/`RETURNED`).
+- Модель: `payroll.Timesheet`
+- Связи: `accepted_by_id` → `identity_user`, `company_id` → `core_company`, `created_by_id` → `identity_user`, `sheet_id` → `payroll_sheet`
+- Ограничения: UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`payroll_timesheet_accepted_by_id_99e243cb`, `payroll_timesheet_company_id_138b6a4b`, `payroll_timesheet_created_by_id_7984937e`, `payroll_timesheet_sheet_id_cb38e9c6`, `payroll_ts_idem_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_timesheet_import`
+
+- Назначение: Импорт табеля из Excel: один файл (по содержимому) — один табель; повторная загрузка не создаёт дубль.
+- Модель: `payroll.TimesheetImport`
+- Связи: `company_id` → `core_company`, `imported_by_id` → `identity_user`, `timesheet_id` → `payroll_timesheet`
+- Ограничения: CHECK `CHECK ((rows >= 0))`; UNIQUE `UNIQUE (company_id, file_sha256)`
+- Индексы: 5 (`payroll_timesheet_import_company_id_3a9ccd91`, `payroll_timesheet_import_imported_by_id_18f4a84f`, `payroll_timesheet_import_timesheet_id_d2a0dd5f`, `payroll_ts_import_file_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_timesheet_line`
+
+- Назначение: Строка табеля: сотрудник, день/объём, проект.
+- Модель: `payroll.TimesheetLine`
+- Связи: `company_id` → `core_company`, `employee_id` → `payroll_employee`, `project_id` → `projects_project`, `timesheet_id` → `payroll_timesheet`
+- Ограничения: CHECK `CHECK (((days > (0)::numeric) AND (days <= (1)::numeric)))`; UNIQUE `UNIQUE (timesheet_id, employee_id, work_date, project_id)`
+- Индексы: 6 (`payroll_timesheet_line_company_id_f1b0244a`, `payroll_timesheet_line_employee_id_f8cf3f8f`, `payroll_timesheet_line_project_id_94c47b6c`, `payroll_timesheet_line_timesheet_id_465782b7`, `payroll_ts_line_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `payroll_withholding`
+
+- Назначение: Удержание долга по подотчёту из зарплаты (№84): только индивидуальным решением CEO, с основанием и документом. Одна проводка Дт 2030 / Кт 1100 гасит и задолженность по зарплате, и долг по подотчёту.
+- Модель: `payroll.PayrollWithholding`
+- Связи: `company_id` → `core_company`, `decided_by_id` → `identity_user`, `employee_id` → `payroll_employee`, `entry_id` → `ledger_journal_entry`, `line_id` → `payroll_sheet_line`, `payment_request_id` → `requests_payment_request`, `requested_by_id` → `identity_user`, `reversal_entry_id` → `ledger_journal_entry`, `sheet_id` → `payroll_sheet`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 11 (`payroll_withholding_company_id_e845f787`, `payroll_withholding_decided_by_id_7c49edd2`, `payroll_withholding_employee_id_aad52d53`, `payroll_withholding_entry_id_1629e93b`, `payroll_withholding_idem_unique`, `payroll_withholding_line_id_9ab82b04`, `payroll_withholding_payment_request_id_e38f155f`, `payroll_withholding_requested_by_id_3ca79906`, `payroll_withholding_reversal_entry_id_516415a1`, `payroll_withholding_sheet_id_59085bed`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL), `payroll_roles` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `payroll_withholding_immutable`
+
+#### `projects_budget`
+
+- Назначение: Версия бюджета проекта в базовой валюте (TJS). Действует ровно одна версия APPROVED.
+- Модель: `projects.Budget`
+- Связи: `approved_by_id` → `identity_user`, `company_id` → `core_company`, `project_id` → `projects_project`
+- Ограничения: CHECK `CHECK (((warn_threshold_pct >= 1) AND (warn_threshold_pct <= 100)))`; CHECK `CHECK ((version >= 0))`; CHECK `CHECK ((warn_threshold_pct >= 0))`; UNIQUE `UNIQUE (company_id, project_id, version)`
+- Индексы: 7 (`budget_idem_unique`, `budget_one_approved_per_project`, `budget_version_unique`, `projects_budget_approved_by_id_2db1f334`, `projects_budget_company_id_cc12355a`, `projects_budget_project_id_22b89460`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `projects_budget_line`
+
+- Назначение: Строка бюджета проекта по статье `budget_item`.
+- Модель: `projects.BudgetLine`
+- Связи: `budget_id` → `projects_budget`, `company_id` → `core_company`
+- Ограничения: CHECK `CHECK ((amount >= (0)::numeric))`; UNIQUE `UNIQUE (budget_id, budget_item)`
+- Индексы: 4 (`budget_line_item_unique`, `projects_budget_line_budget_id_b0e255ec`, `projects_budget_line_company_id_b8479142`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `projects_budget_overrun_approval`
+
+- Назначение: Разрешение CEO на превышение бюджета. Неизменяемо (триггер БД).
+- Модель: `projects.BudgetOverrunApproval`
+- Связи: `approved_by_id` → `identity_user`, `company_id` → `core_company`, `project_id` → `projects_project`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`
+- Индексы: 5 (`overrun_idem_unique`, `projects_budget_overrun_approval_approved_by_id_317caf4b`, `projects_budget_overrun_approval_company_id_5325acfc`, `projects_budget_overrun_approval_project_id_f825d9e6`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `projects_budget_overrun_approval_immutable`
+
+#### `projects_contract`
+
+- Назначение: Договор с заказчиком по проекту.
+- Модель: `projects.Contract`
+- Связи: `company_id` → `core_company`, `currency_id` → `core_currency`, `project_id` → `projects_project`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, project_id, number)`
+- Индексы: 7 (`contract_idem_unique`, `contract_number_unique`, `projects_contract_company_id_817f110e`, `projects_contract_currency_id_db7de0e3`, `projects_contract_currency_id_db7de0e3_like`, `projects_contract_project_id_276bffe6`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `projects_contract_amendment`
+
+- Назначение: Допсоглашение: исходный договор не правится, действующая сумма = последняя new_amount.
+- Модель: `projects.ContractAmendment`
+- Связи: `company_id` → `core_company`, `contract_id` → `projects_contract`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((new_amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, contract_id, number)`
+- Индексы: 6 (`amendment_idem_unique`, `amendment_number_unique`, `projects_contract_amendment_company_id_dd16bd40`, `projects_contract_amendment_contract_id_0e3e3078`, `projects_contract_amendment_created_by_id_dbb65feb`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `projects_contract_stage`
+
+- Назначение: Этап договора (сумма, срок; приёмка — `receivables_work_acceptance`).
+- Модель: `projects.ContractStage`
+- Связи: `company_id` → `core_company`, `contract_id` → `projects_contract`
+- Ограничения: CHECK `CHECK (("position" >= 0))`; CHECK `CHECK ((amount > (0)::numeric))`; CHECK `CHECK ((due_days >= 0))`
+- Индексы: 4 (`projects_contract_stage_company_id_376ecdde`, `projects_contract_stage_contract_id_956bca59`, `stage_idem_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `projects_project`
+
+- Назначение: Проект. Создаёт и видит только CEO; остальным ролям доступен краткий список (id, название).
+- Модель: `projects.Project`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `customer_id` → `counterparties_customer`
+- Ограничения: UNIQUE `UNIQUE (company_id, code)`
+- Индексы: 6 (`project_code_unique`, `project_idem_unique`, `projects_project_company_id_66b5c58b`, `projects_project_created_by_id_c49d7b6d`, `projects_project_customer_id_731c79d1`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `receivables_customer_receipt`
+
+- Назначение: Поступление: часть гасит дебиторку (Кт 1200), остальное — аванс (Кт 2020). Наличные — только на 1005.
+- Модель: `receivables.CustomerReceipt`
+- Связи: `advance_entry_id` → `ledger_journal_entry`, `company_id` → `core_company`, `contract_id` → `projects_contract`, `created_by_id` → `identity_user`, `customer_id` → `counterparties_customer`, `payment_entry_id` → `ledger_journal_entry`, `project_id` → `projects_project`, `stage_id` → `projects_contract_stage`
+- Ограничения: CHECK `CHECK ((amount = (receivable_part + advance_part)))`; CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 11 (`receipt_idem_unique`, `receipt_number_unique`, `receivables_customer_receipt_advance_entry_id_e1acdf20`, `receivables_customer_receipt_company_id_e96470e8`, `receivables_customer_receipt_contract_id_70dd5b69`, `receivables_customer_receipt_created_by_id_01449b63`, `receivables_customer_receipt_customer_id_09332c13`, `receivables_customer_receipt_payment_entry_id_76e73a1e`, `receivables_customer_receipt_project_id_dbdaaf87`, `receivables_customer_receipt_stage_id_13ef61f5`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `receivables_customer_receipt_immutable`
+
+#### `receivables_customer_refund`
+
+- Назначение: Возврат аванса заказчику: Дт 2020 / Кт деньги, в пределах сальдо аванса по договору.
+- Модель: `receivables.CustomerRefund`
+- Связи: `company_id` → `core_company`, `contract_id` → `projects_contract`, `created_by_id` → `identity_user`, `customer_id` → `counterparties_customer`, `entry_id` → `ledger_journal_entry`, `project_id` → `projects_project`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 8 (`customer_refund_idem_unique`, `receivables_customer_refund_company_id_cdffb42d`, `receivables_customer_refund_contract_id_b690b631`, `receivables_customer_refund_created_by_id_9c6b0e09`, `receivables_customer_refund_customer_id_34455c17`, `receivables_customer_refund_entry_id_8a65edd6`, `receivables_customer_refund_project_id_84fc0793`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `receivables_customer_refund_immutable`
+
+#### `receivables_receipt_allocation`
+
+- Назначение: Распределение поступления по договорам — решение CEO (№82): долг, аванс или частично; без автоматики. Сумма распределений = сумме поступления. Позиция договора считается по распределениям.
+- Модель: `receivables.ReceiptAllocation`
+- Связи: `company_id` → `core_company`, `contract_id` → `projects_contract`, `project_id` → `projects_project`, `receipt_id` → `receivables_customer_receipt`, `work_acceptance_id` → `receivables_work_acceptance`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`
+- Индексы: 6 (`receivables_receipt_allocation_company_id_fb2e4109`, `receivables_receipt_allocation_contract_id_048d2833`, `receivables_receipt_allocation_project_id_25cd5f50`, `receivables_receipt_allocation_receipt_id_4ce48acb`, `receivables_receipt_allocation_work_acceptance_id_7c2b9673`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `receivables_receipt_allocation_immutable`
+
+#### `receivables_work_acceptance`
+
+- Назначение: Приёмка работ — единственный источник выручки 4010 (решение №3). Регистрирует директор.
+- Модель: `receivables.WorkAcceptance`
+- Связи: `company_id` → `core_company`, `contract_id` → `projects_contract`, `created_by_id` → `identity_user`, `customer_id` → `counterparties_customer`, `entry_id` → `ledger_journal_entry`, `offset_entry_id` → `ledger_journal_entry`, `project_id` → `projects_project`, `stage_id` → `projects_contract_stage`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; CHECK `CHECK ((offset_amount <= amount))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 11 (`acceptance_idem_unique`, `acceptance_number_unique`, `receivables_work_acceptance_company_id_d118ae33`, `receivables_work_acceptance_contract_id_62f82623`, `receivables_work_acceptance_created_by_id_2004fbde`, `receivables_work_acceptance_customer_id_ad8b6c57`, `receivables_work_acceptance_entry_id_4139e2e5`, `receivables_work_acceptance_offset_entry_id_2fc2ebba`, `receivables_work_acceptance_project_id_2a5b82fa`, `receivables_work_acceptance_stage_id_7a6d2ca5`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `receivables_work_acceptance_immutable`
+
+#### `recurring_occurrence`
+
+- Назначение: Одна заявка на график и период: уникальность — защита от повторного формирования (T-35, T-44).
+- Модель: `recurring.RecurringOccurrence`
+- Связи: `company_id` → `core_company`, `payment_request_id` → `requests_payment_request`, `schedule_id` → `recurring_schedule`
+- Ограничения: UNIQUE `UNIQUE (payment_request_id)`; UNIQUE `UNIQUE (schedule_id, period_start)`
+- Индексы: 5 (`recurring_occurrence_company_id_24e94f92`, `recurring_occurrence_payment_request_id_key`, `recurring_occurrence_period_unique`, `recurring_occurrence_schedule_id_fc294dca`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `recurring_ceo_or_responsible` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `recurring_schedule`
+
+- Назначение: График регулярных платежей (`DRAFT`, `APPROVED`, `SUSPENDED`, `EXPIRED`).
+- Модель: `recurring.RecurringSchedule`
+- Связи: `approved_by_id` → `identity_user`, `company_id` → `core_company`, `created_by_id` → `identity_user`, `expense_category_id` → `expenses_category`, `project_id` → `projects_project`, `responsible_id` → `identity_user`, `supplier_id` → `counterparties_supplier`
+- Ограничения: CHECK `CHECK (((pay_day >= 1) AND (pay_day <= 31)))`; CHECK `CHECK ((amount > (0)::numeric))`; CHECK `CHECK ((approved_limit >= amount))`; CHECK `CHECK ((pay_day >= 0))`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 10 (`recurring_schedule_approved_by_id_2ec6fd6c`, `recurring_schedule_company_id_88ef6a3a`, `recurring_schedule_created_by_id_ae982766`, `recurring_schedule_expense_category_id_128e3cba`, `recurring_schedule_idem_unique`, `recurring_schedule_number_unique`, `recurring_schedule_project_id_7d723bd0`, `recurring_schedule_responsible_id_bc962184`, `recurring_schedule_supplier_id_1307ebed`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `recurring_ceo_or_responsible` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `requests_approval_event`
+
+- Назначение: История согласования. Неизменяема (триггер БД).
+- Модель: `requests.ApprovalEvent`
+- Связи: `actor_id` → `identity_user`, `company_id` → `core_company`, `request_id` → `requests_payment_request`
+- Индексы: 4 (`requests_approval_event_actor_id_0ca63de7`, `requests_approval_event_company_id_15eeddb9`, `requests_approval_event_request_id_32c12e92`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_approval_event_immutable`
+
+#### `requests_document`
+
+- Назначение: Реквизиты подтверждающего документа. Файл хранит модуль documents (ссылка document_id).
+- Модель: `requests.RequestDocument`
+- Связи: `company_id` → `core_company`, `registered_by_id` → `identity_user`, `supplier_id` → `counterparties_supplier`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`
+- Индексы: 4 (`requests_document_company_id_df30aef5`, `requests_document_registered_by_id_c711eb23`, `requests_document_supplier_id_13269b1e`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `requests_document_allocation`
+
+- Назначение: Распределение суммы документа на заявку. Сумма распределений документа ≤ суммы документа.
+- Модель: `requests.DocumentAllocation`
+- Связи: `company_id` → `core_company`, `document_id` → `requests_document`, `registered_by_id` → `identity_user`, `request_id` → `requests_payment_request`, `verified_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (document_id, request_id)`
+- Индексы: 8 (`request_allocation_document_unique`, `request_allocation_idem_unique`, `requests_document_allocation_company_id_4dcaaa1e`, `requests_document_allocation_document_id_952579ab`, `requests_document_allocation_registered_by_id_6c1a1f0c`, `requests_document_allocation_request_id_0a9025e0`, `requests_document_allocation_verified_by_id_0647b7bb`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `requests_expense_recognition`
+
+- Назначение: Признание расхода по проверенному документу: Дт расход / Кт 2010. Одно на распределение. Неизменяемо.
+- Модель: `requests.ExpenseRecognition`
+- Связи: `allocation_id` → `requests_document_allocation`, `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`, `recognized_by_id` → `identity_user`, `request_id` → `requests_payment_request`
+- Ограничения: UNIQUE `UNIQUE (allocation_id)`
+- Индексы: 6 (`requests_expense_recognition_allocation_id_key`, `requests_expense_recognition_company_id_9a11a5fc`, `requests_expense_recognition_entry_id_da23fb46`, `requests_expense_recognition_recognized_by_id_ee0d6308`, `requests_expense_recognition_request_id_895e833b`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_expense_recognition_immutable`
+
+#### `requests_operation_reversal`
+
+- Назначение: Сторно операции заявки по утверждённой директором корректировке. Исходные строки (оплата, возврат, признание) неизменяемы; сторнированной считается операция, на которую есть запись здесь. Неизменяема.
+- Модель: `requests.OperationReversal`
+- Связи: `company_id` → `core_company`, `original_entry_id` → `ledger_journal_entry`, `payment_id` → `requests_payment`, `recognition_id` → `requests_expense_recognition`, `refund_id` → `requests_supplier_refund`, `request_id` → `requests_payment_request`, `reversal_entry_id` → `ledger_journal_entry`, `reversed_by_id` → `identity_user`, `unoffset_entry_id` → `ledger_journal_entry`
+- Ограничения: CHECK `CHECK (((((kind)::text = 'PAYMENT'::text) AND (payment_id IS NOT NULL) AND (recognition_id IS NULL) AND (refund_id IS NULL)) OR (((kind)::te`; CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (original_entry_id)`; UNIQUE `UNIQUE (payment_id)`; UNIQUE `UNIQUE (recognition_id)`; UNIQUE `UNIQUE (refund_id)`
+- Индексы: 10 (`requests_operation_reversal_company_id_9c9dfd9f`, `requests_operation_reversal_original_entry_id_key`, `requests_operation_reversal_payment_id_key`, `requests_operation_reversal_recognition_id_key`, `requests_operation_reversal_refund_id_key`, `requests_operation_reversal_request_id_2cb84263`, `requests_operation_reversal_reversal_entry_id_771d2ae3`, `requests_operation_reversal_reversed_by_id_a16fdfb7`, `requests_operation_reversal_unoffset_entry_id_c38f1d3b`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_operation_reversal_immutable`
+
+#### `requests_payment`
+
+- Назначение: Оплата по заявке: Дт 1210 / Кт денежный счёт. Расход не признаёт (решение №37). Неизменяема.
+- Модель: `requests.Payment`
+- Связи: `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`, `paid_by_id` → `identity_user`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`payment_idem_unique`, `requests_payment_company_id_a5c62f82`, `requests_payment_entry_id_72d30b17`, `requests_payment_paid_by_id_5ba4dd68`, `requests_payment_request_id_5b6596cb`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_payment_immutable`
+
+#### `requests_payment_request`
+
+- Назначение: Финансовая заявка: три оси статусов, суммы, закрытие.
+- Модель: `requests.PaymentRequest`
+- Связи: `additional_requested_by_id` → `identity_user`, `approved_by_id` → `identity_user`, `closed_by_id` → `identity_user`, `company_id` → `core_company`, `expense_category_id` → `expenses_category`, `initiator_id` → `identity_user`, `project_id` → `projects_project`, `responsible_id` → `identity_user`, `supplier_id` → `counterparties_supplier`, `verification_requested_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((offset_total >= (0)::numeric) AND (offset_total <= recognized_total) AND (paid_total >= (0)::numeric) AND (recognized_total >= (0):`; CHECK `CHECK ((requested_amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 15 (`payment_request_idem_unique`, `payment_request_number_unique`, `requests_pa_company_10ebc5_idx`, `requests_pa_company_6dde77_idx`, `requests_payment_request_additional_requested_by_id_434d6db5`, `requests_payment_request_approved_by_id_4690461a`, `requests_payment_request_closed_by_id_f81b72c7`, `requests_payment_request_company_id_25c52717`, `requests_payment_request_expense_category_id_5d2e3b1d`, `requests_payment_request_initiator_id_56ae0865`, `requests_payment_request_project_id_0d77ff6b`, `requests_payment_request_responsible_id_ddb034b0` …)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `requests_payment_request_item`
+
+- Назначение: Позиция заявки (товар/услуга, количество, цена).
+- Модель: `requests.PaymentRequestItem`
+- Связи: `company_id` → `core_company`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK (("position" >= 0))`
+- Индексы: 3 (`requests_payment_request_item_company_id_4005d3b5`, `requests_payment_request_item_request_id_f1de7c9f`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `requests_supplier_offset`
+
+- Назначение: Автозачёт Дт 2010 / Кт 1210 в пределах заявки. Неизменяем.
+- Модель: `requests.SupplierOffset`
+- Связи: `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK ((seq >= 0))`; UNIQUE `UNIQUE (request_id, seq)`
+- Индексы: 5 (`requests_supplier_offset_company_id_3399c23b`, `requests_supplier_offset_entry_id_7f2e0d8d`, `requests_supplier_offset_request_id_6340ea91`, `supplier_offset_seq_unique`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_supplier_offset_immutable`
+
+#### `requests_supplier_refund`
+
+- Назначение: Возврат денег поставщиком: Дт деньги (или 1100) / Кт 1210. Неизменяем.
+- Модель: `requests.SupplierRefund`
+- Связи: `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`, `received_by_id` → `identity_user`, `request_id` → `requests_payment_request`
+- Ограничения: CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 6 (`refund_idem_unique`, `requests_supplier_refund_company_id_10a6e1e1`, `requests_supplier_refund_entry_id_707dc1c7`, `requests_supplier_refund_received_by_id_dc5f5960`, `requests_supplier_refund_request_id_3da5b059`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `requests_supplier_refund_immutable`
+
+#### `treasury_cash_reconciliation`
+
+- Назначение: Сверка кассы: расчётный и фактический остаток, расхождение (без автоисправления).
+- Модель: `treasury.CashReconciliation`
+- Связи: `company_id` → `core_company`, `confirmed_by_id` → `identity_user`, `money_account_id` → `treasury_money_account`
+- Ограничения: UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (money_account_id, day)`
+- Индексы: 6 (`cash_reconciliation_idem_unique`, `cash_reconciliation_one_per_day`, `treasury_cash_reconciliation_company_id_02543c80`, `treasury_cash_reconciliation_confirmed_by_id_8cd406f4`, `treasury_cash_reconciliation_money_account_id_e7b4d74b`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `treasury_cash_reconciliation_immutable`
+
+#### `treasury_fx_exchange`
+
+- Назначение: Обмен валют: две ноги, фактический курс, курсовая разница.
+- Модель: `treasury.FxExchange`
+- Связи: `company_id` → `core_company`, `entry_id` → `ledger_journal_entry`, `fee_entry_id` → `ledger_journal_entry`, `from_account_id` → `treasury_money_account`, `responsible_id` → `identity_user`, `to_account_id` → `treasury_money_account`
+- Ограничения: CHECK `CHECK (((amount_from > (0)::numeric) AND (amount_to > (0)::numeric) AND (fee >= (0)::numeric)))`; UNIQUE `UNIQUE (company_id, idempotency_key)`
+- Индексы: 8 (`fx_exchange_idem_unique`, `treasury_fx_exchange_company_id_2b658819`, `treasury_fx_exchange_entry_id_9ad8dd09`, `treasury_fx_exchange_fee_entry_id_fd844cdd`, `treasury_fx_exchange_from_account_id_b5b33ef8`, `treasury_fx_exchange_responsible_id_be227e02`, `treasury_fx_exchange_to_account_id_1cd84569`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `treasury_fx_exchange_immutable`
+
+#### `treasury_fx_revaluation`
+
+- Назначение: Переоценка валютных статей на дату (4031/6051). Запись неизменяема; виден только директору.
+- Модель: `treasury.FxRevaluation`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((gain_total >= (0)::numeric) AND (loss_total >= (0)::numeric) AND (rate > (0)::numeric)))`; UNIQUE `UNIQUE (company_id, idempotency_key, currency)`
+- Индексы: 5 (`fx_reval_idem_unique`, `treasury_fx_company_a63afb_idx`, `treasury_fx_revaluation_company_id_8dad8920`, `treasury_fx_revaluation_created_by_id_2a69fb52`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `treasury_fx_revaluation_immutable`
+
+#### `treasury_money_account`
+
+- Назначение: Денежный счёт (`kind`: CEO_ON_HAND, HOME_CASH, OFFICE_CASH, BANK, TRANSIT, ACCOUNTABLE).
+- Модель: `treasury.MoneyAccount`
+- Связи: `company_id` → `core_company`, `responsible_user_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((((kind)::text = ANY ((ARRAY['CEO_ON_HAND'::character varying, 'HOME_CASH'::character varying])::text[])) AND is_confidential) OR ((`; CHECK `CHECK (((NOT ((kind)::text = 'ACCOUNTABLE'::text)) OR (employee_id IS NOT NULL)))`
+- Индексы: 6 (`money_account_accountable_unique`, `money_account_ceo_on_hand_unique`, `money_account_transit_unique`, `treasury_money_account_company_id_652e3798`, `treasury_money_account_responsible_user_id_35b2801e`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `treasury_money_account_immutable`
+
+#### `treasury_money_account_balance`
+
+- Назначение: Кэш остатка. Изменяется только хуком проводки под блокировкой счёта.
+- Модель: `treasury.MoneyAccountBalance`
+- Связи: `company_id` → `core_company`, `money_account_id` → `treasury_money_account`, `updated_entry_id` → `ledger_journal_entry`
+- Ограничения: CHECK `CHECK ((balance >= (0)::numeric))`; UNIQUE `UNIQUE (money_account_id)`
+- Индексы: 4 (`treasury_money_account_balance_company_id_ac91d119`, `treasury_money_account_balance_money_account_id_key`, `treasury_money_account_balance_updated_entry_id_a6146ba0`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `treasury_money_account_balance_immutable`
+
+#### `treasury_reconciliation_note`
+
+- Назначение: Объяснение расхождения сверки. Сама сверка неизменяема, объяснения только добавляются.
+- Модель: `treasury.ReconciliationNote`
+- Связи: `author_id` → `identity_user`, `company_id` → `core_company`, `reconciliation_id` → `treasury_cash_reconciliation`
+- Ограничения: CHECK `CHECK ((NOT (text = ''::text)))`
+- Индексы: 4 (`treasury_reconciliation_note_author_id_a37a1a0e`, `treasury_reconciliation_note_company_id_ba08a8af`, `treasury_reconciliation_note_reconciliation_id_ba91f725`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `treasury_reconciliation_note_immutable`
+
+#### `treasury_reservation`
+
+- Назначение: Резерв под заявку по фонду валюты компании (решение №6). Не проводка: денежный остаток не меняется.
+- Модель: `treasury.Reservation`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK (((amount >= (0)::numeric) AND (amount <= initial_amount)))`
+- Индексы: 4 (`reservation_one_active_per_request`, `treasury_reservation_company_id_2f84fe89`, `treasury_reservation_created_by_id_191d2fb8`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `treasury_reservation_immutable`
+
+#### `treasury_reservation_event`
+
+- Назначение: История изменений резерва (создание, уменьшение, освобождение, восстановление).
+- Модель: `treasury.ReservationEvent`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `reservation_id` → `treasury_reservation`
+- Индексы: 4 (`treasury_reservation_event_company_id_aea5cfef`, `treasury_reservation_event_created_by_id_b3ba0e74`, `treasury_reservation_event_reservation_id_e7f4f55f`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
+- Права `fin_app`: SELECT, INSERT
+- Триггеры: `treasury_reservation_event_immutable`
+
+#### `treasury_transfer`
+
+- Назначение: Передача денег между счетами через 1040 с подтверждением получателя.
+- Модель: `treasury.Transfer`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `from_account_id` → `treasury_money_account`, `receive_entry_id` → `ledger_journal_entry`, `receiver_id` → `identity_user`, `send_entry_id` → `ledger_journal_entry`, `sender_id` → `identity_user`, `to_account_id` → `treasury_money_account`
+- Ограничения: CHECK `CHECK (((received_amount IS NULL) OR ((received_amount >= (0)::numeric) AND (received_amount <= amount))))`; CHECK `CHECK ((amount > (0)::numeric))`; UNIQUE `UNIQUE (company_id, idempotency_key)`; UNIQUE `UNIQUE (company_id, number)`
+- Индексы: 13 (`transfer_idem_unique`, `transfer_number_unique`, `treasury_tr_company_0c1e26_idx`, `treasury_tr_company_f3e412_idx`, `treasury_transfer_company_id_d95ae8fa`, `treasury_transfer_created_by_id_c2184b47`, `treasury_transfer_from_account_id_1b39fcef`, `treasury_transfer_receive_entry_id_13d92561`, `treasury_transfer_receiver_id_5c7c7b4f`, `treasury_transfer_send_entry_id_9fcc6ec5`, `treasury_transfer_sender_id_79b578cd`, `treasury_transfer_to_account_id_e2654714`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `treasury_transfer_immutable`
+
+#### `treasury_transfer_hidden_side`
+
+- Назначение: Счета конфиденциальной стороны передачи. RLS: строки существуют только для CEO (D-17).
+- Модель: `treasury.TransferHiddenSide`
+- Связи: `company_id` → `core_company`, `from_account_id` → `treasury_money_account`, `to_account_id` → `treasury_money_account`, `transfer_id` → `treasury_transfer`
+- Ограничения: UNIQUE `UNIQUE (transfer_id)`
+- Индексы: 5 (`treasury_transfer_hidden_side_company_id_5577ab0b`, `treasury_transfer_hidden_side_from_account_id_e25f498c`, `treasury_transfer_hidden_side_to_account_id_60ef13bb`, `treasury_transfer_hidden_side_transfer_id_key`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE
+- Триггеры: `treasury_transfer_hidden_side_immutable`
+

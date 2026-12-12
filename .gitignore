@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Секреты сервера и артефакты проверки контейнеров в CI
+infra/.env.prod
+infra/ci-tls/
+infra/ci-backups/

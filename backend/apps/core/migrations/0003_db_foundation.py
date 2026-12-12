@@ -23,10 +23,11 @@ END $$;
 
 def seed_currencies(apps, schema_editor):
     Currency = apps.get_model("core", "Currency")
+    db = schema_editor.connection.alias  # production: migrate --database owner; роль приложения прав записи не имеет
     for code, name, active in [("TJS", "Сомони", True), ("USD", "Доллар США", True), ("EUR", "Евро", False),
                                ("RUB", "Российский рубль", False), ("CNY", "Юань", False),
                                ("AED", "Дирхам ОАЭ", False)]:
-        Currency.objects.update_or_create(code=code, defaults={"name": name, "is_active": active})
+        Currency.objects.using(db).update_or_create(code=code, defaults={"name": name, "is_active": active})
 
 
 class Migration(migrations.Migration):

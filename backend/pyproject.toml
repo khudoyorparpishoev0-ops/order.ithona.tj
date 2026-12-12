@@ -11,6 +11,7 @@ dependencies = [
   "cryptography>=43",
   "celery>=5.4",
   "redis>=5.0",
+  "packaging>=24",  # нужен транспорту redis в kombu (celery); в образе без него worker/beat не стартуют (CI containers)
   "drf-spectacular>=0.28",
   "openpyxl>=3.1",
   "gunicorn>=23",

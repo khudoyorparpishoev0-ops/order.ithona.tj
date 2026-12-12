@@ -961,15 +961,17 @@
     "R-01",
     "A1-06"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "21.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "backend: 499 passed; нет сторно признанного расхода",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 548 passed, 1 skipped (прогон координатора); сторно возврата поставщика через корректировки ещё закрыто",
+   "commits": [
+    "e6d2c57"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1269,7 +1271,7 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "21.12",
    "planned_end": "24.12",
    "actual_start": "",
@@ -1290,15 +1292,17 @@
     "A3-02b",
     "A3-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "19.12",
    "planned_end": "23.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "e2e-real 46 passed (прогон координатора): проекты, бюджеты, поступления, приёмка",
+   "commits": [
+    "bd47a72"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

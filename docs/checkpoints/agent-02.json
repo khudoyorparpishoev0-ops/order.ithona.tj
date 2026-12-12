@@ -2,8 +2,8 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-12",
-  "current_task": "— (волна 5 сдана, ждёт приёмки координатора)",
-  "last_completed_task": "D-17 (скрытая сторона передачи), события аудита казначейства и резервов, интеграционный тест копии backup.sh, запрет исторических проводок в обход после замены источника, сверка документов с кодом",
+  "current_task": "нет (ждёт следующей директивы)",
+  "last_completed_task": "Волна 6: source_type в receive_to_account, step-up на POST /fx-rates, сверка матрицы проводок T1",
   "remaining_tasks": [
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
@@ -38,5 +38,5 @@
     "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
   ],
   "dependencies": [],
-  "next_action": "Приёмка координатора; AGENT-05 снимает xfail D-17"
+  "next_action": "AGENT-03: передать source_type=\"payment_request\" в requests.services.refund"
 }

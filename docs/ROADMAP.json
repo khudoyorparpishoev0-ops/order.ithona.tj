@@ -1271,15 +1271,17 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "21.12",
    "planned_end": "24.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "unit 92, e2e mock 54, e2e-real 54 passed со второго прогона (первый: 1 нестабильное падение, шаг не установлен) — прогон координатора",
+   "commits": [
+    "832f9cf"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

@@ -112,6 +112,15 @@ def test_t35_repeated_run_creates_no_duplicates(env):
                                            due_date=occ.due_date, payment_request_id=occ.payment_request_id)
 
 
+def test_task_without_ids_finds_companies_under_app_role(env, monkeypatch):
+    """Задача без списка компаний (как из celery-beat) находит компанию и под ролью fin_app без контекста."""
+    s = approved(env, valid_from=dt.date(2027, 3, 1))
+    monkeypatch.setattr(services, "business_today", lambda: TODAY)
+    result = generate_due_requests()
+    assert result[str(env.company.pk)] == {"schedules": 1, "created": 1, "auto_approved": 1, "errors": 0}
+    assert RecurringOccurrence.unscoped.filter(schedule=s).count() == 1
+
+
 def test_only_approved_schedules_generate(env):
     with as_user(env.ceo):
         draft, _ = services.create_schedule(body(env), key())

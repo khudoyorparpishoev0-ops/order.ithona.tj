@@ -619,7 +619,9 @@
     "cmd": {
       "submit": "Submit to the director",
       "withdraw": "Withdraw",
-      "cancel": "Cancel request"
+      "cancel": "Cancel request",
+      "edit": "Edit request",
+      "submitForVerification": "Submit documents for verification"
     },
     "metric": {
       "remaining": "Remaining to pay",
@@ -651,7 +653,12 @@
       "CANCELLED": "Cancelled",
       "APPROVED": "Approved",
       "APPROVED_ADDITIONAL": "Increased amount approved",
-      "CLOSED": "Closed"
+      "CLOSED": "Closed",
+      "REOPENED": "Reopened",
+      "ADDITIONAL_REQUESTED": "Amount increase requested",
+      "ADDITIONAL_DECLINED": "Amount increase declined",
+      "ASSIGNED": "Responsible person assigned",
+      "SUBMITTED_FOR_VERIFICATION": "Submitted for document verification"
     },
     "pay": {
       "list": "Payments",
@@ -693,7 +700,29 @@
         "PAYROLL_SHEET": "Payroll sheet"
       }
     },
-    "print": "Printable form"
+    "print": "Printable form",
+    "editTitle": "Edit request {number}",
+    "saveChanges": "Save changes",
+    "notEditable": "A request can be edited only by its author while it is a draft or returned for rework.",
+    "backToCard": "Back to request",
+    "returnedNote": "The request was returned for rework. Correct it and submit again.",
+    "reversed": "Reversed",
+    "recognitionReversed": "Expense recognition reversed",
+    "awaiting": {
+      "label": "Awaiting",
+      "additional_approval": "Additional approval",
+      "verification": "Document verification"
+    },
+    "additional": {
+      "pending": "An increase of the approved amount has been requested",
+      "requestTitle": "Request an increase of the approved amount",
+      "request": "Send request to the director",
+      "requested": "The request has been sent to the director",
+      "newAmount": "New amount",
+      "hint": "The decision is made by the director. Until then the previously approved amount applies."
+    },
+    "verificationRequested": "Documents submitted for verification {at}",
+    "printOpen": "Open in a new tab"
   },
   "reqOps": {
     "check": "Check",
@@ -747,6 +776,12 @@
       "budget_warning_threshold": "The budget item is close to its limit",
       "budget_exceeded_approved": "Approved above budget by the director's decision",
       "free_funds_insufficient_future_funding": "Free funds are insufficient: the commitment is approved with future funding and is not backed by cash"
+    },
+    "correction": {
+      "open": "Request correction",
+      "submit": "Create correction request",
+      "hint": "A posted operation is never changed. A correction request is created; the reversal is posted after approval in the adjustments section.",
+      "created": "Correction request {number} created"
     }
   },
   "reqCeo": {
@@ -768,7 +803,10 @@
     "additional": {
       "title": "Increase the approved amount",
       "submit": "Approve the new amount",
-      "amount": "New approved amount"
+      "amount": "New approved amount",
+      "approveTitle": "Approve the requested increase",
+      "declineTitle": "Decline the increase request",
+      "decline": "Decline request"
     },
     "return": {
       "title": "Return for rework",
@@ -777,6 +815,11 @@
     "reject": {
       "title": "Reject",
       "submit": "Reject request"
+    },
+    "reopen": {
+      "title": "Reopen request",
+      "submit": "Reopen",
+      "hint": "A reason is required and is kept in the request history."
     }
   },
   "acc": {
@@ -859,7 +902,19 @@
       "PARTIAL": "Partial payment",
       "STAGE": "Stage payment",
       "FINAL": "Final settlement"
-    }
+    },
+    "stage": "Contract stage",
+    "stageHint": "Optional. Stages appear after a contract is selected.",
+    "noStage": "No stage",
+    "show": "Show",
+    "showAll": "All contracts",
+    "showOverdue": "Overdue only",
+    "overdue": "Overdue",
+    "notDue": "Not yet due",
+    "dueUndefined": "Due date not defined",
+    "daysOverdue": "{days} d",
+    "overdueHint": "Only debt past its due date counts as overdue; an unpaid contract value without a due date is not overdue.",
+    "noOverdue": "No overdue receivables"
   },
   "dash": {
     "ownTitle": "My requests",
@@ -881,7 +936,15 @@
     "goReceivables": "Receivables",
     "pnl": "Income, expenses, profit",
     "calendar": "Payment calendar",
-    "aiAudit": "AI audit"
+    "aiAudit": "AI audit",
+    "additional": "Requests awaiting additional approval",
+    "notClosed": "Approved requests not yet closed",
+    "overdue": "Overdue receivables",
+    "receivable": "Receivables by contract",
+    "transferDiscrepancies": "Transfers with a discrepancy",
+    "reconDiscrepancies": "Cash reconciliations with a discrepancy",
+    "adjustments": "Adjustments awaiting approval",
+    "days": "{days} d overdue"
   },
   "reqBudget": {
     "items": {
@@ -1089,6 +1152,202 @@
       "paid_for_accepted_work": "Paid for accepted work",
       "comment": "Comment",
       "created_at": "Registered"
+    }
+  },
+  "hist": {
+    "sourceTitle": "Opening balance source",
+    "sourceHint": "Exactly one source of balances as of 01.01.2027 is active at any time: the provisional entry or the 2026 historical chain.",
+    "state": "State",
+    "mode": "Mode",
+    "modes": {
+      "NONE": "Not set",
+      "PROVISIONAL": "Provisional balances",
+      "HISTORICAL": "2026 historical chain",
+      "FINAL_NO_HISTORY": "Final balances without history"
+    },
+    "provisionalEntries": "Provisional entries",
+    "historicalEntries": "Historical entries",
+    "confirmed": "Confirmed by documents",
+    "unconfirmed": "Unconfirmed",
+    "batches": "Import batches",
+    "reconEntries": "Reconciliation entries",
+    "yearClosed": "Year {year} closed",
+    "yes": "Yes",
+    "no": "No",
+    "invariantOk": "Single balance source — no double counting",
+    "invariantBroken": "Violation: more than one balance source is active, or none",
+    "unconfirmedNote": "Historical operations without documents remain unconfirmed and are not treated as audited.",
+    "reconTitle": "Reconciliation as of 31.12.2026",
+    "provisionalTitle": "Provisional opening balances",
+    "provisionalEmpty": "No provisional balances entered",
+    "account": "Ledger account",
+    "moneyAccount": "Money account",
+    "side": "Side",
+    "sides": {
+      "DEBIT": "Debit",
+      "CREDIT": "Credit"
+    },
+    "amount": "Amount",
+    "switchNote": "Replacing provisional balances with the historical chain is a separate command run after a backup, reconciliation and independent review; it is not started from this screen.",
+    "reconHint": "Calculated balances are compared with actual ones. A difference is closed only by a separate reconciliation entry approved by the director; balances are never corrected automatically.",
+    "reconAsOf": "As of {date}",
+    "reconEmpty": "Actual balances have not been entered yet",
+    "calculated": "Calculated balance",
+    "actual": "Actual balance",
+    "difference": "Difference",
+    "openDifferences": "Open differences: {count}",
+    "noDifferences": "No differences",
+    "actualTitle": "Enter an actual balance",
+    "actualSave": "Save actual balance",
+    "actualSaved": "Actual balance saved",
+    "accountHint": "Ledger account code, for example 1020",
+    "actualHint": "Amount in the account currency as of 31.12.2026",
+    "note": "Note",
+    "currency": "Currency"
+  },
+  "fxReval": {
+    "title": "Revaluation of currency balances",
+    "hint": "Unrealised exchange differences are calculated by the server at the rate for the selected date. A posted revaluation is never changed.",
+    "previewTitle": "Preview",
+    "date": "Revaluation date",
+    "preview": "Calculate",
+    "nothing": "Nothing to revalue for this date",
+    "account": "Account",
+    "amount": "Balance in currency",
+    "rate": "Rate",
+    "before": "Equivalent before",
+    "after": "Equivalent after",
+    "delta": "Difference",
+    "post": "Post revaluation",
+    "backdated": "Revaluation for this date is not possible: a later revaluation has already been posted.",
+    "listTitle": "Posted revaluations",
+    "listEmpty": "No revaluations yet",
+    "gain": "Gain",
+    "loss": "Loss",
+    "trigger": "Trigger",
+    "triggers": {
+      "MANUAL": "Manual",
+      "PERIOD_CLOSE": "Period close"
+    },
+    "createdAt": "Posted",
+    "currency": "Currency"
+  },
+  "docReq": {
+    "title": "Required documents by expense category",
+    "hint": "A request cannot be closed without the required documents. A contract alone proves neither payment nor receipt of goods.",
+    "rules": "Rules",
+    "empty": "No rules are defined for this category",
+    "docType": "Document",
+    "requirement": "Requirement",
+    "requirements": {
+      "REQUIRED": "Required",
+      "ALTERNATIVE": "One of the alternatives",
+      "CONDITIONAL": "Conditional"
+    },
+    "paymentForm": "Payment form",
+    "forms": {
+      "ANY": "Any",
+      "CASH": "Cash",
+      "NONCASH": "Non-cash"
+    },
+    "from": "Amount from",
+    "to": "Amount to"
+  },
+  "refCeo": {
+    "categoriesTitle": "Expense categories",
+    "categoriesHint": "A deactivated category is unavailable in new requests; past operations are kept.",
+    "code": "Code",
+    "name": "Name",
+    "kind": "Kind",
+    "kinds": {
+      "PROJECT": "Project expense",
+      "ADMINISTRATIVE": "Administrative expense",
+      "CAPITAL_ASSET": "Long-term asset",
+      "SUPPLIER_ADVANCE": "Supplier advance"
+    },
+    "state": "State",
+    "active": "Active",
+    "inactive": "Inactive",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "securityTitle": "Sign-in log",
+    "show": "Show",
+    "allAttempts": "All attempts",
+    "failedOnly": "Failed only",
+    "noAttempts": "No records",
+    "when": "Time",
+    "account": "Account",
+    "stage": "Step",
+    "stages": {
+      "PASSWORD": "Password",
+      "MFA": "Verification code"
+    },
+    "result": "Result",
+    "success": "Success",
+    "failure": "Failure",
+    "reason": "Reason",
+    "ip": "Address",
+    "settingsTitle": "Settings",
+    "links": {
+      "company": "Company and deadlines",
+      "finance": "Financial limits",
+      "users": "Users",
+      "categories": "Expense categories",
+      "documents": "Required documents",
+      "rates": "Exchange rates",
+      "periods": "Fiscal periods",
+      "security": "Sign-in log"
+    },
+    "companyTitle": "Company settings",
+    "companyEdit": "Change",
+    "save": "Save",
+    "saved": "Settings saved",
+    "notSet": "Not set",
+    "company": {
+      "cash_day_close_time": "Cash day closing time",
+      "transfer_confirm_hours": "Transfer confirmation deadline, hours",
+      "accountable_report_days": "Accountable funds reporting deadline, days",
+      "budget_warn_threshold_pct": "Budget warning threshold, %"
+    }
+  },
+  "notif": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "unreadCount": "Unread: {count}",
+    "onlyUnread": "Unread only",
+    "all": "All",
+    "show": "Show",
+    "markAll": "Mark all as read",
+    "markRead": "Mark as read",
+    "open": "Open",
+    "empty": "No notifications",
+    "unread": "New",
+    "when": "When",
+    "what": "Event",
+    "generic": "System event",
+    "kind": {
+      "REQUEST_APPROVED": "Request No. {number} approved",
+      "REQUEST_RETURNED": "Request No. {number} returned for rework",
+      "REQUEST_REJECTED": "Request No. {number} rejected",
+      "DOCUMENTS_MISSING": "Request No. {number} lacks required documents"
+    }
+  },
+  "adjNotif": {
+    "ADJUSTMENT_DECIDED": "A decision was made on adjustment request No. {number}"
+  },
+  "notifCeo": {
+    "kind": {
+      "REQUEST_SUBMITTED": "Request No. {number} awaits approval",
+      "REQUEST_ADDITIONAL_REQUESTED": "Additional approval requested for request No. {number}",
+      "REQUEST_OVER_LIMIT": "Payment on request No. {number} exceeded the approved amount",
+      "BUDGET_EXCEEDED": "Request No. {number} exceeds the project budget",
+      "BUDGET_WARNING": "Request No. {number} brings spending close to the budget limit",
+      "DOCUMENTS_TO_VERIFY": "Documents for request No. {number} submitted for verification",
+      "CASH_DISCREPANCY": "Cash reconciliation discrepancy",
+      "TRANSFER_DISCREPANCY": "Discrepancy on receipt of transfer No. {number}",
+      "ADJUSTMENT_REQUESTED": "Adjustment request No. {number} awaits a decision",
+      "SECURITY_ACCESS_DENIED": "Attempt to access a restricted section",
+      "REPORT_EXPORTED": "An employee exported a report"
     }
   }
 }

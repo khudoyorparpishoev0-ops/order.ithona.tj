@@ -1,45 +1,38 @@
 {
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
-  "updated": "2026-12-11",
-  "current_task": "нет (пакет 4 сдан)",
-  "last_completed_task": "Пакет 3: 404 вместо 403 с аудитом; /auth/me без слова password; селекторы documents и core.get_rate; настройки компании (лимиты обмена, API CEO); RLS на identity_* дочерних таблицах; очистка осиротевших файлов; рендерер без float; A1-09 production-контур, secret scan, аудит зависимостей",
+  "updated": "2026-12-12",
+  "current_task": "нет (ожидание поручения координатора)",
+  "last_completed_task": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
   "remaining_tasks": [
-    "A1-04 (остаток): прогон всего набора тестов под соединением fin_app (DB_APP_ROLE_LOGIN=1)",
-    "A1-07 (остаток): внешнее хранилище копий, расписание, WAL/PITR — ждут решения директора по серверу",
-    "A1-09 (остаток): проверка nginx.conf и docker-compose.prod.yml запуском (нет Docker/nginx в среде); gunicorn в зависимостях — заявка ORCHESTRATOR",
-    "Ротация MFA_ENCRYPTION_KEY"
+    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
   ],
   "changed_files": [
     "backend/conftest.py",
-    "backend/apps/core/rls.py",
-    "backend/apps/core/apps.py",
-    "backend/apps/core/migrations/0006_forbid_truncate.py",
-    "backend/apps/core/tests/test_db_protection.py",
-    "backend/apps/core/tests/urls_session_probe.py",
-    "backend/apps/identity/crypto.py",
-    "backend/apps/identity/management/commands/rotate_mfa_key.py",
-    "backend/apps/identity/tests/test_mfa_key_rotation.py",
-    "backend/apps/documents/selectors.py",
-    "backend/apps/documents/tests/conftest.py",
-    "backend/config/settings.py",
-    "backend/.env.example",
-    "infra/docker-compose.yml",
-    "infra/docker-compose.prod.yml",
-    ".github/workflows/ci.yml",
+    "backend/apps/core/management/commands/bootstrap_company.py",
+    "backend/apps/core/backups.py",
+    "backend/apps/core/api/{urls,views}.py",
+    "backend/apps/identity/api/{urls,views}.py",
+    "backend/apps/audit/api/*",
+    "backend/apps/documents/management/commands/verify_restore.py",
+    "тесты core/identity/audit/documents",
+    "docs/DEPLOYMENT_GUIDE.md",
+    "docs/BACKUP_RESTORE_GUIDE.md",
     "docs/RBAC_MATRIX.md",
-    "docs/SECURITY_POLICY.md",
-    "docs/FOUNDATION_INTERFACES.md"
+    "docs/FOUNDATION_INTERFACES.md",
+    "docs/SECURITY_POLICY.md"
   ],
-  "last_commit": "см. git log ветки agent/01-architecture-security",
+  "last_commit": "d101fd2 + коммит документов (см. git log ветки)",
   "test_results": {
-    "command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q -n 4",
-    "result": "2 failed, 444 passed — оба падения в apps/treasury/tests/test_api.py (ожидают 403 там, где по канону теперь 404; файл AGENT-02)",
-    "tests_dir": "../tests: 9 failed, 363 passed, 2 skipped, 1 xfailed — устаревшие ожидания тестов AGENT-05 (перечень в отчёте)",
-    "ruff": "All checks passed!",
-    "makemigrations_check": "No changes detected",
-    "pip_audit": "52 пакета, No known vulnerabilities found",
-    "secret_scan": "SECRET_SCAN_OK"
+    "normal": "563 passed, 2 skipped in 567.67s",
+    "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+    "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+    "ruff": "All checks passed",
+    "makemigrations --check": "No changes detected",
+    "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
   },
   "notes_for_other_agents": [
     "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
@@ -77,22 +70,22 @@
     "AGENT-03: события request.updated/withdrawn",
     "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
   ],
-  "next_action": "по поручению координатора",
-  "updated_at": "2026-12-11T22:56:03+00:00",
-  "last_completed": "A1-04: прогон backend в режиме роли приложения; D-14/D-16 общий механизм; ротация ключа 2FA; RBAC 6b; покрытие аудита",
+  "next_action": "По поручению координатора",
+  "updated_at": "2026-12-12",
+  "last_completed": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
   "remaining": [
-    "RLS-режим для прямых вызовов сервисов и подготовки данных под fin_app (сейчас только HTTP-запросы)",
-    "внешнее хранилище копий, расписание, PITR — ждут решения по серверу",
-    "запуск docker compose/CI — нет Docker в среде",
-    "тест «каждая команда пишет событие аудита»"
+    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
   ],
   "tests": {
-    "backend_default": "476 passed, 1 skipped in 484.26s",
-    "backend_TEST_AS_APP_ROLE": "477 passed in 406.75s",
-    "tests_dir": "9 failed, 363 passed, 2 skipped, 1 xfailed (устаревшие ожидания AGENT-05, те же девять)",
-    "ruff": "All checks passed!",
-    "makemigrations_check": "No changes detected",
-    "nginx_t": "syntax ok на копии без директивы http2 (локальный nginx 1.24; образ 1.27)"
+    "normal": "563 passed, 2 skipped in 567.67s",
+    "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+    "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+    "ruff": "All checks passed",
+    "makemigrations --check": "No changes detected",
+    "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
   },
   "errors": []
 }

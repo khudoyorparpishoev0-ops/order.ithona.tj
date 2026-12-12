@@ -616,6 +616,22 @@ AI **не имеет** доступа к командам этого разде�
 
 ---
 
+### 8.5. Фактический API, которым пользуются экраны заявок, дебиторки, истории и справочников (сверено с кодом 11.12.2026)
+
+Сверено с `backend/apps/{requests,receivables,ledger,treasury,expenses,identity}/api` после слияния интеграционной ветки; экраны проверены в браузере против настоящего backend (`frontend/scripts/e2e-real.sh`).
+
+| № | Факт или расхождение | Как поступает клиент | Кому |
+|---|---|---|---|
+| 1 | `PATCH /payment-requests/{id}` — только инициатор и только `DRAFT`/`RETURNED`, иначе `409 not_editable` (в том числе для CEO по чужой заявке). Строка карты страниц «P-042 только CEO» была ошибкой документа, исправлена | экран правки P-042 открыт ролям-инициаторам; ссылка «Изменить» видна только автору | — |
+| 2 | Запрос увеличения суммы приходит полем `additional_approval_request: {new_amount, reason, requested_by, requested_at}` (ключ `new_amount`, не `amount`) | читает `new_amount` | AGENT-03 — привести описание в §8.2 |
+| 3 | Исправление операции заявки: `POST /payment-requests/{id}/corrections {kind: PAYMENT/REFUND/RECOGNITION, operation_id, reason}` → `201 {adjustment_id, number, status}`. Директор — по любой операции, кассир и бухгалтер — только по своей; заявителю `404`; закрытая заявка — `409 request_closed`. Номер проводки не-директору не раскрывается | кнопка «Запросить корректировку» у оплаты и у признанного расхода; ссылка на созданную корректировку. Для возврата поставщика (`REFUND`) кнопки пока нет | — |
+| 4 | Сторно выполняет утверждение директора в `/adjustments/{id}/approve` одной транзакцией с пересчётом заявки; в ответах появляются `is_reversed` (оплата, возврат) и `recognition_reversed` (документ). Список признаний — `GET /payment-requests/{id}/expense-recognitions` (CEO, CSH, ACC) | признаки показаны значками в истории оплат и документов | — |
+| 5 | `submit-for-verification` требует хотя бы один документ «на проверке», иначе `409 no_documents_to_verify` | текст отказа сервера показан под кнопкой | — |
+| 6 | `GET /receivables` отдаёт `overdue`, `receivable_not_due`, `receivable_due_date_undefined`, `oldest_overdue_due_date`, `days_overdue`; фильтр `?overdue=true` | три величины показаны раздельно, просрочкой считается только `overdue` | — |
+| 7 | `stage_id` в `POST /customer-receipts` и `POST /work-acceptances` необязателен; этапы берутся из `GET /contracts/{id}` | выбор этапа появляется после выбора договора | — |
+| 8 | `/history/*` и `/fx-revaluations*` — только CEO, остальным `404`; `PUT /history/reconciliation` и `POST /fx-revaluations` требуют свежий второй фактор | экраны P-163, P-164, P-033 только у директора; замена источника остатков и утверждение проводки сверки в интерфейс не выведены | AGENT-02 |
+| 9 | Нет API для страниц T1: журнал проводок и план счетов (AGENT-02); журнал аудита, история входов пользователя, валюты, резервные копии, блокировка экрана (AGENT-01); ресурсы оплаты и документа (AGENT-03 / AGENT-01); импорт (AGENT-05); уведомления и поиск | страницы остаются заглушками, перечень — `docs/UI_PAGE_MAP.md` п. 20 | владельцы модулей |
+
 ## 9. `accountable` — подотчётные средства (AGENT-03, канон §10.1)
 
 | Метод | Путь | Назначение | Роли |
@@ -882,6 +898,22 @@ AI **не имеет** доступа к командам этого разде�
 
 ---
 
+### 21.1. Реализовано в коде (STAGE 1, начало T2) — `backend/apps/reports`
+
+| Метод | Путь | Назначение | Роли |
+|---|---|---|---|
+| GET | `/reports` | каталог отчётов роли: `code`, `title`, `confidential`, `uses_period`, `export_formats` | все (у `CHIEF_ENGINEER` и `REQUESTER` список пуст) |
+| GET | `/reports/{code}?date_from=&date_to=&currency=` | отчёт единой формы: `columns`, `rows` (`key`, `label`, `kind` = `SECTION`/`LINE`/`TOTAL`/`MEMO`, `cells`, `drill`), `control` (`reconciled`, `checks`), `notes`; суммы — строками | по матрице, иначе `404` |
+| GET | `/reports/{code}/drilldown?line={key}&…` | операции строки (`drill = true`); чужая и несуществующая строка — одинаковый `404` | по матрице |
+| POST | `/reports/{code}/exports` ⚑ (для грифа «К») | тело `{format: "XLSX", params: {…}}` → файл `.xlsx` в ответе; пишется `reports.exported` в аудит (формат, параметры, число строк, SHA-256) | по матрице |
+
+Готовые коды: `cash-flow`, `pnl`, `balance-sheet` (только CEO), `cash-accounts` (CEO; кассир — свои кассы), `accountable`
+(CEO; бухгалтер — свой подотчёт; кассир — выданное им и возвращённое ему), `expense-recognition` (CEO; бухгалтер — свои и назначенные заявки).
+Отличия от целевого контракта выше (временные): экспорт синхронный (без `202`/`export_id`, очередь Celery — позже); `PDF` отвечает
+`400 format_not_supported` (WeasyPrint не установлен); период задаётся только `date_from`/`date_to` (по умолчанию — текущий месяц, дни Душанбе);
+несверенный отчёт (`control.reconciled = false`) экспорт не отдаёт: `409 report_not_reconciled`. Открытие отчёта с грифом «К» пишет `reports.viewed`.
+Экспорт не директором создаёт директору уведомление `REPORT_EXPORTED`.
+
 ## 22. `notifications` (AGENT-04)
 
 | Метод | Путь | Назначение | Роли |
@@ -897,6 +929,16 @@ AI **не имеет** доступа к командам этого разде�
 Текст уведомления формируется с учётом прав получателя; в Telegram суммы, остатки и документы не передаются.
 
 ---
+
+### 22.1. Реализовано в коде (STAGE 1) — `backend/apps/notifications`
+
+`GET /notifications?unread=true&limit=&offset=`, `GET /notifications/unread-count` → `{unread}`, `POST /notifications/{id}/read`,
+`POST /notifications/read-all` → `{marked}`. Пользователь видит только свои уведомления (приложение + RLS по получателю, в том числе для CEO);
+чужое уведомление = несуществующее (`404`). Строка: `id`, `kind`, `severity`, `params` (номер объекта, без сумм и остатков), `object_type`,
+`object_id`, `created_at`, `read_at`. Коды `kind`: `REQUEST_SUBMITTED`, `REQUEST_ADDITIONAL_REQUESTED`, `REQUEST_OVER_LIMIT`, `REQUEST_APPROVED`,
+`REQUEST_RETURNED`, `REQUEST_REJECTED`, `BUDGET_EXCEEDED`, `BUDGET_WARNING`, `DOCUMENTS_TO_VERIFY`, `DOCUMENTS_MISSING`, `CASH_DISCREPANCY`,
+`TRANSFER_DISCREPANCY`, `ADJUSTMENT_REQUESTED`, `ADJUSTMENT_DECIDED`, `SECURITY_ACCESS_DENIED`, `REPORT_EXPORTED`.
+Не реализовано: `preferences`, привязка Telegram (есть только выключенный каркас провайдера без сети), `stream`.
 
 ## 23. `ai` — AI Gateway, аудит, чат, отчёты (AGENT-05)
 

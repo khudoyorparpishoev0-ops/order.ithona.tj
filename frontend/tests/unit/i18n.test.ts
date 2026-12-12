@@ -42,13 +42,24 @@ describe("словарь по ролям", () => {
       for (const closed of ["Проекты", "Заказчики", "Пользователи", "Поставщики", "Контроль бюджетов", "Оплата труда"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
     }
   });
+  it("тексты уведомлений директора (безопасность, расхождения, очередь решений) есть только в словаре директора", () => {
+    for (const dict of [ru, en, tg]) {
+      for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+        expect(JSON.stringify(messagesForRole(dict as Tree, role)), `${role}`).not.toMatch(/"notifCeo"|SECURITY_ACCESS_DENIED|CASH_DISCREPANCY|REPORT_EXPORTED/);
+      }
+      expect(messagesForRole(dict as Tree, "CEO")).toHaveProperty("notifCeo");
+      expect(messagesForRole(dict as Tree, "REQUESTER")).toHaveProperty("notif");
+      expect(messagesForRole(dict as Tree, "REQUESTER")).not.toHaveProperty("adjNotif");
+      expect(messagesForRole(dict as Tree, "CASHIER")).toHaveProperty("adjNotif");
+    }
+  });
   it("решения директора, поступления заказчиков и статьи бюджета есть только у тех ролей, которым они открыты", () => {
     const ceoOnly = ["Очередь решений", "Будущее финансирование", "Поступления", "Дебиторская задолженность", "Приёмка работ", "Панель директора", "Decision queue", "Receivables", "Қарзи дебиторӣ"];
     for (const dict of [ru, en, tg]) {
       for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
         const out = JSON.stringify(messagesForRole(dict as Tree, role));
         for (const closed of ceoOnly) expect(out, `${role}: ${closed}`).not.toContain(closed);
-        expect(out, `${role}`).not.toMatch(/"reqCeo"|"recv"|"dashCeo"/);
+        expect(out, `${role}`).not.toMatch(/"reqCeo"|"recv"|"dashCeo"|"hist"|"fxReval"|"refCeo"/);
       }
     }
     for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) {
@@ -98,5 +109,29 @@ describe("словарь по ролям", () => {
   it("директор получает словарь целиком; общие разделы есть у всех", () => {
     expect(messagesForRole(ru as Tree, "CEO")).toEqual(ru);
     expect(text(null)).toContain("Неверный адрес или пароль.");
+  });
+});
+
+describe("ключи словаря в коде экранов", () => {
+  it("каждый буквальный ключ вида «раздел.ключ» из src есть во всех трёх словарях (в том числе в условных выражениях)", async () => {
+    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx")) files.push(p); } };
+    walk(join(process.cwd(), "src"));
+    const get = (dict: unknown, key: string) => key.split(".").reduce<unknown>((d, part) => (d && typeof d === "object" ? (d as Record<string, unknown>)[part] : undefined), dict);
+    const tops = new Set(Object.keys(ru));
+    const missing: string[] = [];
+    for (const file of files) {
+      // Ключ — строковый литерал внутри вызова t(...): t("a.b") и t(cond ? "a.b" : "a.c").
+      for (const call of readFileSync(file, "utf8").matchAll(/\bt\(([^()`]*)\)/g)) {
+        for (const lit of (call[1] ?? "").matchAll(/"([A-Za-z]+(?:\.[A-Za-z_0-9]+)+)"/g)) {
+          const key = lit[1] ?? "";
+          if (!tops.has(key.split(".")[0] ?? "")) continue;
+          for (const [name, dict] of [["ru", ru], ["en", en], ["tg", tg]] as const) if (typeof get(dict, key) !== "string") missing.push(`${name}: ${key} (${file.split("/").pop()})`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

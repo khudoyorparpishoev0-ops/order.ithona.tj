@@ -122,11 +122,21 @@ def test_recognized_expense_and_supplier_refund_corrected(env, api_client_for):
     assert now.prepaid == D("17000.00")  # оплачено 20000 − возврат 3000: снова аванс 1210 без документов
     assert AdjustmentRequest.unscoped.get(pk=adj.json()["adjustment_id"]).self_approved is True
 
-    # Возврат поставщика: проводка treasury.receive_to_account не несёт source_type заявки, поэтому обработчик
-    # заявок по ней не вызвался бы — общее сторно закрыто, книга и заявка не расходятся.
-    refused = ask(cashier, req, "REFUND", refund)
-    assert refused.status_code in (400, 409, 422) and not AdjustmentRequest.unscoped.filter(status="REQUESTED").exists()
+    # Возврат поставщика: проводка несёт признак заявки — кассир запрашивает исправление своего возврата,
+    # директор утверждает; деньги уходят из кассы обратно в аванс 1210, показатели заявки пересчитаны.
+    reserve_before = reserve(req)
+    asked = ask(cashier, req, "REFUND", refund)
+    assert asked.status_code == 201, asked.content
     assert refresh(req).refunded_total == D("3000.00") and bal(env.acc.office) == D("83000.00")
+    assert approve(ceo, asked.json()["adjustment_id"]).json()["status"] == "POSTED"
+    now = refresh(req)
+    assert now.refunded_total == D("0.00") and now.prepaid == D("20000.00") and now.paid_net == D("20000.00")
+    assert bal(env.acc.office) == D("80000.00")
+    assert reserve(req) == reserve_before - D("3000.00")
+    assert JournalEntry.unscoped.get(pk=refund.entry_id).status == "REVERSED"
+    # повторное утверждение ничего не меняет
+    approve(ceo, asked.json()["adjustment_id"])
+    assert refresh(req).refunded_total == D("0.00") and bal(env.acc.office) == D("80000.00")
     # уже сторнированное признание повторно не корректируется
     assert ask(ceo, req, "RECOGNITION", rec).status_code in (400, 409, 422)
 

@@ -83,6 +83,7 @@ def test_confidential_policy_helpers_are_equivalent():
     assert reverse.startswith("DROP POLICY")
 
 
+@pytest.mark.db_owner("создаёт временную таблицу и политику (DDL)")
 def test_confidential_policy_hides_rows_from_non_ceo(company):
     """Политика на временной таблице: строку с is_confidential видит только CEO."""
     with transaction.atomic():

@@ -739,6 +739,7 @@ def refund(request_id, *, money_account_id, amount, idempotency_key, received_on
         operation_type="SUP_REFUND_ACC" if to_accountable else "SUP_REFUND_CASH", entry_date=received_on,
         idempotency_key=f"request:{req.pk}:refund:{idempotency_key}",
         description=f"Возврат поставщика по заявке №{req.number}",
+        source_type="payment_request", source_id=req.pk,
         credit_line=Line("1210", "CREDIT", amount, req.currency, amount_base=base, counterparty_id=_supplier_id(req),
                          payment_request_id=req.pk, project_id=req.project_id,
                          fx_rate_source=None if req.currency == BASE else "CARRYING"))

@@ -215,3 +215,59 @@ def test_reversed_payment_from_accountable_returns_money_to_employee_balance(env
     with as_user(env.cashier):
         services.confirm_return(back.pk, key())
     assert reserve(req) == D("5000.00") and bal(env.acc.office) == D("100000.00")
+
+
+def test_payment_from_accountable_corrected_through_adjustments_api(env, api_client_for):
+    """Оплата из подотчёта исправляется тем же путём, что и оплата из кассы: сотрудник запрашивает корректировку
+    своей оплаты, директор утверждает — сторно в книге и пересчёт заявки одной транзакцией."""
+    from apps.adjustments.models import AdjustmentRequest
+
+    ceo, accountant = api_client_for("CEO"), api_client_for("ACCOUNTANT")
+    req = approved_request(env, amount="5000.00")
+    row = confirm(env, issue(env, req, "5000.00"))
+    account = type("A", (), {"pk": row.money_account_id})
+    payment, req, _ = pay(env, env.accountant, req, "3000.00", account=account)
+    assert JournalEntry.unscoped.get(pk=payment.entry_id).source_type == "payment_request"
+    asked = accountant.post(f"/api/v1/payment-requests/{req.pk}/corrections",
+                            {"kind": "PAYMENT", "operation_id": str(payment.pk), "reason": "Оплата не состоялась"},
+                            format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert asked.status_code == 201, asked.content
+    assert PaymentRequest.unscoped.get(pk=req.pk).paid_total == D("3000.00")  # до утверждения ничего не меняется
+    done = ceo.post(f"/api/v1/adjustments/{asked.json()['adjustment_id']}/approve", {"comment": "ок"},
+                    format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert done.status_code == 200 and done.json()["status"] == "POSTED", done.content
+    now = PaymentRequest.unscoped.get(pk=req.pk)
+    assert now.paid_total == D("0.00") and now.payment_status == "UNPAID"
+    assert selectors.in_hand(req.pk, account.pk) == D("5000.00")
+    assert JournalEntry.unscoped.get(pk=payment.entry_id).status == "REVERSED"
+    assert AdjustmentRequest.unscoped.get(pk=asked.json()["adjustment_id"]).status == "POSTED"
+
+
+def test_employee_cannot_learn_confidential_account_ids_from_accountable_rows(env):
+    """D-17 для подотчёта: источник выдачи — только офисная касса; ни в одной строке выдачи или возврата,
+    видимой сотруднику на уровне БД, нет id счёта 1005/1010, и сдать подотчёт на такой счёт нельзя."""
+    from django.db import connection
+
+    from apps.core.rls import rls_context
+
+    req = approved_request(env, amount="5000.00")
+    for hidden in (env.acc.home, env.acc.onhand):
+        with as_user(env.ceo), pytest.raises(DomainError) as exc:
+            services.issue(req.pk, from_account_id=hidden.pk, amount=D("1000.00"), idempotency_key=key())
+        assert exc.value.code == "invalid_source"
+    row = confirm(env, issue(env, req, "5000.00"))
+    # сотрудник пытается сдать подотчёт на счёт директора (id он знать не должен, но и угадав — отказ без подробностей)
+    for hidden in (env.acc.home, env.acc.onhand):
+        with as_user(env.accountant), pytest.raises(DomainError) as exc:
+            services.return_funds(req.pk, amount=D("100.00"), idempotency_key=key(), to_account_id=hidden.pk)
+        assert getattr(exc.value, "status_code", None) == 404
+    with as_user(env.accountant):
+        services.return_funds(req.pk, amount=D("1000.00"), idempotency_key=key())
+    secret = {str(env.acc.home.pk), str(env.acc.onhand.pk), str(env.acc.home_usd.pk)}
+    with rls_context(env.company.pk, env.accountant.pk, "ACCOUNTANT"), connection.cursor() as cur:
+        cur.execute("SELECT from_account_id::text, money_account_id::text FROM accountable_issue")
+        seen = {v for r in cur.fetchall() for v in r}
+        cur.execute("SELECT to_account_id::text, money_account_id::text FROM accountable_return")
+        seen |= {v for r in cur.fetchall() for v in r}
+    assert seen and not (seen & secret)
+    assert str(row.from_account_id) == str(env.acc.office.pk)

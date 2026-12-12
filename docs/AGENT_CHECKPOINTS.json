@@ -1,54 +1,43 @@
 {
- "generated": "2026-12-11T23:56:07+00:00",
- "integration_head": "8e14583",
+ "generated": "2026-12-12T01:02:48+00:00",
+ "integration_head": "47335be",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "9139910",
-   "head_subject": "Merge branch 'agent/02-financial-core' into claude/magical-pasteur-brkj49",
-   "ahead_of_integration": "0",
+   "head": "d101fd2",
+   "head_subject": "A1: bootstrap_company, audit/login/currency/backup-status API, verify_restore, strict-mode tests of own modules",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
-    "updated": "2026-12-11",
-    "current_task": "нет (пакет 4 сдан)",
-    "last_completed_task": "Пакет 3: 404 вместо 403 с аудитом; /auth/me без слова password; селекторы documents и core.get_rate; настройки компании (лимиты обмена, API CEO); RLS на identity_* дочерних таблицах; очистка осиротевших файлов; рендерер без float; A1-09 production-контур, secret scan, аудит зависимостей",
+    "updated": "2026-12-12",
+    "current_task": "нет (ожидание поручения координатора)",
+    "last_completed_task": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
     "remaining_tasks": [
-     "A1-04 (остаток): прогон всего набора тестов под соединением fin_app (DB_APP_ROLE_LOGIN=1)",
-     "A1-07 (остаток): внешнее хранилище копий, расписание, WAL/PITR — ждут решения директора по серверу",
-     "A1-09 (остаток): проверка nginx.conf и docker-compose.prod.yml запуском (нет Docker/nginx в среде); gunicorn в зависимостях — заявка ORCHESTRATOR",
-     "Ротация MFA_ENCRYPTION_KEY"
+     "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
+     "Запуск compose/nginx 1.27/CI на сервере",
+     "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
+     "Команда развёртывания: создание компании и первого CEO"
     ],
     "changed_files": [
      "backend/conftest.py",
-     "backend/apps/core/rls.py",
-     "backend/apps/core/apps.py",
-     "backend/apps/core/migrations/0006_forbid_truncate.py",
      "backend/apps/core/tests/test_db_protection.py",
-     "backend/apps/core/tests/urls_session_probe.py",
-     "backend/apps/identity/crypto.py",
-     "backend/apps/identity/management/commands/rotate_mfa_key.py",
-     "backend/apps/identity/tests/test_mfa_key_rotation.py",
-     "backend/apps/documents/selectors.py",
-     "backend/apps/documents/tests/conftest.py",
-     "backend/config/settings.py",
-     "backend/.env.example",
-     "infra/docker-compose.yml",
-     "infra/docker-compose.prod.yml",
      ".github/workflows/ci.yml",
-     "docs/RBAC_MATRIX.md",
+     "infra/security/secret_scan.allow",
+     "docs/DEPLOYMENT_GUIDE.md",
+     "docs/USER_GUIDE_CEO.md",
      "docs/SECURITY_POLICY.md",
      "docs/FOUNDATION_INTERFACES.md"
     ],
     "last_commit": "см. git log ветки agent/01-architecture-security",
     "test_results": {
-     "command": "cd backend && TEST_DB_SUFFIX=a01 /home/user/.venvs/fin/bin/pytest -q -n 4",
-     "result": "2 failed, 444 passed — оба падения в apps/treasury/tests/test_api.py (ожидают 403 там, где по канону теперь 404; файл AGENT-02)",
-     "tests_dir": "../tests: 9 failed, 363 passed, 2 skipped, 1 xfailed — устаревшие ожидания тестов AGENT-05 (перечень в отчёте)",
+     "normal": "537 passed, 2 skipped in 445.45s",
+     "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
+     "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
      "ruff": "All checks passed!",
      "makemigrations_check": "No changes detected",
-     "pip_audit": "52 пакета, No known vulnerabilities found",
-     "secret_scan": "SECRET_SCAN_OK"
+     "secret_scan": "SECRET_SCAN_OK",
+     "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
     },
     "notes_for_other_agents": [
      "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
@@ -86,31 +75,32 @@
      "AGENT-03: события request.updated/withdrawn",
      "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
     ],
-    "next_action": "по поручению координатора",
-    "updated_at": "2026-12-11T22:56:03+00:00",
-    "last_completed": "A1-04: прогон backend в режиме роли приложения; D-14/D-16 общий механизм; ротация ключа 2FA; RBAC 6b; покрытие аудита",
+    "next_action": "По поручению координатора: привести свои тесты (core, identity, audit, documents) к строгому режиму",
+    "updated_at": "2026-12-12",
+    "last_completed": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
     "remaining": [
-     "RLS-режим для прямых вызовов сервисов и подготовки данных под fin_app (сейчас только HTTP-запросы)",
-     "внешнее хранилище копий, расписание, PITR — ждут решения по серверу",
-     "запуск docker compose/CI — нет Docker в среде",
-     "тест «каждая команда пишет событие аудита»"
+     "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
+     "Запуск compose/nginx 1.27/CI на сервере",
+     "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
+     "Команда развёртывания: создание компании и первого CEO"
     ],
     "tests": {
-     "backend_default": "476 passed, 1 skipped in 484.26s",
-     "backend_TEST_AS_APP_ROLE": "477 passed in 406.75s",
-     "tests_dir": "9 failed, 363 passed, 2 skipped, 1 xfailed (устаревшие ожидания AGENT-05, те же девять)",
+     "normal": "537 passed, 2 skipped in 445.45s",
+     "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
+     "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
      "ruff": "All checks passed!",
      "makemigrations_check": "No changes detected",
-     "nginx_t": "syntax ok на копии без директивы http2 (локальный nginx 1.24; образ 1.27)"
+     "secret_scan": "SECRET_SCAN_OK",
+     "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
     },
     "errors": []
    }
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "1982512",
-   "head_subject": "Волна 6: source_type в receive_to_account, step-up на ввод курса, сверка матрицы проводок T1 с кодом",
-   "ahead_of_integration": "1",
+   "head": "ac27c11",
+   "head_subject": "Backend 562 passed (563 under app role); accept payables; payroll in review",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
@@ -156,19 +146,23 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "e6d2c57",
-   "head_subject": "Requests: connect operation reversal to adjustments, correction request route, documents selectors, close-refusal audit test",
+   "head": "ac27c11",
+   "head_subject": "Backend 562 passed (563 under app role); accept payables; payroll in review",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
-    "updated": "2026-12-11",
-    "last_completed": "Обработчик сторно заявок подключён к adjustments; POST /payment-requests/{id}/corrections; documents.selectors; аудит close_refused",
-    "current_task": "Пакет 4: подключение сторно операций заявки к /adjustments — полный прогон",
+    "updated": "2026-12-12",
+    "last_completed": "A3-06 payroll: сотрудники, история ставок, табели, ведомости, начисление отдельно от выплаты, авансы 1220, защита от повторной выплаты; T-23, T-24",
+    "current_task": "нет (пакет 5 сдан)",
     "changed_paths": [
-     "backend/apps/requests/",
      "backend/apps/accountable/",
+     "backend/apps/payables/",
+     "backend/apps/payroll/",
+     "backend/apps/projects/services.py",
      "backend/apps/receivables/",
+     "backend/apps/requests/",
+     "docs/BUSINESS_FINANCE_T2_NOTES.md",
      "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
      "docs/checkpoints/agent-03.json"
     ],
@@ -199,35 +193,37 @@
      "уведомления CEO (модуля notifications нет) — пишутся события аудита",
      "модули T2: payables, loans, payroll, recurring, director, catalog"
     ],
-    "next_action": "После добавления source_type/source_id в treasury.receive_to_account (AGENT-02) передать их в services.refund и открыть сторно возврата поставщика через /adjustments",
-    "last_completed_task": "Пакет 3: возврат заказчику через pay_out_from_account (в т.ч. валюта); подотчёт на слушателе передач; сторно оплаты/возврата/признания по корректировке; reopen, request-additional-approval, decline-additional, submit-for-verification; просрочка дебиторки по срокам этапов; аудит всех команд",
+    "next_action": "По решению координатора: импорт табеля из Excel, исправление начислений/выплат через корректировки, A3-05 loans",
+    "last_completed_task": "A3-06 payroll",
     "remaining_tasks": [
-     "Подключить before_entry_reversal/after_entry_reversal к хуку AGENT-02 и снять общую защиту",
-     "Перейти на documents.selectors после поставки AGENT-01",
-     "Модули T2"
+     "payroll: импорт табеля Excel",
+     "payroll: сторно начислений и выплат через adjustments",
+     "payroll: удержание в счёт подотчёта (Кт 1100)",
+     "A3-05 loans",
+     "A3-07 recurring",
+     "director"
     ],
-    "test_results": "см. итоговый отчёт агента (дословный вывод полного прогона на итоговом коммите)",
-    "updated_at": "2026-12-11T23:10:18.269613+00:00"
+    "test_results": "Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected",
+    "updated_at": "2026-12-12"
    }
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "5b1e757",
-   "head_subject": "Merge branch 'claude/magical-pasteur-brkj49' of https://github.com/khudoyorparpishoev0-ops/order.ithona.tj into agent/04-frontend",
-   "ahead_of_integration": "3",
+   "head": "62d2a91",
+   "head_subject": "A4: e2e-real — передача на проверку и корректировка признанного расхода (56 шагов)",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
-    "updated": "2026-12-11",
+    "updated": "2026-12-12",
     "current_task": "нет (директива выполнена)",
-    "last_completed": "экраны корректировок, периодов, финансовых правил, курсов валют; карточки поставщика/заказчика/пользователя/поступления; разрешение превышения бюджета; печатная форма; документы заявки на file_ids; e2e-real расширен",
+    "last_completed": "правка черновика заявки (P-042), доп. согласование, повторное открытие, передача на проверку, фильтры awaiting; корректировка оплаты и признанного расхода из карточки (corrections); просрочка дебиторки и выбор этапа; экраны истории 2026 и переоценки валют; категории расходов, обязательные документы, настройки компании, журнал входов, печатная форма; блоки панели директора; тесты клавиатуры, доступных имён и 390 px",
     "remaining": [
-     "правка черновика заявки (P-042: по карте только CEO — нужен ответ координатора)",
-     "карточки оплаты и документа (нет API одного ресурса)",
-     "выбор этапа в поступлении и приёмке",
-     "reopen / request-additional-approval / decline-additional / submit-for-verification, фильтры awaiting и overdue",
-     "экраны /history/* и переоценки валют",
-     "P-045 как отдельная страница"
+     "15 страниц T1 остаются заглушками — нет API (перечень и владельцы: docs/UI_PAGE_MAP.md п. 20)",
+     "кнопка корректировки возврата поставщика (kind=REFUND) в карточке заявки",
+     "изменение правил обязательных документов (PUT) и создание категории расходов в интерфейсе",
+     "утверждение проводки сверки истории и замена источника остатков в интерфейсе",
+     "e2e-real не покрывает корректировку признанного расхода (RECOGNITION) и submit-for-verification"
     ],
     "changed_files": [
      "docs/UI_PAGE_MAP.md",
@@ -239,10 +235,10 @@
      "frontend/**"
     ],
     "commits": [
+     "<итоговый коммит — см. git log ветки agent/04-frontend>",
      "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
      "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
-     "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px",
-     "8337ca2 A4-04/A4-05a: requires_credential_change, сценарий заявок в e2e-real, API_SPECIFICATION v0.6, контрольная точка"
+     "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
     ],
     "counts": {
      "pages": 130,
@@ -252,43 +248,48 @@
      "T3": 8
     },
     "test_results": {
-     "typecheck": "tsc=0",
-     "lint": "eslint=0",
-     "unit": "Test Files 8 passed (8); Tests 89 passed (89)",
+     "typecheck": "tsc --noEmit: 0 ошибок",
+     "lint": "No ESLint warnings or errors",
+     "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
      "build": "Compiled successfully",
-     "e2e_mock": "47 passed",
-     "e2e_real": "e2e-real: 46 passed, 0 failed (после слияния bca3ff9)"
+     "e2e_mock": "54 passed",
+     "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
     },
     "known_issues": [
      "Таджикские названия — рабочий перевод, глоссарий не утверждён",
      "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
      "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
      "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
-     "Сценарий e2e-real ждёт смены шага TOTP (код одноразовый) — прогон занимает около 2–3 минут",
      "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
      "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
-     "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей"
+     "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
+     "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
+     "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
+     "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
     ],
     "dependencies": [
-     "AGENT-03: серверная привязка файла документа к заявке (documents.access)"
+     "AGENT-01: API журнала аудита, истории входов пользователя, валют, резервных копий",
+     "AGENT-02: API чтения журнала проводок и плана счетов",
+     "AGENT-03 / AGENT-01: ресурсы оплаты и документа",
+     "AGENT-05: API мастера импорта"
     ],
-    "next_action": "подключить новые команды заявок по docs/REQUESTS_IMPLEMENTATION_NOTES.md п. 11.2",
+    "next_action": "ждать решения координатора по EARLY_RELEASED и появления API для заглушек",
     "tests": {
      "typecheck": "tsc --noEmit: 0 ошибок",
      "lint": "No ESLint warnings or errors",
-     "unit": "Test Files 8 passed (8), Tests 88 passed (88)",
+     "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
      "build": "Compiled successfully",
-     "e2e_mock": "43 passed",
-     "e2e_real": "35 passed, 0 failed"
+     "e2e_mock": "54 passed",
+     "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
     },
     "errors": []
    }
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "5e2bdaf",
-   "head_subject": "QA: acceptance of adjustments, periods, opening source switch, request concurrency, ledger-vs-request totals; RBAC matrix rows for new routes (in progress)",
-   "ahead_of_integration": "4",
+   "head": "a4db85c",
+   "head_subject": "QA: tests on new base — D-10, D-11, D-13…D-17 xfails removed, sealed raw inserts, corrections and history routes in matrix",
+   "ahead_of_integration": "7",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-12",

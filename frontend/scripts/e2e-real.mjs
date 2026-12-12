@@ -12,6 +12,7 @@ const TEMP = "Temp-password-2027"; // временный пароль новых
 const OWN = "Own-password-2027!"; // собственный пароль после смены
 let passed = 0;
 let failed = 0;
+const failures = [];
 
 async function step(name, fn) {
   try {
@@ -20,6 +21,7 @@ async function step(name, fn) {
     console.log(`  ✓ ${name}`);
   } catch (err) {
     failed += 1;
+    failures.push({ name, message: String(err?.message ?? err).split("\n").slice(0, 6).join(" | ") });
     console.log(`  ✘ ${name}\n      ${String(err?.message ?? err).split("\n").slice(0, 3).join(" | ")}`);
   }
 }
@@ -67,9 +69,17 @@ function wrongCode(secret) {
 
 const preinstalled = "/opt/pw-browsers/chromium";
 const browser = await chromium.launch(existsSync(preinstalled) && process.env.PW_USE_PREINSTALLED === "1" ? { executablePath: preinstalled } : {});
+const pendingCommands = new WeakMap();
 const newPage = async () => {
   const page = await (await browser.newContext({ locale: "ru-RU" })).newPage();
   page.setDefaultTimeout(15_000);
+  // Команды страницы (не-GET к API), ещё не получившие ответ: по ним stepUpIfAsked ждёт состояния, а не времени.
+  const pending = new Set();
+  const isCommand = (r) => r.method() !== "GET" && r.url().includes("/api/v1/");
+  page.on("request", (r) => { if (isCommand(r)) pending.add(r); });
+  page.on("requestfinished", (r) => pending.delete(r));
+  page.on("requestfailed", (r) => pending.delete(r));
+  pendingCommands.set(page, pending);
   return page;
 };
 const fillLogin = async (page, email, password) => {
@@ -100,11 +110,19 @@ async function enroll(page) {
 }
 /** Если сервер запросил свежий второй фактор — вводим код в диалоге. */
 async function stepUpIfAsked(page, secret) {
+  // Раньше здесь было ожидание 2,5 с: на нагруженной машине ответ 403 приходил позже, диалог появлялся после
+  // и следующий шаг падал. Теперь ждём состояния: диалог открыт либо все команды страницы получили ответ
+  // (и после этого диалог не появился в течение короткой паузы на отрисовку).
   const dialog = page.getByTestId("step-up-dialog");
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 2500 });
-  } catch {
-    return false;
+  const pending = pendingCommands.get(page);
+  const deadline = Date.now() + 30_000;
+  let quiet = 0;
+  for (;;) {
+    if (await dialog.isVisible()) break;
+    quiet = pending && pending.size === 0 ? quiet + 1 : 0;
+    if (quiet >= 8) return false;
+    if (Date.now() > deadline) throw new Error("stepUpIfAsked: команда не получила ответ за 30 с");
+    await new Promise((r) => setTimeout(r, 100));
   }
   await dialog.getByLabel("Код").fill(await totp(secret));
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
@@ -1032,6 +1050,292 @@ await step("курсы валют: директор записывает кур�
   await ceo.goto(`${BASE}/money`);
   await ceo.getByTestId("fund-TJS-withTransit").waitFor();
 });
+console.log("— правка черновика, доп. согласование, повторное открытие, просрочка и этапы, история 2026, переоценка, справочники");
+let editPath = "";
+const EDIT_PURPOSE = `E2E правка ${Date.now()}`;
+await step("заявитель исправляет свой черновик (PATCH): сумма 80,00 → 90,50; отправленную заявку изменить нельзя; кассиру экрана правки нет; директор чужой черновик не правит", async () => {
+  const { page } = requester;
+  await page.goto(`${BASE}/requests/new`);
+  await page.getByLabel("Назначение").fill(EDIT_PURPOSE);
+  await page.getByLabel("Категория расхода").selectOption({ label: "Канцелярия" });
+  await page.getByLabel("Запрошено").fill("80");
+  await page.getByRole("button", { name: "Сохранить черновик" }).click();
+  await page.getByTestId("request-card").waitFor();
+  editPath = new URL(page.url()).pathname;
+  await page.getByTestId("cmd-edit").click();
+  await page.getByTestId("request-edit-screen").waitFor();
+  await page.getByLabel("Запрошено").fill("90,5");
+  await page.getByRole("button", { name: "Сохранить изменения" }).click();
+  await page.getByTestId("request-card").waitFor();
+  const id = editPath.split("/").pop();
+  const saved = await (await page.request.get(`${BASE}/api/v1/payment-requests/${id}`)).json();
+  expect(saved.requested_amount === "90.50" && saved.approval_status === "DRAFT", `после правки: ${saved.requested_amount} ${saved.approval_status}`);
+  expect((await cashier.page.request.get(`${BASE}${editPath}/edit`)).status() === 404, "кассиру открыт экран правки");
+  const foreign = await ceo.request.patch(`${BASE}/api/v1/payment-requests/${id}`, { data: { purpose: "чужая правка" }, headers: { "X-CSRFToken": await csrfOf(ceo), Referer: `${BASE}/` } });
+  expect(foreign.status() === 409 && (await foreign.json()).error?.code === "not_editable", `правка директором чужого черновика: ${foreign.status()}`);
+  await page.getByTestId("cmd-submit").click();
+  await waitAttr(page, "approval", "SUBMITTED");
+  expect((await page.getByTestId("cmd-edit").count()) === 0, "у отправленной заявки осталась ссылка правки");
+  await page.goto(`${BASE}${editPath}/edit`);
+  await page.getByTestId("request-not-editable").waitFor();
+});
+await step("дополнительное согласование: заявитель просит 120,00, директор отклоняет с причиной, затем утверждает повторный запрос; фильтр «ожидают» и блок панели", async () => {
+  const id = editPath.split("/").pop();
+  await ceo.goto(`${BASE}${editPath}`);
+  await ceo.getByTestId("approve-form").getByRole("button", { name: "Утвердить заявку" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await waitAttr(ceo, "approval", "APPROVED");
+  const { page } = requester;
+  await page.goto(`${BASE}${editPath}`);
+  const ask = page.getByTestId("additional-request-form");
+  await ask.getByLabel("Новая сумма").fill("120");
+  await ask.getByLabel("Причина").fill("Выросла цена");
+  await ask.getByRole("button", { name: "Отправить запрос директору" }).click();
+  await page.locator('[data-testid="additional-pending"][data-amount="120.00"]').waitFor();
+  expect((await page.getByTestId("additional-approve-form").count()) === 0, "заявителю показано решение директора");
+  const awaiting = await (await ceo.request.get(`${BASE}/api/v1/payment-requests?awaiting=additional_approval`)).json();
+  expect(awaiting.results.length === 1 && awaiting.results[0].id === id, `фильтр awaiting: ${awaiting.results.length}`);
+  await ceo.goto(`${BASE}/dashboard`);
+  await ceo.getByTestId("dash-additional").getByText(EDIT_PURPOSE).waitFor();
+  await ceo.goto(`${BASE}${editPath}`);
+  const decline = ceo.getByTestId("additional-decline-form");
+  await decline.getByLabel("Причина").fill("Нужно обоснование");
+  await decline.getByRole("button", { name: "Отклонить запрос" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="additional-panel"][data-pending="false"], [data-testid="request-card"]:not(:has([data-testid="additional-pending"]))').first().waitFor();
+  expect((await metric(ceo, "approved")) === "90.50", `после отказа утверждено: ${await metric(ceo, "approved")}`);
+  await page.goto(`${BASE}${editPath}`);
+  await page.getByTestId("additional-request-form").getByLabel("Новая сумма").fill("120");
+  await page.getByTestId("additional-request-form").getByLabel("Причина").fill("Счёт поставщика");
+  await page.getByTestId("additional-request-form").getByRole("button", { name: "Отправить запрос директору" }).click();
+  await page.getByTestId("additional-pending").waitFor();
+  await ceo.goto(`${BASE}${editPath}`);
+  await ceo.getByTestId("additional-approve-form").getByRole("button", { name: "Утвердить новую сумму" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="metric-approved"][data-value="120.00"]').waitFor();
+  const after = await (await ceo.request.get(`${BASE}/api/v1/payment-requests/${id}`)).json();
+  expect(after.additional_approval_request === null && after.approved_amount === "120.00", `после утверждения: ${JSON.stringify(after.additional_approval_request)} ${after.approved_amount}`);
+  const actions = (after.history ?? []).map((e) => e.action);
+  expect(["ADDITIONAL_REQUESTED", "ADDITIONAL_DECLINED", "APPROVED_ADDITIONAL"].every((a) => actions.includes(a)), `история: ${actions.join(",")}`);
+});
+await step("повторное открытие закрытой заявки: без причины сервер отказывает, с причиной — заявка открыта, событие в истории; заявителю команды нет", async () => {
+  expect((await (await apiPost(requester.page, `${reqPath.replace("/requests/", "/payment-requests/")}/reopen`, { reason: "x" })).status()) === 404, "заявитель смог открыть заявку повторно");
+  await ceo.goto(`${BASE}${reqPath}`);
+  await waitAttr(ceo, "closed", "true");
+  const form = ceo.getByTestId("reopen-form");
+  await form.getByLabel("Причина").fill("Найден ещё один документ");
+  await form.getByRole("button", { name: "Открыть повторно" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await waitAttr(ceo, "closed", "false");
+  const body = await (await ceo.request.get(`${BASE}/api/v1${reqPath.replace("/requests/", "/payment-requests/")}`)).json();
+  expect(body.is_closed === false && (body.history ?? []).some((e) => e.action === "REOPENED"), "нет события повторного открытия");
+});
+await step("исправление оплаты из карточки заявки: кассир запрашивает корректировку своей оплаты 200,00 с причиной; до решения ничего не меняется; директор утверждает — оплата сторнирована, оплачено 100,00, касса +200,00", async () => {
+  const c = cashier.page;
+  const api = reqPath.replace("/requests/", "/payment-requests/");
+  const before = await officeBalance();
+  expect((await requester.page.request.post(`${BASE}/api/v1${api}/corrections`, { data: { kind: "PAYMENT", operation_id: "019ffff0-0000-7000-8000-000000000000", reason: "x" }, headers: { "X-CSRFToken": await csrfOf(requester.page), "Idempotency-Key": crypto.randomUUID(), Referer: `${BASE}/` } })).status() === 404, "заявителю доступна команда корректировки");
+  await c.goto(`${BASE}${reqPath}`);
+  await c.getByTestId("correct-200.00").click();
+  const form = c.getByTestId("correct-200.00-form");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  expect((await c.getByTestId("correct-200.00-link").count()) === 0, "запрос создан без причины");
+  await form.getByLabel("Причина").fill("Оплата внесена ошибочно");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  await stepUpIfAsked(c, cashier.secret);
+  const link = c.getByTestId("correct-200.00-link");
+  await link.waitFor();
+  const adjPath = await link.getAttribute("href");
+  expect((await officeBalance()) === before, "касса изменилась до решения директора");
+  const pending = await (await c.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(pending.totals.paid === "300.00", `до решения оплачено: ${pending.totals.paid}`);
+  await ceo.goto(`${BASE}${adjPath}`);
+  const approve = ceo.getByTestId("adj-approve-form");
+  await approve.waitFor();
+  const comment = approve.getByLabel("Комментарий");
+  if (await comment.count()) await comment.fill("Подтверждаю");
+  await approve.getByRole("button").click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="adj-status"][data-status="POSTED"]').waitFor();
+  const after = await (await ceo.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(after.totals.paid === "100.00", `после сторно оплачено: ${after.totals.paid}`);
+  const pays = (await (await ceo.request.get(`${BASE}/api/v1${api}/payments`)).json()).results;
+  expect(pays.filter((p) => p.is_reversed).length === 1 && pays.find((p) => p.is_reversed).amount === "200.00", `признаки сторно: ${JSON.stringify(pays.map((p) => [p.amount, p.is_reversed]))}`);
+  const now = await officeBalance();
+  expect(BigInt(now.replace(".", "")) - BigInt(before.replace(".", "")) === 20000n, `касса: было ${before}, стало ${now}`);
+  await ceo.goto(`${BASE}${reqPath}`);
+  await ceo.getByTestId("payment-reversed").waitFor();
+  expect((await metric(ceo, "paid")) === "100.00", `показатель «Оплачено»: ${await metric(ceo, "paid")}`);
+});
+await step("передача на проверку: заявитель регистрирует второй документ и просит проверить; повторная команда ничего не меняет; без документов на проверке сервер отказывает кассиру-постороннему 404", async () => {
+  const r = requester.page;
+  const api = reqPath.replace("/requests/", "/payment-requests/");
+  await r.goto(`${BASE}${reqPath}`);
+  const doc = r.getByTestId("document-form");
+  await doc.getByLabel("Файл").setInputFiles({ name: "akt-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Note (akt) >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n") });
+  await doc.getByLabel("Вид документа").selectOption({ label: "Кассовый чек" });
+  await doc.getByLabel("Номер документа").fill("ЧЕК-E2E-2");
+  await doc.getByLabel("Дата документа").fill(today);
+  await doc.getByLabel("Сумма по этой заявке").fill("10");
+  await doc.getByLabel("Дата получения товара или услуги").fill(today);
+  await doc.getByRole("button", { name: "Зарегистрировать документ" }).click();
+  await r.locator('[data-testid="doc-status-ЧЕК-E2E-2"][data-status="PENDING_VERIFICATION"]').waitFor();
+  await r.getByTestId("cmd-submit-verification").click();
+  await r.getByTestId("verification-requested").waitFor();
+  const again = await apiPost(r, `${api}/submit-for-verification`, {});
+  expect(again.status() === 200, `повторная передача на проверку: ${again.status()}`);
+  const body = await (await r.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(typeof body.verification_requested_at === "string" && body.verification_requested_at.length > 0, "нет отметки передачи на проверку");
+  const listed = (await (await ceo.request.get(`${BASE}/api/v1/payment-requests?awaiting=verification`)).json()).results;
+  expect(listed.some((x) => x.id === body.id), "заявка не попала в очередь «ждут проверки» директора");
+});
+await step("исправление признанного расхода: директор запрашивает корректировку по проверенному чеку 300,00 и утверждает её — признание сторнировано, расход по заявке уменьшился, документ помечен", async () => {
+  const api = reqPath.replace("/requests/", "/payment-requests/");
+  const was = (await (await ceo.request.get(`${BASE}/api/v1${api}`)).json()).totals.expense_recognized;
+  expect(was === "300.00", `признано до корректировки: ${was}`);
+  await ceo.goto(`${BASE}${reqPath}`);
+  await ceo.getByTestId("correct-doc-ЧЕК-E2E-1").click();
+  const form = ceo.getByTestId("correct-doc-ЧЕК-E2E-1-form");
+  await form.getByLabel("Причина").fill("Товар возвращён поставщику");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  const link = ceo.getByTestId("correct-doc-ЧЕК-E2E-1-link");
+  await link.waitFor();
+  const mid = (await (await ceo.request.get(`${BASE}/api/v1${api}`)).json()).totals.expense_recognized;
+  expect(mid === "300.00", `до решения признано: ${mid}`);
+  await ceo.goto(`${BASE}${await link.getAttribute("href")}`);
+  const approve = ceo.getByTestId("adj-approve-form");
+  await approve.waitFor();
+  const comment = approve.getByLabel("Комментарий");
+  if (await comment.count()) await comment.fill("Подтверждаю");
+  await approve.getByRole("button").click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="adj-status"][data-status="POSTED"]').waitFor();
+  const after = await (await ceo.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(after.totals.expense_recognized === "0.00", `после сторно признано: ${after.totals.expense_recognized}`);
+  const docs = (await (await ceo.request.get(`${BASE}/api/v1${api}/documents`)).json()).results;
+  expect(docs.some((d) => d.number === "ЧЕК-E2E-1" && d.recognition_reversed === true), `признак сторно признания: ${JSON.stringify(docs.map((d) => [d.number, d.recognition_reversed]))}`);
+  await ceo.goto(`${BASE}${reqPath}`);
+  expect((await metric(ceo, "expense_recognized")) === "0.00", `показатель «Расход признан»: ${await metric(ceo, "expense_recognized")}`);
+});
+await step("уведомления: директору — заявки на утверждении и колокольчик со счётчиком; заявителю — только решения по его заявкам, без событий директора; прочтение обнуляет счётчик", async () => {
+  await ceo.goto(`${BASE}/notifications`);
+  await ceo.getByTestId("notif-list").waitFor();
+  await ceo.getByTestId("notif-REQUEST_SUBMITTED").first().waitFor();
+  const mine = (await (await ceo.request.get(`${BASE}/api/v1/notifications?limit=200`)).json()).results;
+  const count = (await (await ceo.request.get(`${BASE}/api/v1/notifications/unread-count`)).json()).unread;
+  expect(count === mine.filter((n) => !n.read_at).length && count > 0, `счётчик ${count}, непрочитанных ${mine.filter((n) => !n.read_at).length}`);
+  await ceo.locator(`[data-testid="bell"][data-unread="${count}"]`).waitFor();
+  expect(!/amount|balance|\d+\.\d{2}/.test(JSON.stringify(mine.map((n) => n.params))), `в параметрах уведомлений есть суммы: ${JSON.stringify(mine.map((n) => n.params)).slice(0, 300)}`);
+  const r = requester.page;
+  const theirs = (await (await r.request.get(`${BASE}/api/v1/notifications?limit=200`)).json()).results;
+  const staffKinds = ["REQUEST_APPROVED", "REQUEST_RETURNED", "REQUEST_REJECTED", "DOCUMENTS_MISSING"];
+  expect(theirs.length > 0 && theirs.every((n) => staffKinds.includes(n.kind)), `уведомления заявителя: ${JSON.stringify(theirs.map((n) => n.kind))}`);
+  expect(!theirs.some((n) => mine.some((m) => m.id === n.id)), "заявитель видит уведомление директора");
+  const foreign = await apiPost(r, `/notifications/${mine[0].id}/read`, {});
+  const missing = await apiPost(r, "/notifications/019ffff0-0000-7000-8000-000000000000/read", {});
+  expect(foreign.status() === 404 && JSON.stringify(await foreign.json()) === JSON.stringify(await missing.json()), `чужое уведомление: HTTP ${foreign.status()}`);
+  await r.goto(`${BASE}/notifications`);
+  await r.getByTestId("notif-list").waitFor();
+  expect(!(await r.content()).includes("ждёт утверждения"), "в странице заявителя есть текст события директора");
+  await ceo.getByTestId("notif-read-all").click();
+  await ceo.locator('[data-testid="bell"][data-unread="0"]').waitFor();
+  expect((await (await ceo.request.get(`${BASE}/api/v1/notifications/unread-count`)).json()).unread === 0, "счётчик не обнулился");
+});
+await step("дебиторка: поля просрочки приходят строками, фильтр «только с просрочкой» работает; этап договора выбирается в поступлении и уходит на сервер", async () => {
+  const rows = (await (await ceo.request.get(`${BASE}/api/v1/receivables`)).json()).results;
+  expect(rows.length > 0 && typeof rows[0].overdue === "string" && typeof rows[0].receivable_due_date_undefined === "string" && "days_overdue" in rows[0], `поля просрочки: ${JSON.stringify(rows[0])}`);
+  const overdue = await ceo.request.get(`${BASE}/api/v1/receivables?overdue=true`);
+  expect(overdue.status() === 200, `фильтр просрочки: ${overdue.status()}`);
+  await ceo.goto(`${BASE}/receivables`);
+  await ceo.getByLabel("Показать").selectOption({ label: "Только с просрочкой" });
+  await ceo.getByTestId("receivables-screen").waitFor();
+  await ceo.goto(`${BASE}/receipts`);
+  const form = ceo.getByTestId("receipt-form");
+  await form.getByLabel("Договор").selectOption({ index: 1 });
+  const stage = form.getByLabel("Этап договора");
+  await ceo.waitForFunction(() => document.querySelectorAll('[data-testid="receipt-form"] select[name="stage_id"] option').length >= 2);
+  await stage.selectOption({ index: 1 });
+  await form.getByLabel("Счёт зачисления").selectOption({ label: `${ACC.ceo} · Деньги у генерального директора · TJS` });
+  await form.getByLabel("Сумма").fill("100");
+  const sent = ceo.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/customer-receipts"));
+  await form.getByRole("button", { name: "Зарегистрировать поступление" }).click();
+  const posted = (await sent).postDataJSON();
+  expect(typeof posted.stage_id === "string" && posted.stage_id.length === 36, `stage_id в запросе: ${posted.stage_id}`);
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="receipt-row"][data-amount="100.00"]').waitFor();
+});
+await step("история 2026: состояние источника остатков, временные остатки, ввод фактического остатка для сверки; остальным ролям раздел не существует", async () => {
+  await ceo.goto(`${BASE}/history-2026/opening-source`);
+  const summary = ceo.getByTestId("history-summary");
+  await summary.waitFor();
+  const api = await (await ceo.request.get(`${BASE}/api/v1/history/summary`)).json();
+  expect((await summary.getAttribute("data-mode")) === String(api.mode ?? "NONE"), `режим на экране ${await summary.getAttribute("data-mode")}, в API ${api.mode}`);
+  expect((await summary.getAttribute("data-invariant")) === (api.invariant_ok ? "ok" : "broken"), "инвариант на экране не совпадает с API");
+  await ceo.getByTestId("go-history-recon").click();
+  await ceo.getByTestId("history-recon-screen").waitFor();
+  const form = ceo.getByTestId("history-actual-form");
+  await form.getByLabel("Счёт учёта").fill("2070");
+  await form.locator('input[name="amount"]').fill("0");
+  await form.getByRole("button", { name: "Сохранить фактический остаток" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId("actual-2070").waitFor();
+  const recon = await (await ceo.request.get(`${BASE}/api/v1/history/reconciliation`)).json();
+  expect(recon.items.some((i) => i.account === "2070" && i.actual === "0.00" && i.difference === "0.00"), `сверка: ${JSON.stringify(recon.items)}`);
+  for (const who of [cashier.page, accountant.page, requester.page]) {
+    for (const path of ["/history-2026/opening-source", "/history-2026/reconciliation", "/fx/revaluation", "/settings", "/settings/company", "/settings/expense-categories", "/audit/security"]) expect((await who.request.get(`${BASE}${path}`)).status() === 404, `${path} открыт не директору`);
+    for (const path of ["/history/summary", "/history/provisional-balances", "/history/reconciliation", "/fx-revaluations", "/security/login-attempts"]) expect((await apiStatus(who, path)) === 404, `API ${path} открыт не директору`);
+  }
+});
+await step("переоценка валют: предпросмотр по курсу 10,95, проведение, запись в списке; переоценка задним числом — отказ fx_revaluation_backdated", async () => {
+  const day = today; // дата операций — по Душанбе: около полуночи UTC она уже следующая
+  await ceo.goto(`${BASE}/fx/revaluation`);
+  await ceo.getByLabel("Дата переоценки").fill(day);
+  await ceo.getByTestId("reval-preview").click();
+  await ceo.getByTestId("reval-preview-table").waitFor();
+  const preview = await (await ceo.request.get(`${BASE}/api/v1/fx-revaluations/preview?date=${day}`)).json();
+  expect(preview.results.length > 0 && preview.results.every((r) => typeof r.delta === "string"), `предпросмотр: ${JSON.stringify(preview.results)}`);
+  await ceo.getByTestId("reval-post").click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId("reval-list").waitFor();
+  const list = await (await ceo.request.get(`${BASE}/api/v1/fx-revaluations`)).json();
+  expect(list.results.length >= 1 && list.results[0].trigger === "MANUAL", `список переоценок: ${JSON.stringify(list.results.map((r) => [r.date, r.trigger]))}`);
+  const back = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+  // Свежесть второго фактора в тесте — 15 с: к этому моменту она могла истечь, и вместо отказа по дате пришёл бы
+  // 403 mfa_step_up_required (зависело от скорости машины). Подтверждаем код и повторяем запрос.
+  let res = await apiPost(ceo, "/fx-revaluations", { date: back });
+  if (res.status() === 403 && (await res.json()).error?.code === "mfa_step_up_required") {
+    const up = await ceo.request.post(`${BASE}/api/v1/auth/2fa/step-up`, { data: { code: await totp(ceoSecret) }, headers: { "X-CSRFToken": await csrfOf(ceo), Referer: `${BASE}/` } });
+    expect(up.ok(), `step-up: HTTP ${up.status()}`);
+    res = await apiPost(ceo, "/fx-revaluations", { date: back });
+  }
+  expect(res.status() === 409 && (await res.json()).error?.code === "fx_revaluation_backdated", `задним числом: ${res.status()} ${JSON.stringify(await res.json())}`);
+});
+await step("справочники директора: категории расходов (отключение и включение), обязательные документы, настройки компании, журнал входов с отказами", async () => {
+  await ceo.goto(`${BASE}/settings`);
+  await ceo.getByTestId("settings-index-screen").waitFor();
+  await ceo.goto(`${BASE}/settings/expense-categories`);
+  await ceo.getByTestId("categories-list").waitFor();
+  const cats = (await (await ceo.request.get(`${BASE}/api/v1/expense-categories`)).json()).results;
+  const target = cats.find((c) => c.name !== "Канцелярия" && c.is_active);
+  expect(Boolean(target), "нет второй категории для проверки");
+  await ceo.getByTestId(`cat-toggle-${target.code}`).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId(`cat-state-${target.code}`).getByText("Отключена").waitFor();
+  const seen = (await (await requester.page.request.get(`${BASE}/api/v1/expense-categories`)).json()).results;
+  expect(!seen.some((c) => c.id === target.id), "отключённая категория видна заявителю");
+  await ceo.getByTestId(`cat-toggle-${target.code}`).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.getByTestId(`cat-state-${target.code}`).getByText("Действует").waitFor();
+  await ceo.goto(`${BASE}/settings/document-requirements`);
+  await ceo.getByLabel("Категория расхода").selectOption({ label: "Канцелярия" });
+  await ceo.locator('[data-testid="doc-rules"], [data-testid="doc-rules-empty"]').first().waitFor();
+  await ceo.goto(`${BASE}/settings/company`);
+  await ceo.getByTestId("company-settings").waitFor();
+  await ceo.goto(`${BASE}/audit/security`);
+  await ceo.getByTestId("login-attempts").waitFor();
+  expect((await ceo.getByTestId("login-attempts").innerText()).includes("Отказ"), "в журнале входов нет неудачных попыток, хотя они были в начале прогона");
+});
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);
   await ceo.getByTestId(`reset2fa-${USERS.cashier}`).click();
@@ -1064,5 +1368,9 @@ await step("блокировка второго фактора: после 5 н�
 });
 
 await browser.close();
+if (failures.length) {
+  console.log("\nУпавшие шаги:");
+  failures.forEach((f, i) => console.log(`  ${i + 1}. ${f.name}\n      ${f.message}`));
+}
 console.log(`\ne2e-real: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

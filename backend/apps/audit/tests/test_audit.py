@@ -5,6 +5,7 @@ from django.db.utils import DatabaseError
 from apps.audit import services as audit
 from apps.audit.models import AuditEvent
 from apps.core.rls import rls_context
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 
@@ -19,6 +20,7 @@ def test_chain_links_and_verifies(company, ceo):
     assert audit.verify_chain(company.pk) == audit.ChainCheck(True, 2)
 
 
+@pytest.mark.db_owner("пишет в цепочки чужой компании и системную")
 def test_chains_are_separate_per_company(company, other_company):
     audit.record("a", company_id=company.pk)
     audit.record("b", company_id=other_company.pk)
@@ -44,6 +46,7 @@ def _tamper(sql, params):
         cur.execute("SET LOCAL session_replication_role = origin")
 
 
+@pytest.mark.db_owner("подделка журнала с отключением триггеров — действие владельца БД")
 def test_verify_detects_changed_content(company):
     audit.record("a", company_id=company.pk, data={"amount": "100.00"})
     ev = audit.record("b", company_id=company.pk)
@@ -53,6 +56,7 @@ def test_verify_detects_changed_content(company):
     assert check.ok is False and check.broken_seq == 2 and check.checked == 1
 
 
+@pytest.mark.db_owner("подделка журнала с отключением триггеров — действие владельца БД")
 def test_verify_detects_deleted_record(company):
     audit.record("a", company_id=company.pk)
     ev = audit.record("b", company_id=company.pk)
@@ -63,7 +67,8 @@ def test_verify_detects_deleted_record(company):
 
 
 def test_record_uses_request_context_and_rls(company, other_company, ceo):
-    audit.record("foreign", company_id=other_company.pk)
+    with as_owner():
+        audit.record("foreign", company_id=other_company.pk)
     with rls_context(company.pk, ceo.pk, "CEO"):
         ev = audit.record("own")
         assert (ev.company_id, ev.actor_id, ev.actor_role) == (company.pk, ceo.pk, "CEO")

@@ -798,3 +798,41 @@ def test_d17_transfer_row_hides_confidential_account_ids_at_db_level(company, ce
             transaction.atomic(), connection.cursor() as cur:  # и записать скрытую сторону не-CEO не может
         cur.execute("INSERT INTO treasury_transfer_hidden_side (id, company_id, transfer_id, to_account_id) "
                     "VALUES (gen_random_uuid(), %s, %s, %s)", [company.pk, out.pk, acc.office.pk])
+
+
+def test_receive_with_extra_credit_lines_is_one_entry(company, ceo, users, acc):
+    """Поступление сверх дебиторки: одна проводка Дт деньги / Кт 1200 + Кт 2020, как в матрице проводок."""
+    cp, proj = uuid.uuid4(), uuid.uuid4()
+    with as_user(ceo):
+        a = {"company_id": company.pk, "actor_id": ceo.pk, "money_account_id": acc.bank.pk,
+             "amount": D("1000.00"), "operation_type": "CUST_PAYMENT", "entry_date": TODAY, "idempotency_key": key(),
+             "credit_line": Line("1200", "CREDIT", D("600.00"), counterparty_id=cp, project_id=proj),
+             "extra_credit_lines": [Line("2020", "CREDIT", D("400.00"), counterparty_id=cp, project_id=proj)]}
+        entry = services.receive_to_account(**a)
+        assert services.receive_to_account(**a).pk == entry.pk
+        lines = {(ln.account_code, ln.side): ln.amount_base for ln in EntryLine.unscoped.filter(entry=entry)}
+        assert lines == {("1030", "DEBIT"): D("1000.00"), ("1200", "CREDIT"): D("600.00"),
+                         ("2020", "CREDIT"): D("400.00")}
+        assert bal(acc.bank) == D("1000.00")
+        with pytest.raises(InvalidLine):  # сумма кредитовых строк не равна поступлению
+            services.receive_to_account(**{**a, "idempotency_key": key(), "amount": D("900.00")})
+        with pytest.raises(InvalidLine):  # дополнительная строка не кредитовая
+            services.receive_to_account(**{**a, "idempotency_key": key(), "extra_credit_lines": [
+                Line("2020", "DEBIT", D("400.00"), counterparty_id=cp, project_id=proj)]})
+    assert bal(acc.bank) == D("1000.00")
+
+
+def test_receive_in_currency_with_extra_lines_balances_in_base(company, ceo, users, acc):
+    cp, proj = uuid.uuid4(), uuid.uuid4()
+    with as_user(ceo):
+        entry = services.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.home_usd.pk, amount=D("100.01"),
+            operation_type="CUST_PAYMENT", entry_date=TODAY, idempotency_key=key(),
+            credit_line=Line("1200", "CREDIT", D("33.34"), "USD", fx_rate=D("10.93330000"), fx_rate_source="MANUAL",
+                             counterparty_id=cp, project_id=proj),
+            extra_credit_lines=[Line("2020", "CREDIT", D("66.67"), "USD", counterparty_id=cp, project_id=proj)])
+        rows = list(EntryLine.unscoped.filter(entry=entry))
+    debit = sum(r.amount_base for r in rows if r.side == "DEBIT")
+    credit = sum(r.amount_base for r in rows if r.side == "CREDIT")
+    assert debit == credit == D("1093.44")
+    assert bal(acc.home_usd) == D("100.01") and bal(acc.home_usd, base=True) == D("1093.44")

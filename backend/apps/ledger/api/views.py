@@ -1,5 +1,8 @@
 """REST API периодов и источника остатков (docs/API_SPECIFICATION.md §6, §24.2). Только директор."""
-from apps.ledger import services
+from rest_framework import serializers
+
+from apps.core.api_errors import DomainError
+from apps.ledger import selectors, services
 from apps.ledger.models import FiscalPeriod
 
 from . import serializers as s
@@ -103,3 +106,61 @@ class HistoryReconciliationView(Base):
         d = valid(s.HistoryActualsIn, request)
         services.set_history_actuals(**ctx(request), items=d["items"])
         return ok(services.history_reconciliation(request.user.company_id))
+
+
+# --- Чтение главной книги: журнал проводок, карточка проводки, план счетов, ОСВ. Только директор. ---
+
+class JournalView(Base):
+    def get(self, request):
+        ceo_or_404()
+        f = s.JournalFilterIn(data=request.query_params)
+        f.is_valid(raise_exception=True)
+        d = f.validated_data
+        qs = selectors.journal(
+            request.user.company_id, date_from=d.get("date_from"), date_to=d.get("date_to"),
+            account_code=d.get("account"), operation_type=d.get("operation_type"), status=d.get("status"),
+            project_id=d.get("project_id"), payment_request_id=d.get("payment_request_id"))
+        return page(request, qs, s.journal_entry_out)
+
+
+class JournalEntryView(Base):
+    def get(self, request, pk):
+        ceo_or_404()
+        found = selectors.entry_with_lines(request.user.company_id, pk)
+        if found is None:
+            raise DomainError("not_found", "Не найдено", status=404)
+        entry, lines = found
+        data = s.journal_entry_out(entry)
+        data["lines"] = [s.journal_line_out(ln) for ln in lines]
+        data["total_debit_base"] = sum((ln.amount_base for ln in lines if ln.side == "DEBIT"), selectors.ZERO)
+        data["total_credit_base"] = sum((ln.amount_base for ln in lines if ln.side == "CREDIT"), selectors.ZERO)
+        return ok(data)
+
+
+class ChartOfAccountsView(Base):
+    """План счетов с сальдо на дату (по умолчанию — на сегодня)."""
+
+    def get(self, request):
+        ceo_or_404()
+        on_date = None
+        if request.query_params.get("on_date"):
+            f = serializers.DateField()
+            try:
+                on_date = f.to_internal_value(request.query_params["on_date"])
+            except serializers.ValidationError as exc:
+                raise DomainError("validation_error", "Неверная дата", status=400) from exc
+        return ok({"on_date": on_date, "results": selectors.trial_balance(request.user.company_id, on_date)})
+
+
+class TrialBalanceView(Base):
+    """Оборотно-сальдовая ведомость за период в базовой валюте."""
+
+    def get(self, request):
+        ceo_or_404()
+        f = s.PeriodRangeIn(data=request.query_params)
+        f.is_valid(raise_exception=True)
+        d = f.validated_data
+        rows = selectors.chart_with_turnover(request.user.company_id, d["date_from"], d["date_to"])
+        return ok({"date_from": d["date_from"], "date_to": d["date_to"], "results": rows,
+                   "total_debit": sum((r["debit"] for r in rows), selectors.ZERO),
+                   "total_credit": sum((r["credit"] for r in rows), selectors.ZERO)})

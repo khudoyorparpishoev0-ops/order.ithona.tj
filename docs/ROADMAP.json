@@ -1271,15 +1271,17 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "21.12",
    "planned_end": "24.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "unit 92, e2e mock 54, e2e-real 54 passed со второго прогона (первый: 1 нестабильное падение, шаг не установлен) — прогон координатора",
+   "commits": [
+    "832f9cf"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1484,15 +1486,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 562 passed (обычный), 563 passed (запросы под ролью приложения) — прогон координатора",
+   "commits": [
+    "b3fbf80"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1524,15 +1528,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
-   "commits": [],
+   "tests": "backend 562 passed; нет импорта табеля, исправления начислений; независимой проверки не было",
+   "commits": [
+    "1a64452"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

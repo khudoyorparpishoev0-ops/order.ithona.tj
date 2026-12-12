@@ -287,6 +287,17 @@ class UserDetailView(APIView):
         return Response(s.UserSerializer(_company_user(request, user_id)).data)
 
 
+class UserLoginAttemptsView(APIView):
+    """История входов одного пользователя своей компании (последние записи). Только CEO."""
+
+    permission_classes = [IsCEO]
+
+    def get(self, request, user_id):
+        target = _company_user(request, user_id)
+        rows = LoginAttempt.objects.filter(user=target).order_by("-created_at")[:200]
+        return Response({"results": s.LoginAttemptSerializer(rows, many=True).data})
+
+
 class UserActionView(APIView):
     """POST /users/{id}/{action}: block, unblock, change-role, reset-2fa, set-password, terminate-sessions."""
 

@@ -16,7 +16,15 @@ TEST_PASSWORD = "Test-password-12345"
 # самой ролью fin_app (SET SESSION AUTHORIZATION — пользователь сеанса без SUPERUSER/BYPASSRLS;
 # RESET ROLE возвращает к fin_app, а не к владельцу). Подготовку данных, которую в production делает
 # владелец схемы или администратор (создание компании и пользователей), фикстуры выполняют в as_owner().
-AS_APP_ROLE = os.environ.get("TEST_AS_APP_ROLE") == "1"
+#
+# Режим TEST_AS_APP_ROLE=2 (строгий): под fin_app выполняется ВСЁ тело теста — прямые вызовы сервисов,
+# ORM и сырой SQL, а не только HTTP-запросы. Под владельцем остаётся только подготовка: фикстуры и то,
+# что явно обёрнуто в as_owner(). Python-контекст компании (company_context) в этом режиме зеркалируется
+# в контекст БД (app.company_id / app.user_id / app.role), как это делает rls_context в приложении, —
+# иначе RLS отклоняла бы любую запись теста, работающего через менеджеры моделей.
+_MODE = os.environ.get("TEST_AS_APP_ROLE", "")
+AS_APP_ROLE = _MODE in ("1", "2")
+STRICT_APP_ROLE = _MODE == "2"
 
 
 @contextmanager
@@ -56,15 +64,138 @@ if AS_APP_ROLE:
             switch = cur.fetchone()[0] != settings.DB_APP_ROLE
             if switch:
                 cur.execute(f'SET SESSION AUTHORIZATION "{settings.DB_APP_ROLE}"')
+            if STRICT_APP_ROLE:
+                # Запрос сам устанавливает контекст (как в production); контекст тела теста в него не течёт.
+                cur.execute("SELECT set_config('app.company_id', '', false), set_config('app.user_id', '', false), "
+                            "set_config('app.role', '', false)")
+        connection._fin_in_request = True
         try:
             return _orig_request(self, **kwargs)
         finally:
+            connection._fin_in_request = False
             if switch and connection.connection is not None and not connection.connection.closed:
                 if not connection.needs_rollback:
                     with connection.cursor() as cur:
                         cur.execute("RESET SESSION AUTHORIZATION")
 
     APIClient.request = _request_as_app_role
+
+
+_SET_CTX = ("SELECT set_config('app.company_id', %s, false), set_config('app.user_id', %s, false), "
+            "set_config('app.role', %s, false)")
+# Контекст по умолчанию ставится, только если контекст БД пуст: явный SET/rls_context теста не перебивается.
+_SET_DEFAULT_CTX = (
+    "SELECT CASE WHEN coalesce(current_setting('app.company_id', true), '') = '' THEN "
+    "set_config('app.company_id', %s, false) || set_config('app.user_id', '', false) || "
+    "set_config('app.role', 'CEO', false) END"
+)
+
+
+def _mirror_context(execute, sql, params, many, context):
+    """execute_wrapper строгого режима: перед запросом переносит контекст компании в контекст БД.
+
+    Явный Python-контекст (company_context) зеркалируется как есть. Если его нет, тело теста работает
+    как доверенный серверный код в компании фикстуры `company` (роль CEO) — аналог rls_context, в котором
+    в приложении выполняется каждая команда. Чужая компания при этом по-прежнему закрыта RLS.
+    """
+    import psycopg
+
+    from apps.core.context import get_context
+
+    conn = context["connection"]
+    # В прерванной транзакции (до ROLLBACK TO SAVEPOINT) любые запросы запрещены — не вмешиваемся.
+    aborted = conn.connection.info.transaction_status == psycopg.pq.TransactionStatus.INERROR
+    if conn.needs_rollback or aborted or getattr(conn, "_fin_in_request", False):
+        return execute(sql, params, many, context)
+    if getattr(conn, "_fin_explicit", 0) > 0:
+        # Внутри rls_context контекстом БД управляет само приложение (в том числе пустым — «аноним»).
+        return execute(sql, params, many, context)
+    ctx = get_context()
+    key = (str(ctx.company_id or ""), str(ctx.user_id or ""), ctx.role or "")
+    last = getattr(conn, "_fin_mirrored", None)
+    default = getattr(conn, "_fin_default", None)
+    with conn.cursor() as cur:
+        if any(key):
+            conn._fin_mirrored = key
+            cur.cursor.execute(_SET_CTX, list(key))
+        else:
+            if last is not None and any(last):  # вышли из явного контекста — он не должен «протечь» дальше
+                conn._fin_mirrored = key
+                cur.cursor.execute(_SET_CTX, ["", "", ""])
+            if default:
+                cur.cursor.execute(_SET_DEFAULT_CTX, [default])
+    return execute(sql, params, many, context)
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "db_owner(reason): тест намеренно действует как владелец схемы (DDL, отключение триггеров, команды "
+        "развёртывания и обслуживания) — в строгом режиме TEST_AS_APP_ROLE=2 его тело не переводится под fin_app",
+    )
+    if STRICT_APP_ROLE:
+        _track_explicit_rls_context()
+
+
+def _track_explicit_rls_context():
+    """rls_context сам ставит контекст БД; на время его действия зеркалирование теста отключается."""
+    from django.db import connection
+
+    from apps.core import rls
+
+    if getattr(rls, "_fin_tracked", False):
+        return
+    original = rls.company_context
+
+    @contextmanager
+    def tracked(*args, **kwargs):
+        connection._fin_explicit = getattr(connection, "_fin_explicit", 0) + 1
+        try:
+            with original(*args, **kwargs):
+                yield
+        finally:
+            connection._fin_explicit -= 1
+            connection._fin_mirrored = ("?",)  # контекст БД восстановлен приложением — пересинхронизировать
+
+    rls.company_context = tracked
+    rls._fin_tracked = True
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    """Строгий режим: тело теста с БД идёт пользователем сеанса fin_app; фикстуры — под владельцем."""
+    uses_db = STRICT_APP_ROLE and item.get_closest_marker("db_owner") is None and any(
+        name in item.fixturenames for name in ("db", "transactional_db", "django_db_setup")
+    )
+    if not uses_db:
+        yield
+        return
+    from django.conf import settings
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute(f'SET SESSION AUTHORIZATION "{settings.DB_APP_ROLE}"')
+    connection._fin_mirrored = None
+    connection._fin_explicit = 0
+    default_company = item.funcargs.get("company") if hasattr(item, "funcargs") else None
+    connection._fin_default = str(default_company.pk) if getattr(default_company, "pk", None) else None
+    connection.execute_wrappers.append(_mirror_context)
+    try:
+        yield
+    finally:
+        if _mirror_context in connection.execute_wrappers:
+            connection.execute_wrappers.remove(_mirror_context)
+        # В тестах с откатом (db) SET SESSION AUTHORIZATION отменяется вместе с транзакцией теста;
+        # в тестах с фиксацией (transactional_db) возвращаем владельца явно.
+        try:
+            raw = connection.connection
+            if raw is not None and not raw.closed and not connection.needs_rollback:
+                with connection.cursor() as cur:
+                    cur.cursor.execute("RESET SESSION AUTHORIZATION")
+                    cur.cursor.execute("SELECT set_config('app.company_id','',false), "
+                                       "set_config('app.user_id','',false), set_config('app.role','',false)")
+        except Exception:  # noqa: BLE001, S110 — соединение разорвано тестом; следующая фикстура откроет новое
+            pass
 
 
 def make_company(name="ООО «Тестовая компания»"):
@@ -132,13 +263,14 @@ def client_for(user, mfa_ok=True, fresh_mfa=True):
     from apps.identity import sessions
 
     client = APIClient()
-    client.force_login(user)
-    session = client.session
-    session[MFA_SESSION_KEY] = mfa_ok
-    if mfa_ok and fresh_mfa:
-        session[MFA_AT_SESSION_KEY] = time.time()
-    session.save()
-    sessions.register_test_session(session.session_key, user)
+    with as_owner():  # подготовка сессии — не действие приложения
+        client.force_login(user)
+        session = client.session
+        session[MFA_SESSION_KEY] = mfa_ok
+        if mfa_ok and fresh_mfa:
+            session[MFA_AT_SESSION_KEY] = time.time()
+        session.save()
+        sessions.register_test_session(session.session_key, user)
     return client
 
 
@@ -167,10 +299,11 @@ def enroll_totp(user):
     from apps.identity.models import TOTPDevice
 
     secret = pyotp.random_base32()
-    TOTPDevice.objects.update_or_create(
-        user=user,
-        defaults={"secret_encrypted": crypto.encrypt(secret), "confirmed_at": timezone.now(), "last_counter": 0},
-    )
+    with as_owner():
+        TOTPDevice.objects.update_or_create(
+            user=user,
+            defaults={"secret_encrypted": crypto.encrypt(secret), "confirmed_at": timezone.now(), "last_counter": 0},
+        )
     return secret
 
 

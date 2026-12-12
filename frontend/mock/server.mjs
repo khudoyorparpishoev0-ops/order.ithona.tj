@@ -20,6 +20,9 @@ const USERS = {
 };
 /** Заявки — общие для всех сессий: заявитель создаёт, директор утверждает. */
 const REQUESTS = [];
+const HISTORY_ACTUALS = new Map();
+const REVALUATIONS = [];
+const CATEGORIES = [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMINISTRATIVE", budget_item: "", is_capital_asset: false, is_active: true, sort_order: 1 }, { id: "cat-2", code: "RENT", name: "Аренда", kind: "ADMINISTRATIVE", budget_item: "", is_capital_asset: false, is_active: true, sort_order: 2 }];
 /** Счётчик обращений за CSRF-токеном — тесты проверяют, что клиент получает токен сам. */
 let csrfCalls = 0;
 /** token -> { username, verified } */
@@ -62,6 +65,11 @@ function money(cents) {
 function reconPreview(a) {
   return { opening: money(a.cents), received: "0.00", issued: "0.00", paid: "0.00", returned: "0.00", fx_in: "0.00", fx_out: "0.00", other_in: "0.00", other_out: "0.00", calculated: money(a.cents) };
 }
+const NOTIFICATIONS = [
+  { id: "n-1", role: "CEO", kind: "REQUEST_SUBMITTED", severity: "INFO", params: { number: 7 }, object_type: "payment_request", object_id: "00000000-0000-7000-8000-000000000007", created_at: "2027-01-09T09:00:00+05:00", read_at: null },
+  { id: "n-2", role: "CEO", kind: "SECURITY_ACCESS_DENIED", severity: "CRITICAL", params: { actor_role: "CASHIER", event: "security.access_denied" }, object_type: "user", object_id: "u-2", created_at: "2027-01-09T09:05:00+05:00", read_at: null },
+  { id: "n-3", role: "REQUESTER", kind: "REQUEST_RETURNED", severity: "INFO", params: { number: 5 }, object_type: "payment_request", object_id: "00000000-0000-7000-8000-000000000005", created_at: "2027-01-09T09:10:00+05:00", read_at: null },
+];
 function seedTreasury(role, uid) {
   const office = { id: "a-office", name: "Офисная касса TJS", kind: "OFFICE_CASH", currency: "TJS", responsible: "u-2", confidential: false, cents: 100000n, ops: [{ entry_id: "e-1", number: "JE-0001", date: "2027-01-09", operation_type: "TRANSFER_RECEIVE", side: "DEBIT", amount: "1000.00", currency: "TJS", description: "Передача в офисную кассу", status: "POSTED" }] };
   if (role === "CEO") {
@@ -207,20 +215,23 @@ const server = createServer(async (req, res) => {
       const approved = r.approved ?? 0n;
       const totals = { approved: money(approved), paid: money(r.paid), remaining_to_pay: money(approved > r.paid ? approved - r.paid : 0n) };
       if (role !== "REQUESTER" && role !== "CHIEF_ENGINEER") Object.assign(totals, { expense_recognized: money(r.recognized), documents_pending_verification: money(pendingDocs(r)), paid_without_verified_documents: money(r.paid > r.recognized ? r.paid - r.recognized : 0n), recognized_unpaid: money(r.recognized > r.paid ? r.recognized - r.paid : 0n), refunded: "0.00", over_limit: "0.00" });
-      return { id: r.id, number: r.number, created_at: r.created_at, purpose: r.purpose, initiator_id: r.initiator_id, responsible_id: r.initiator_id, project_id: null, budget_item: "", expense_category_id: "cat-1", supplier_id: null, currency: "TJS", requested_amount: money(r.requested), approved_amount: r.approved === null ? null : money(r.approved), due_date: null, priority: "NORMAL", comment: "", approval_status: r.approval_status, payment_status: r.paid === 0n ? "UNPAID" : r.paid < approved ? "PARTIALLY_PAID" : "PAID", document_status: r.docs.length === 0 ? "NONE" : pendingDocs(r) > 0n ? "COMPLETE" : "VERIFIED", is_closed: r.is_closed, totals, ...(role === "CEO" ? { funding_mode: r.funding_mode, budget_overrun: r.overrun } : {}), ...(detail ? { items: r.items, history: r.history } : {}) };
+      return { additional_approval_request: r.additional ?? null, verification_requested_at: r.verification_at ?? null, id: r.id, number: r.number, created_at: r.created_at, purpose: r.purpose, initiator_id: r.initiator_id, responsible_id: r.initiator_id, project_id: null, budget_item: "", expense_category_id: "cat-1", supplier_id: null, currency: "TJS", requested_amount: money(r.requested), approved_amount: r.approved === null ? null : money(r.approved), due_date: null, priority: "NORMAL", comment: "", approval_status: r.approval_status, payment_status: r.paid === 0n ? "UNPAID" : r.paid < approved ? "PARTIALLY_PAID" : "PAID", document_status: r.docs.length === 0 ? "NONE" : pendingDocs(r) > 0n ? "COMPLETE" : "VERIFIED", is_closed: r.is_closed, totals, ...(role === "CEO" ? { funding_mode: r.funding_mode, budget_overrun: r.overrun } : {}), ...(detail ? { items: r.items, history: r.history } : {}) };
     };
     const docOut = (d) => ({ id: d.id, source_document_id: d.id, document_id: d.document_id, files: (d.file_ids ?? []).map((id) => ({ id, name: "doc.pdf", size: 1, mime: "application/pdf" })), doc_type: d.doc_type, number: d.number, document_date: d.document_date, document_amount: money(d.cents), amount: money(d.cents), currency: "TJS", received_on: d.received_on, fact_date: d.verification_status === "VERIFIED" ? d.received_on : null, confirms_receipt: true, verification_status: d.verification_status, registered_by: d.registered_by, comment: "" });
     if (req.method === "GET") {
-      if (rpath === "/expense-categories") return send(res, 200, { results: [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMIN", budget_item: "", is_active: true }] }, setCookies);
+      if (rpath === "/expense-categories") return send(res, 200, { results: CATEGORIES.filter((x) => role === "CEO" || x.is_active) }, setCookies);
       if (rpath === "/projects/lookup") return send(res, 200, { results: [] }, setCookies);
       if (rpath === "/suppliers/lookup") return send(res, 200, { results: [{ id: "019a0000-0000-7000-8000-0000000000s1", name: "ООО «Учебный поставщик»" }] }, setCookies);
       if (rpath === "/payment-requests") {
-        const rows = REQUESTS.filter(visible).filter((r) => (!q.get("approval_status") || r.approval_status === q.get("approval_status")) && (!q.get("is_closed") || String(r.is_closed) === q.get("is_closed")));
+        const rows = REQUESTS.filter(visible).filter((r) => (!q.get("approval_status") || r.approval_status === q.get("approval_status")) && (!q.get("is_closed") || String(r.is_closed) === q.get("is_closed")) && (!q.get("awaiting") || (q.get("awaiting") === "additional_approval" ? Boolean(r.additional) : Boolean(r.verification_at))));
         return send(res, 200, { results: rows.map((r) => out(r, false)).reverse() }, setCookies);
       }
       if (rpath === "/accountable/issues" || rpath === "/accountable/returns") return send(res, 200, { results: [] }, setCookies);
       if (rpath === "/accountable/balances") return send(res, 200, { results: [] }, setCookies);
-      if ((rpath === "/customer-receipts" || rpath === "/work-acceptances" || rpath === "/receivables") && role === "CEO") return send(res, 200, { results: [] }, setCookies);
+      if ((rpath === "/customer-receipts" || rpath === "/work-acceptances") && role === "CEO") return send(res, 200, { results: [] }, setCookies);
+      // Учебный договор: часть долга просрочена, часть без срока — чтобы экран показывал их раздельно.
+      if (rpath === "/receivables" && role === "CEO") return send(res, 200, { results: [{ contract_id: "30000000-0000-4000-8000-000000000001", project_id: "40000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", currency: "TJS", contract_amount: "100000.00", advances_received: "20000.00", accepted: "50000.00", advance_offset: "20000.00", paid_for_accepted_work: "0.00", advance_balance: "0.00", receivable: "30000.00", remaining_contract_value: "50000.00", overdue: "12000.00", receivable_not_due: "8000.00", receivable_due_date_undefined: "10000.00", oldest_overdue_due_date: "2027-01-01", days_overdue: 9 }] }, setCookies);
+      if (rpath === "/contracts/30000000-0000-4000-8000-000000000001" && role === "CEO") return send(res, 200, { id: "30000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", stages: [{ id: "50000000-0000-4000-8000-000000000001", name: "Монтаж", amount: "50000.00" }, { id: "50000000-0000-4000-8000-000000000002", name: "Пусконаладка", amount: "50000.00" }] }, setCookies);
     }
     if (req.method === "POST" && rpath === "/documents/files") {
       for await (const _ of req) void _;
@@ -244,11 +255,18 @@ const server = createServer(async (req, res) => {
         if (!m[2]) return send(res, 200, out(r, true), setCookies);
         if (m[2] === "payments") return send(res, 200, { results: r.pays }, setCookies);
         if (m[2] === "documents") return send(res, 200, { results: r.docs.map(docOut) }, setCookies);
+        if (m[2] === "expense-recognitions" && ops) return send(res, 200, { results: [] }, setCookies);
         if (m[2] === "close-check" && ops) {
           const blockers = [r.paid === 0n ? "nothing_paid" : null, pendingDocs(r) > 0n ? "documents_pending_verification" : null, r.paid > r.recognized ? "paid_without_verified_documents_outstanding" : null].filter(Boolean);
           return send(res, 200, { blockers, requires_ceo: true }, setCookies);
         }
         return fail(res, 404, "not_found", "", setCookies);
+      }
+      if (req.method === "PATCH" && !m[2]) {
+        if (r.initiator_id !== uid || !["DRAFT", "RETURNED"].includes(r.approval_status)) return bad("not_editable", "Изменить можно только свой черновик", 409);
+        if (body.purpose !== undefined) r.purpose = body.purpose;
+        if (body.requested_amount !== undefined) { const a = c(body.requested_amount); if (a === null || a <= 0n) return bad("validation_error", "Проверьте сумму"); r.requested = a; }
+        return send(res, 200, out(r, true), setCookies);
       }
       if (m[2] === "documents" && m[3] && m[4] === "verify") {
         const d = r.docs.find((x) => x.id === m[3]);
@@ -304,6 +322,51 @@ const server = createServer(async (req, res) => {
           r.docs.push(d);
           return send(res, 201, { document: docOut(d), request: out(r, false) }, setCookies);
         }
+        case "corrections": {
+          const p = r.pays.find((x) => x.id === body.operation_id);
+          if (!["CEO", "CASHIER", "ACCOUNTANT"].includes(role) || body.kind !== "PAYMENT" || !p || (role !== "CEO" && p.paid_by !== uid)) return fail(res, 404, "not_found", "", setCookies);
+          if (!body.reason) return bad("reason_required", "Укажите причину");
+          if (r.is_closed) return bad("request_closed", "Заявка закрыта", 409);
+          return send(res, 201, { adjustment_id: "60000000-0000-4000-8000-000000000001", number: "К-0001", status: "REQUESTED" }, setCookies);
+        }
+        case "request-additional-approval": {
+          const a = c(body.new_amount);
+          if (role === "CEO" || role === "CASHIER") return fail(res, 404, "not_found", "", setCookies);
+          if (r.approval_status !== "APPROVED" || r.is_closed) return bad("invalid_state", "Заявка не утверждена", 409);
+          if (a === null || a <= r.approved || !body.reason) return bad("validation_error", "Новая сумма должна быть больше утверждённой, причина обязательна");
+          r.additional = { new_amount: money(a), reason: body.reason, requested_by: uid, requested_at: new Date().toISOString() };
+          ev("ADDITIONAL_REQUESTED", body.reason);
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        }
+        case "decline-additional":
+          if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+          if (!r.additional) return bad("invalid_state", "Запроса нет", 409);
+          if (!body.reason) return bad("reason_required", "Укажите причину");
+          r.additional = null;
+          ev("ADDITIONAL_DECLINED", body.reason);
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        case "approve-additional": {
+          const a = c(body.new_amount);
+          if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+          if (a === null || a <= (r.approved ?? 0n)) return bad("validation_error", "Новая сумма должна быть больше утверждённой");
+          r.approved = a;
+          r.additional = null;
+          ev("APPROVED_ADDITIONAL", body.comment ?? "");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        }
+        case "submit-for-verification":
+          if (r.initiator_id !== uid && role !== "ACCOUNTANT") return fail(res, 404, "not_found", "", setCookies);
+          if (r.docs.length === 0) return bad("no_documents", "Сначала прикрепите документы", 409);
+          r.verification_at = new Date().toISOString();
+          ev("SUBMITTED_FOR_VERIFICATION");
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
+        case "reopen":
+          if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+          if (!r.is_closed) return bad("invalid_state", "Заявка не закрыта", 409);
+          if (!body.reason) return bad("reason_required", "Укажите причину");
+          r.is_closed = false;
+          ev("REOPENED", body.reason);
+          return send(res, 200, { ...out(r, true), warnings: [] }, setCookies);
         case "close":
           if (role !== "CEO") return bad("self_close_limit_exceeded", "Заявку закрывает генеральный директор");
           r.is_closed = true;
@@ -314,9 +377,66 @@ const server = createServer(async (req, res) => {
   }
   const tpath = path.replace("/api/v1", "");
   // Контроль: корректировки, периоды, финансовые правила. Закрытое роли — 404, как несуществующее.
+  // Уведомления: у каждого пользователя свои; события директора (безопасность, расхождения) другим ролям не выдаются.
+  if (tpath.startsWith("/notifications")) {
+    const mine = NOTIFICATIONS.filter((n) => n.role === role);
+    const view = (n) => ({ id: n.id, kind: n.kind, severity: n.severity, params: n.params, object_type: n.object_type, object_id: n.object_id, created_at: n.created_at, read_at: n.read_at });
+    if (req.method === "GET" && tpath === "/notifications") return send(res, 200, { results: mine.filter((n) => url.searchParams.get("unread") !== "true" || !n.read_at).map(view), limit: 100, offset: 0 }, setCookies);
+    if (req.method === "GET" && tpath === "/notifications/unread-count") return send(res, 200, { unread: mine.filter((n) => !n.read_at).length }, setCookies);
+    if (req.method === "POST" && tpath === "/notifications/read-all") {
+      const fresh = mine.filter((n) => !n.read_at);
+      for (const n of fresh) n.read_at = new Date().toISOString();
+      return send(res, 200, { marked: fresh.length }, setCookies);
+    }
+    const one = /^\/notifications\/([^/]+)\/read$/.exec(tpath);
+    if (req.method === "POST" && one) {
+      const n = mine.find((x) => x.id === one[1]);
+      if (!n) return fail(res, 404, "not_found", "Не найдено", setCookies);
+      n.read_at ??= new Date().toISOString();
+      return send(res, 200, view(n), setCookies);
+    }
+  }
   if (req.method === "GET" && tpath === "/adjustments" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
   if (req.method === "GET" && tpath === "/fx-rates" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [{ id: "fx-1", currency: "USD", rate: "10.90000000", date: "2027-01-09", source: "MANUAL", created_at: "2027-01-09T09:00:00+05:00" }], limit: 200, offset: 0 }, setCookies);
+  {
+    const rd = /^\/expense-categories\/([^/]+)\/required-documents$/.exec(tpath);
+    if (req.method === "GET" && rd) return send(res, 200, { category_id: rd[1], rules: [{ doc_type: "INVOICE", requirement: "REQUIRED", payment_form: "ANY", min_amount: null, max_amount: null }, { doc_type: "CASH_RECEIPT", requirement: "ALTERNATIVE", payment_form: "CASH", min_amount: null, max_amount: "5000.00" }] }, setCookies);
+  }
+  if (role === "CEO" && req.method === "PATCH" && /^\/expense-categories\/[^/]+$/.test(tpath)) {
+    const cat = CATEGORIES.find((x) => x.id === tpath.split("/")[2]);
+    if (!cat) return fail(res, 404, "not_found", "", setCookies);
+    const b = await readJson(req);
+    if (typeof b.is_active === "boolean") cat.is_active = b.is_active;
+    return send(res, 200, cat, setCookies);
+  }
   if (role === "CEO") {
+    // История 2026, переоценка валют, журнал входов — учебные данные; остальным ролям ниже отвечает 404.
+    if (req.method === "GET" && tpath === "/history/summary") return send(res, 200, { mode: "PROVISIONAL", provisional_entries: 1, historical_entries: 0, invariant_ok: true, year: 2026, confirmed_entries: 0, unconfirmed_entries: 0, not_applicable_entries: 0, import_batches: 0, reconciliation_entries: 0, year_closed: false }, setCookies);
+    if (req.method === "GET" && tpath === "/history/provisional-balances") return send(res, 200, { results: [{ entry_id: "e-1", number: "ПР-0001", date: "2026-12-31", scope_id: null, account: "1020", side: "DEBIT", currency: "TJS", amount: "15000.00", amount_base: "15000.00", money_account_id: null, counterparty_id: null, employee_id: null }] }, setCookies);
+    if (tpath === "/history/reconciliation") {
+      if (req.method === "PUT") {
+        const b = await readJson(req);
+        for (const it of b.items ?? []) {
+          if (!/^\d{4}$/.test(it.account ?? "") || !/^-?\d+(\.\d{1,2})?$/.test(it.amount ?? "")) return fail(res, 422, "validation_error", "Проверьте счёт и сумму", setCookies);
+          const actual = Number(it.amount).toFixed(2);
+          HISTORY_ACTUALS.set(`${it.account}:${it.currency}`, { id: `h-${it.account}`, account: it.account, currency: it.currency, money_account_id: null, counterparty_id: null, employee_id: null, calculated: "15000.00", actual, difference: (Number(it.amount) - 15000).toFixed(2), note: it.note ?? "" });
+        }
+      }
+      const items = [...HISTORY_ACTUALS.values()];
+      return send(res, 200, { as_of: "2026-12-31", items, open_differences: items.filter((i) => i.difference !== "0.00").length, reconciliation_entries: 0, mode: "PROVISIONAL" }, setCookies);
+    }
+    if (req.method === "GET" && tpath === "/fx-revaluations/preview") return send(res, 200, { results: url.searchParams.get("date") < "2027-01-01" ? [] : [{ account: "1030", currency: "USD", amount: "1000.00", base_before: "10900.00", base_after: "10950.00", delta: "50.00", rate: "10.95000000", rate_date: url.searchParams.get("date"), rate_source: "MANUAL" }] }, setCookies);
+    if (tpath === "/fx-revaluations") {
+      if (req.method === "POST") {
+        const b = await readJson(req);
+        if (REVALUATIONS.some((x) => x.date > b.date)) return fail(res, 409, "fx_revaluation_backdated", "Уже есть переоценка на более позднюю дату", setCookies);
+        const row = { id: `rv-${REVALUATIONS.length + 1}`, date: b.date, currency: "USD", rate: "10.95000000", rate_source: "MANUAL", rate_date: b.date, trigger: "MANUAL", gain_total: "50.00", loss_total: "0.00", items: [], created_by: uid, created_at: new Date().toISOString() };
+        REVALUATIONS.push(row);
+        return send(res, 201, { results: [row] }, setCookies);
+      }
+      return send(res, 200, { results: REVALUATIONS, limit: 200, offset: 0 }, setCookies);
+    }
+    if (req.method === "GET" && tpath === "/security/login-attempts") return send(res, 200, { results: [{ id: "la-1", user: null, email: "ceo@demo.test", stage: "PASSWORD", success: false, reason: "bad_password", ip: "192.0.2.10", user_agent: "test", created_at: "2027-01-09T09:00:00+05:00" }, { id: "la-2", user: "u-1", email: "ceo@demo.test", stage: "MFA", success: true, reason: "", ip: "192.0.2.10", user_agent: "test", created_at: "2027-01-09T09:01:00+05:00" }], limit: 200, offset: 0 }, setCookies);
     if (req.method === "GET" && tpath === "/periods") return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
     if (req.method === "GET" && tpath === "/history/opening-source") return send(res, 200, { mode: "PROVISIONAL", provisional_entries: 0, historical_entries: 0, invariant_ok: true }, setCookies);
     if (req.method === "GET" && tpath === "/periods/close-check") return send(res, 200, { can_close: false, issues: [{ code: "adjustments_pending", title: "Есть нерассмотренные корректировки", count: 1, blocking: true, items: [] }] }, setCookies);

@@ -1,3 +1,4 @@
+# ruff: noqa: F811 — env импортируется как фикстура pytest и принимается параметром
 """AGENT-05: независимая приёмка payroll, recurring, loans (бизнес-правила, доступ, идемпотентность, книга)."""
 
 import datetime as dt
@@ -10,8 +11,13 @@ from django.db import connections
 
 from apps.ledger.models import EntryLine, JournalEntry
 from apps.payroll import services as payroll
-from apps.requests.tests.conftest import TODAY, as_user, bal, env  # noqa: F401
-from apps.requests.tests.conftest import _documents_storage  # noqa: F401
+from apps.requests.tests.conftest import (  # noqa: F401
+    TODAY,
+    _documents_storage,  # noqa: F401
+    as_user,
+    bal,
+    env,
+)
 from conftest import client_for
 
 PERIOD = (TODAY.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
@@ -114,7 +120,8 @@ def test_confidential_employee_payroll_invisible_in_ledger_for_non_ceo(env):
         assert str(sheet.pk) not in sh.content.decode(), name
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.concurrency
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_parallel_payouts_never_exceed_accrued(env):
     emp, sheet = approved_sheet(env)
     barrier, out = threading.Barrier(6), []

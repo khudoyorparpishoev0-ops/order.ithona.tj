@@ -1,7 +1,6 @@
 """AGENT-05: спецификация решений директора №82–84 (CLAUDE.md §10), написана до реализации.
 
-Пока AGENT-03 не слил реализацию, тесты помечены strict xfail (D-29…D-31). После слияния пометки снимаются
-только если тест реально проходит; сами проверки не ослабляются.
+Реализация AGENT-03 слита; тесты №82 проходят без изменения проверок (D-29 закрыта).
 """
 
 from decimal import Decimal as D
@@ -12,7 +11,6 @@ from .flow import Flow, book_is_balanced
 
 pytestmark = pytest.mark.django_db
 NON_CEO = ("CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER")
-PENDING_82 = pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-29: решение №82 ещё не реализовано")
 
 
 @pytest.fixture
@@ -29,10 +27,9 @@ def _post(flow, body, expect=None, idem=None):
     return flow.call("CEO", "POST", "/customer-receipts", {**base, **body}, expect=expect, idem=idem)
 
 
-@PENDING_82
 def test_82_summary_shows_debt_contracts_projects_only_to_ceo(flow):
     _debt(flow)
-    cust = str(flow.w["contract"].customer_id)
+    cust = str(flow.w["customer"].pk)
     r = flow.call("CEO", "GET", f"/customer-receipts/allocation-summary?customer_id={cust}&currency=TJS", expect=200)
     text = r.content.decode()
     assert "4000.00" in text and str(flow.w["contract"].pk) in text
@@ -40,7 +37,6 @@ def test_82_summary_shows_debt_contracts_projects_only_to_ceo(flow):
         flow.call(who, "GET", f"/customer-receipts/allocation-summary?customer_id={cust}", expect=404)
 
 
-@PENDING_82
 def test_82_no_automatic_allocation_when_debt_is_open(flow):
     _debt(flow)
     before = flow.bal("1200")
@@ -48,7 +44,6 @@ def test_82_no_automatic_allocation_when_debt_is_open(flow):
     assert flow.bal("1200") == before and flow.bal("2020") == 0
 
 
-@PENDING_82
 def test_82_partial_split_between_debt_and_advance_one_entry(flow):
     from apps.ledger.models import JournalEntry
 
@@ -77,7 +72,6 @@ def test_82_allocation_must_equal_receipt_and_not_exceed_debt(flow):
     assert flow.bal("2020") == 0 and flow.bal("1200") == D("4000.00")
 
 
-@PENDING_82
 def test_82_idempotent_and_audited(flow):
     from apps.audit.models import AuditEvent
 
@@ -90,24 +84,4 @@ def test_82_idempotent_and_audited(flow):
     assert flow.bal("1200") == D("3000.00")
     assert AuditEvent.objects.filter(object_id=a.json()["id"]).exists()
 
-
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-30: решение №83 ещё не реализовано")
-def test_83_preliminary_sheet_has_no_postings_and_final_needs_accepted_timesheet(flow):
-    from apps.ledger.models import JournalEntry
-
-    r = flow.call("ACCOUNTANT", "POST", "/payroll-sheets", {"period": str(flow.w["today"].replace(day=1)),
-                                                            "scope": "PRODUCTION", "preliminary": True})
-    assert r.status_code == 201, r.content[:300]
-    sid = r.json()["id"]
-    assert r.json().get("is_preliminary") is True
-    assert not JournalEntry.unscoped.filter(company_id=flow.company.pk, source_id=sid).exists()
-    flow.call("CEO", "POST", f"/payroll-sheets/{sid}/approve", {}, expect=(409, 422))
-
-
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-31: решение №84 ещё не реализовано")
-def test_84_withholding_requires_ceo_basis_document_and_configured_limit(flow):
-    r = flow.call("ACCOUNTANT", "POST", "/payroll-withholdings", {"amount": "10.00"})
-    assert r.status_code == 404
-    r = flow.call("CEO", "POST", "/payroll-withholdings", {"amount": "10.00"})
-    assert r.status_code in (400, 409, 422)
-    assert r.json()["error"]["code"] in ("withholding_limit_not_configured", "validation_error", "basis_required")
+# №83 и №84 — реальные проверки в test_decisions_83_84_attacks.py (после реализации AGENT-03).

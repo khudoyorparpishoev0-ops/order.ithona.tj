@@ -1,83 +1,87 @@
 {
- "generated": "2026-12-12T20:09:34+00:00",
- "integration_head": "d7a91f2",
+ "generated": "2026-12-12T21:10:55+00:00",
+ "integration_head": "6872bcf",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "9d88af8",
-   "head_subject": "containers smoke: avoid pipefail false negatives (captured output); print celery ping",
-   "ahead_of_integration": "5",
+   "head": "d3397dc",
+   "head_subject": "Docs: CI results in security policy, release checklist, deployment guide; AGENT-01 checkpoint [skip ci]",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
-    "updated": "2026-12-12",
-    "current_task": "нет (пакет 8 завершён)",
-    "last_completed_task": "Пакет 8: серверный контур, CI, учения копирования/восстановления, защита данных входа в БД, сверка DATABASE_SCHEMA",
+    "updated": "2026-12-13T19:54Z",
+    "current_task": "нет (задачи ночной команды 12–13.12 выполнены)",
+    "last_completed_task": "CI containers зелёный; CI backup-тесты с PostgreSQL 16 и age; карта безопасности §16f; BACKUP §10; DATABASE_SCHEMA §9 (87 таблиц)",
     "remaining_tasks": [
-     "Сборка образов и запуск compose на сервере компании (нет Docker в среде)",
-     "Внешнее хранилище копий, WAL (RPO 15 мин)",
-     "Клиент S3 для documents (зависимость boto3 — заявка ORCHESTRATOR)",
-     "Учения восстановления на сервере, RTO на реальном объёме"
+     "A1-09: промышленный сервер (решение директора о размещении)",
+     "RTO на сервере с реальным объёмом",
+     "pgBackRest/WAL — после выбора хранилища",
+     "TLS с настоящим сертификатом"
     ],
     "changed_files": [
+     ".github/workflows/ci.yml",
+     "infra/ci/containers_smoke.sh",
+     "infra/docker-compose.ci.yml",
+     "infra/docker-compose.prod.yml",
+     "infra/.env.prod.example",
      "infra/backend.Dockerfile",
      "infra/frontend.Dockerfile",
-     "infra/docker-compose.prod.yml",
-     "infra/db/20-app-password.sh",
-     "infra/backup/backup.sh",
-     "infra/backup/fin-backup.cron",
-     "infra/security/secret_scan.sh",
-     ".github/workflows/ci.yml",
+     "infra/nginx/nginx.conf",
+     "backend/.dockerignore",
+     "frontend/.dockerignore",
+     ".gitignore",
      "backend/config/settings.py",
-     "backend/config/urls.py",
-     "backend/apps/core/migrations/0008_system_company_ids.py",
-     "backend/apps/core/selectors.py",
-     "backend/apps/core/management/commands/db_fingerprint.py",
-     "backend/apps/identity/migrations/0006_foreign_credentials_guard.py",
-     "backend/apps/core/tests/test_system_company_ids.py",
-     "backend/apps/core/tests/test_beat_schedule.py",
-     "backend/apps/core/tests/test_db_fingerprint.py",
-     "backend/apps/identity/tests/test_foreign_credentials_guard.py",
-     "docs/BACKUP_RESTORE_GUIDE.md",
-     "docs/DEPLOYMENT_GUIDE.md",
+     "backend/pyproject.toml",
+     "backend/apps/core/migrations/0003_db_foundation.py",
+     "backend/apps/receivables/migrations/0004_receipt_allocation_rls.py",
+     "backend/apps/core/management/commands/db_schema_doc.py",
+     "backend/apps/core/tests/test_production_migrate.py",
+     "backend/apps/core/tests/test_schema_doc.py",
+     "backend/apps/core/tests/test_security_hardening.py",
+     "backend/apps/documents/tests/test_backup_cycle.py",
      "docs/DATABASE_SCHEMA.md",
-     "docs/RELEASE_CHECKLIST.md",
      "docs/SECURITY_POLICY.md",
-     "docs/FOUNDATION_INTERFACES.md"
+     "docs/BACKUP_RESTORE_GUIDE.md",
+     "docs/RELEASE_CHECKLIST.md",
+     "docs/DEPLOYMENT_GUIDE.md",
+     "docs/DECISION_LOG.md"
     ],
-    "last_commit": "fe32b68 (код и документы пакета 7); контрольная точка — следующим коммитом",
+    "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
     "test_results": {
-     "normal": "727 passed, 2 skipped, 1 warning in 1677.27s (0:27:57)",
-     "app_role_1": "728 passed, 1 skipped, 1 warning in 1000.11s (0:16:40)",
-     "strict_2": "734 passed, 1 skipped, 1 warning in 771.38s (0:12:51)",
-     "tests_dir": "1726 passed, 3 skipped, 17 xfailed in 1781.58s (0:29:41)",
-     "ruff": "All checks passed! (после правки длины строки)",
-     "migrations": "No changes detected",
-     "drill": "RESTORE_VERIFY_OK files=2 chains=1 events=11 anchor=ok; FINGERPRINT_OK tables=77 rows=203; DB_SECURITY_OK; backup 0.5 s, restore+verify 7.4 s",
-     "secret_scan": "SECRET_SCAN_OK (дерево + история 215 коммитов)",
-     "pip_audit": "No known vulnerabilities found",
-     "npm_audit": "found 0 vulnerabilities"
+     "local_normal": "761 passed, 3 skipped",
+     "local_strict": "763 passed, 1 skipped",
+     "ruff": "All checks passed!",
+     "makemigrations_check": "No changes detected",
+     "ci_run_49013601008_836074e_backend": "760/761/762 passed; tests/ 1822 passed, 3 skipped, 17 xfailed (restore drill passes, нет пропусков 'нужны age и pg_dump')",
+     "ci_run_49015276573_948e16a_backend": "761/762/763 passed; tests/ 1822 passed, 3 skipped, 17 xfailed",
+     "ci_run_49018499594_9d88af8_containers": "success, CONTAINERS_SMOKE_OK",
+     "ci_run_49018499594_9d88af8": "ALL GREEN: backend 761/762/763 passed, tests/ 1822 passed 3 skipped 17 xfailed; frontend, infra, security, containers success"
     },
-    "notes_for_other_agents": {
-     "AGENT-03": "apps/recurring/tasks.py: перейти на core.selectors.system_company_ids() в контексте SYSTEM_ROLE (Company.objects под fin_app без контекста пуст)",
-     "ORCHESTRATOR": "зависимость boto3 для S3-хранилища документов — по решению о хранилище"
-    },
+    "notes_for_other_agents": [
+     "receivables/0004: backfill пишет через schema_editor.connection.alias (AGENT-03 — проверить)",
+     "pyproject: добавлен packaging>=24 (нужен kombu redis) — на утверждение ORCHESTRATOR",
+     "frontend.Dockerfile: devDependencies не удаляются (typescript нужен next.config.ts) — AGENT-04 может перейти на output: standalone"
+    ],
     "known_issues": [
-     "Docker-образы и compose не собирались/не запускались",
-     "RTO на реальном объёме не измерен",
-     "minio не подключён к documents (нет клиента S3)"
+     "тесты с модульной константой TODAY в apps/requests/tests/conftest.py, apps/treasury/tests/*.py падают, если прогон пересекает полночь Душанбе (19:00 UTC)"
     ],
     "dependencies": [
-     "Решение директора о сервере (№9)"
+     "решение директора о размещении сервера и внешнем хранилище копий"
     ],
-    "next_action": "Ждать сервер компании; учения на сервере",
-    "updated_at": "2026-12-12T11:40Z",
-    "last_completed": "Пакет 8",
+    "next_action": "ожидать решения о сервере; при выделении — A1-09: развёртывание по DEPLOYMENT_GUIDE и учения RTO",
+    "updated_at": "2026-12-13T19:54Z",
+    "last_completed": "CI containers + docs",
     "remaining": [
-     "см. remaining_tasks"
+     "A1-09 сервер",
+     "RTO на сервере",
+     "pgBackRest",
+     "TLS"
     ],
-    "tests": "см. test_results",
-    "errors": []
+    "tests": "local 761/763 passed; CI containers success",
+    "errors": [
+     "CI 49012948919 backend: 11 падений из-за границы суток Asia/Dushanbe (TODAY = business_today() вычисляется при импорте тестов, прогон пересёк 00:00 Душанбе = 19:00 UTC); не дефект продукта, тесты AGENT-02/03 нестабильны 19:00 UTC"
+    ]
    }
   },
   "AGENT-02": {
@@ -334,15 +338,15 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "6462e1e",
-   "head_subject": "AGENT-05: D-23 verdict (accountable lists are own-only per RBAC_MATRIX), D-32 accepted, T1 acceptance matrix 27/35, unified defect register, checkpoint",
-   "ahead_of_integration": "3",
+   "head": "e41b56b",
+   "head_subject": "AGENT-05: D-21 and D-33 accepted, admin-budget/fixed-assets RBAC rows, importer guide, test results, checkpoint",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-13",
     "branch": "agent/05-ai-audit-qa",
-    "current_task": "итоговый прогон ../tests после вердикта по D-23",
-    "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer",
+    "current_task": null,
+    "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer; D-21 и D-33 приняты; строки матрицы прав admin-budget и fixed-assets",
     "remaining": [
      "реальный Safari / iOS и реальные Android-устройства (О-03)",
      "антивирус ClamAV на сервере (О-01)",
@@ -360,10 +364,12 @@
      "docs/AUDIT_FINDINGS.md",
      "docs/T1_ACCEPTANCE_MATRIX.json",
      "docs/TEST_RESULTS.md",
-     "docs/checkpoints/agent-05.json"
+     "docs/checkpoints/agent-05.json",
+     "docs/IMPORT_GUIDE.md",
+     "tests/acceptance/test_agent02_d28_attacks.py (принят как есть)"
     ],
     "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
-    "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
+    "test_results": "13.12.2026: ../tests 1909 passed, 3 skipped, 10 xfailed; mobile-real 25/0; vitest 108; mock e2e 74; e2e-real 61/0; importer 16",
     "errors_found": [
      "D-02 identity_user и core_company без RLS",
      "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
@@ -389,7 +395,7 @@
      "D-21 — AGENT-02",
      "D-12, D-18, D-20, D-25, D-27 — решения директора"
     ],
-    "next_action": "после итогового прогона — запись результатов в TEST_RESULTS.md, коммит, push",
+    "next_action": "ожидать проверки задач AGENT-05 координатором; Safari/реальные устройства и ClamAV — на сервере",
     "tests": {
      "backend_normal": "737 passed, 3 skipped",
      "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

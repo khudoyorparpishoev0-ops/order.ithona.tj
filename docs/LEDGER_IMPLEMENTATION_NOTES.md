@@ -511,3 +511,8 @@ sha256}]`, обязательный файл `db.pgc.age`). Без этого з
 ### 12.4. Строгий режим тестов
 
 `TEST_AS_APP_ROLE=2` для `ledger`, `treasury`, `adjustments`: данные чужой компании создаются в её `company_context`, действия владельца — в `as_owner()`. Проверка пустого контекста RLS отключает подстановку компании по умолчанию на время проверки.
+
+### 12.5. Раскрытие строк отчёта и исключение типов операций (для `reports`)
+
+- `ledger.selectors.account_lines(company_id, code, date_from, date_to, *, exclude_operation_types=(), limit=None, offset=0, **analytics)` → `{"total", "debit", "credit", "net", "rows": [...]}`. Строка: `entry_id`, `entry_number`, `entry_date`, `fact_date`, `operation_type`, `description`, `status`, `source_type`, `source_id`, `line_no`, `side`, `currency`, `amount`, `amount_base`, `fx_rate`, `signed_base` и все аналитики. Итоги считаются по всей выборке, а не по странице; `net` — в естественном знаке счёта, поэтому сумма раскрытия равна строке отчёта (`turnover` с теми же фильтрами). Для роли не-CEO скрытые счета и скрытые проводки не возвращаются (пустой результат, а не ошибка).
+- `turnover`, `turnover_by`, `chart_with_turnover` принимают `exclude_operation_types=(...)`. Для P&L периода передавать `("YEAR_CLOSE",)`: закрывающая проводка года обнуляет счета доходов и расходов и без исключения дала бы нулевой результат года. В `chart_with_turnover` исключение действует только на обороты периода, входящее сальдо считается полностью.

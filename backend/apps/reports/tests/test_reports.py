@@ -17,7 +17,7 @@ from apps.notifications.models import Notification
 from apps.reports import policies, selectors, services
 from apps.requests.tests.conftest import add_doc, approved_request, as_user, pay, verify
 from apps.treasury.tests.conftest import fund, make_accounts
-from conftest import client_for
+from conftest import STRICT_APP_ROLE, client_for
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/reports"
@@ -82,7 +82,7 @@ def row(data, row_key):
 
 EXPECTED = {
     "cash-flow": {"CEO"}, "pnl": {"CEO"}, "balance-sheet": {"CEO"}, "cash-accounts": {"CEO", "CASHIER"},
-    "accountable": {"CEO", "CASHIER", "ACCOUNTANT"}, "expense-recognition": {"CEO", "ACCOUNTANT"},
+    "accountable": {"CEO", "CASHIER", "ACCOUNTANT"}, "expense-recognition": {"CEO"},
 }
 
 
@@ -146,10 +146,21 @@ def test_export_by_staff_notifies_ceo_without_figures(env):
     scenario(env, 1)
     client = client_for(env.cashier)
     assert client.post(f"{URL}/cash-accounts/exports", {"format": "XLSX"}, format="json").status_code == 200
-    n = Notification.unscoped.get(kind="REPORT_EXPORTED")
+    def exported():  # уведомление читает сам получатель: чужое приложение прочитать не может (RLS)
+        with as_user(env.ceo):
+            return list(Notification.unscoped.filter(kind="REPORT_EXPORTED"))
+
+    (n,) = exported()
     assert n.recipient_id == env.ceo.pk and n.params == {"actor_role": "CASHIER", "report": "cash-accounts"}
+    # кассир не видит уведомление директора ни через API (во всех режимах), ни в БД (строгий режим: RLS)
+    items = client.get("/api/v1/notifications").json()
+    items = items.get("results", items.get("items", items)) if isinstance(items, dict) else items
+    assert not [i for i in items if i.get("kind") == "REPORT_EXPORTED"]
+    if STRICT_APP_ROLE:
+        with as_user(env.cashier):
+            assert not Notification.unscoped.filter(kind="REPORT_EXPORTED").exists()
     client_for(env.ceo).post(f"{URL}/cash-accounts/exports", {"format": "XLSX"}, format="json")
-    assert Notification.unscoped.filter(kind="REPORT_EXPORTED").count() == 1
+    assert len(exported()) == 1
 
 
 def test_unsupported_format_and_bad_params(env):
@@ -264,14 +275,20 @@ def test_accountant_sees_own_requests_and_own_accountable(env):
     scenario(env, 2)
     foreign = approved_request(env, user=env.requester, amount="777.00")
     pay(env, env.cashier, foreign, "777.00")
-    data = build(env.accountant, "expense-recognition")
-    keys = {r["key"] for r in data["rows"] if r["kind"] == "LINE"}
-    assert keys and str(foreign.pk) not in keys and "777.00" not in repr(data)
-    assert all("1210 по заявкам" not in c["name"] for c in data["control"]["checks"])  # сальдо книги — только CEO
+    # «Расходы: признано и оплачено» бухгалтеру закрыт (RBAC_MATRIX, строгий вариант до решения директора):
+    # экран, раскрытие, Excel, PDF — 404 как у неизвестного отчёта; в каталоге отчёта нет.
     assert str(foreign.pk) in {r["key"] for r in build(env.ceo, "expense-recognition")["rows"]}
     client = client_for(env.accountant)
+    unknown = client.get(f"{URL}/no-such-report")
+    resp = client.get(f"{URL}/expense-recognition")
+    assert resp.status_code == 404 and resp.json() == unknown.json()
     assert client.get(f"{URL}/expense-recognition/drilldown?line={foreign.pk}").status_code == 404
-    assert client.get(f"{URL}/expense-recognition/drilldown?line={next(iter(keys))}").status_code == 200
+    for fmt in ("XLSX", "PDF"):
+        resp = client.post(f"{URL}/expense-recognition/exports", {"format": fmt}, format="json")
+        assert resp.status_code == 404 and b"%PDF" not in resp.content and not resp.content.startswith(b"PK")
+    assert "expense-recognition" not in {r["code"] for r in client.get(URL).json()["results"]}
+    assert not AuditEvent.objects.filter(action__in=("reports.exported", "reports.viewed"),
+                                         object_id="expense-recognition", actor_id=env.accountant.pk).exists()
 
     acc = build(env.accountant, "accountable")
     assert {r["key"].split(":")[0] for r in acc["rows"] if r["kind"] == "LINE"} <= {str(env.accountant.pk)}
@@ -407,3 +424,37 @@ def test_unreconciled_report_is_not_exported_as_pdf(env, monkeypatch):
     resp = client_for(env.ceo).post(f"{URL}/cash-flow/exports", {"format": "PDF"}, format="json")
     assert resp.status_code == 409 and resp.json()["error"]["code"] == "report_not_reconciled"
     assert not AuditEvent.objects.filter(action="reports.exported").exists()
+
+
+def test_pnl_and_balance_rows_drill_down_to_ledger_lines(env):
+    """Раскрытие строк P&L и баланса: операции — строки главной книги, их сумма равна сумме строки отчёта."""
+    scenario(env, 3)
+    data = build(env.ceo, "pnl")
+    lines = [r for r in data["rows"] if r["drill"]]
+    assert lines and all(r["kind"] == "LINE" for r in lines)
+    assert not any(r["drill"] for r in data["rows"] if r["kind"] in ("TOTAL", "SECTION", "MEMO"))
+    checked = 0
+    with as_user(env.ceo):
+        for r in lines:
+            ops = services.drilldown("pnl", {}, r["key"])["operations"]
+            signed = sum((o["amount_base"] if o["side"] == "DEBIT" else -o["amount_base"] for o in ops), D("0"))
+            if r["key"].startswith(("5", "6")):  # расходные строки: дебет минус кредит
+                assert signed == r["cells"]["amount"], r["key"]
+                checked += bool(ops)
+            assert all(o["entry_id"] and o["number"] for o in ops)
+    assert checked
+    sheet = build(env.ceo, "balance-sheet")
+    row_of = next(r for r in sheet["rows"] if r["key"] == "1020")
+    assert row_of["drill"]
+    with as_user(env.ceo):
+        ops = services.drilldown("balance-sheet", {}, "1020")["operations"]
+    signed = (o["amount_base"] if o["side"] == "DEBIT" else -o["amount_base"] for o in ops)
+    assert sum(signed, D("0")) == row_of["cells"]["change"]
+    client = client_for(env.ceo)
+    for code, line in (("pnl", "NET"), ("pnl", "MEMO_1210"), ("pnl", "5010_NOPE"), ("balance-sheet", "ASSETS_TOTAL"),
+                       ("balance-sheet", "9999")):
+        assert client.get(f"{URL}/{code}/drilldown?line={line}").status_code == 404, (code, line)
+    for role in ("CASHIER", "ACCOUNTANT", "REQUESTER"):
+        other = client_for(env.users[role])
+        assert other.get(f"{URL}/pnl/drilldown?line=6010").status_code == 404
+        assert other.get(f"{URL}/balance-sheet/drilldown?line=1020").status_code == 404

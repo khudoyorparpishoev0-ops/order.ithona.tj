@@ -148,8 +148,9 @@ RULES = {
 }
 
 
-def on_audit_event(sender, instance, created, **kwargs):
-    if not created or instance.company_id is None:
+def on_audit_event(instance):
+    """Слушатель audit.hooks: вызывается после сохранения события, в транзакции команды."""
+    if instance.company_id is None:
         return
     rule = RULES.get(instance.action) or (_security if instance.action in SECURITY_ACTIONS else None)
     if rule is None:

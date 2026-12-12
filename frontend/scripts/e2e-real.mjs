@@ -1373,7 +1373,7 @@ await step("исправление возврата поставщика из к
   expect((await c.getByTestId("correct-refund-10.00").count()) === 0, "по сторнированному возврату снова предлагается корректировка");
   expect((await metric(c, "refunded")) === "0.00", `показатель «Возвращено»: ${await metric(c, "refunded")}`);
 });
-await step("отчёты: директор видит шесть отчётов, раскрывает строку до операций, выгружает Excel и PDF конфиденциального отчёта с кодом подтверждения (экспорт в аудите); кассир и бухгалтер видят только свои, PDF закрытого отчёта — 404", async () => {
+await step("отчёты: директор видит шесть отчётов, раскрывает строку до операций, выгружает Excel и PDF конфиденциального отчёта с кодом подтверждения (экспорт в аудите); кассир и бухгалтер видят только свои, «признано и оплачено» бухгалтеру закрыт, PDF закрытого отчёта — 404", async () => {
   const { readFile } = await import("node:fs/promises");
   await ceo.goto(`${BASE}/reports`);
   await ceo.locator('[data-testid="reports-list"][data-count="6"]').waitFor();
@@ -1399,9 +1399,20 @@ await step("отчёты: директор видит шесть отчётов,
     expect(bytes.length > 500 && bytes.subarray(0, magic.length).toString("latin1") === magic, `${format}: размер ${bytes.length}, начало ${bytes.subarray(0, 5).toString("latin1")}`);
     await ceo.getByTestId("report-export-done").waitFor();
   }
+  // P&L и баланс раскрываются до строк главной книги; номер проводки ведёт на её карточку.
+  await ceo.goto(`${BASE}/reports/balance-sheet`);
+  await ceo.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  await ceo.getByLabel("Период").selectOption("year");
+  await ceo.locator('[data-testid="report-period"][data-from$="-01-01"]').waitFor();
+  await ceo.getByTestId("report-drill-open-1020").click();
+  await ceo.getByTestId("report-drill-rows").waitFor();
+  await ceo.getByTestId("report-drill-entry").first().click();
+  await ceo.locator('[data-testid="entry-balance"][data-ok="1"]').waitFor();
+  await ceo.goto(`${BASE}/reports/pnl`);
+  await ceo.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
   const events = (await (await ceo.request.get(`${BASE}/api/v1/audit/events?action=reports.exported&object_id=cash-flow`)).json()).results;
   expect(["XLSX", "PDF"].every((f) => events.some((e) => e.data.format === f && e.actor_role === "CEO")), `экспорт в аудите: ${JSON.stringify(events.map((e) => e.data.format))}`);
-  // Отчёт без периода (P-134) открывается директору и бухгалтеру.
+  // Отчёт без периода (P-134) открывается только директору.
   await ceo.goto(`${BASE}/reports/expense-recognition`);
   await ceo.locator('[data-testid="module-page"][data-page-id="P-134"]').waitFor();
   await ceo.getByTestId("report-snapshot").waitFor();
@@ -1428,10 +1439,13 @@ await step("отчёты: директор видит шесть отчётов,
   await c.getByTestId("not-found").waitFor();
   const a = accountant.page;
   await a.goto(`${BASE}/reports`);
-  await a.locator('[data-testid="reports-list"][data-count="2"]').waitFor();
-  await a.getByTestId("report-link-expense-recognition").click();
-  await a.locator('[data-testid="module-page"][data-page-id="P-134"]').waitFor();
-  await a.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  await a.locator('[data-testid="reports-list"][data-count="1"]').waitFor();
+  expect((await a.getByTestId("report-link-expense-recognition").count()) === 0, "бухгалтер видит «признано и оплачено» в каталоге");
+  await a.goto(`${BASE}/reports/expense-recognition`);
+  await a.getByTestId("not-found").waitFor();
+  const aHeaders = { "X-CSRFToken": await csrfOf(a), Referer: `${BASE}/` };
+  expect((await a.request.get(`${BASE}/api/v1/reports/expense-recognition`)).status() === 404, "бухгалтеру открыт отчёт «признано и оплачено»");
+  for (const format of ["PDF", "XLSX"]) expect((await a.request.post(`${BASE}/api/v1/reports/expense-recognition/exports`, { data: { format }, headers: aHeaders })).status() === 404, `бухгалтер, экспорт ${format}`);
   await requester.page.goto(`${BASE}/reports`);
   await requester.page.getByTestId("not-found").waitFor();
 });

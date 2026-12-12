@@ -376,12 +376,57 @@ def _pnl_amounts(date_from, date_to) -> dict:
     return out
 
 
+DRILL_LIMIT = 500
+_PNL_SINGLE = ("4010", "5020", "6010", "6020", "4020", "6030", "6040", "6090")
+_PNL_PAIRS = {"FX_REALIZED": ("4030", "6050"), "FX_UNREALIZED": ("4031", "6051")}
+
+
+def _pnl_drill_spec(key) -> list[tuple[str, dict]] | None:
+    """Какие счета и аналитики стоят за строкой P&L: [(код счёта, отбор)]. Итоги и справочные строки — None."""
+    if key in _PNL_SINGLE:
+        return [(key, {})]
+    if key in _PNL_PAIRS:
+        return [(code, {}) for code in _PNL_PAIRS[key]]
+    if key.startswith("5010_") and key[5:] in {item for item, _title in BUDGET_ITEMS}:
+        return [("5010", {"budget_item": key[5:]})]
+    return None
+
+
+def _ledger_operations(specs, date_from, date_to) -> list[dict]:
+    """Строки проводок за период по счетам строки отчёта — те же, из которых сложена её сумма (ledger.account_lines)."""
+    cid, out = current_company_id(), []
+    for code, analytics in specs:
+        for ln in ledger.account_lines(cid, code, date_from, date_to, limit=DRILL_LIMIT, **analytics)["rows"]:
+            out.append({"date": ln["entry_date"], "number": ln["entry_number"], "operation_type": ln["operation_type"],
+                        "side": ln["side"], "amount": ln["amount"], "currency": ln["currency"],
+                        "amount_base": ln["amount_base"], "description": ln["description"], "status": ln["status"],
+                        "account": code,
+                        "payment_request_id": ln["payment_request_id"] and str(ln["payment_request_id"]),
+                        "entry_id": str(ln["entry_id"])})
+    return sorted(out, key=lambda o: (o["date"], o["number"]))[:DRILL_LIMIT]
+
+
+def pnl_drill(params, line_key) -> list[dict] | None:
+    specs = _pnl_drill_spec(line_key)
+    if specs is None:
+        return None
+    return _ledger_operations(specs, params["date_from"], params["date_to"])
+
+
+def balance_sheet_drill(params, line_key) -> list[dict] | None:
+    """Обороты счёта за период отчёта: объясняют колонку «Изменение»."""
+    known = {r["code"] for r in ledger.trial_balance(current_company_id(), params["date_to"])}
+    if line_key not in known:
+        return None
+    return _ledger_operations([(line_key, {})], params["date_from"], params["date_to"])
+
+
 def pnl(params) -> dict:
     cid, d1, d2 = current_company_id(), params["date_from"], params["date_to"]
     a = _pnl_amounts(d1, d2)
 
     def line(key, label, value, kind="LINE"):
-        return _row(key, label, kind, {"amount": value})
+        return _row(key, label, kind, {"amount": value}, drill=kind == "LINE" and _pnl_drill_spec(key) is not None)
 
     rows = [line("4010", "Выручка по проектам (принятые работы)", a["4010"]),
             _row("COGS", "Себестоимость проектов", "SECTION")]
@@ -445,7 +490,7 @@ def balance_sheet(params) -> dict:
             s, e = start.get(r["code"], ZERO), r["balance"]
             total_start, total_end = total_start + s, total_end + e
             rows.append(_row(r["code"], f"{r['code']} {r['name']}", "LINE",
-                             {"start": s, "end": e, "change": e - s}))
+                             {"start": s, "end": e, "change": e - s}, drill=True))
         if type_ == "EQUITY":
             # Результат, ещё не перенесённый на 3020 закрытием года, показан отдельной строкой капитала.
             rows.append(_row("CURRENT_RESULT", "Финансовый результат, не перенесённый на 3020", "LINE",
@@ -467,4 +512,4 @@ def balance_sheet(params) -> dict:
 BUILDERS = {"cash-flow": cash_flow, "cash-accounts": cash_accounts, "accountable": accountable_funds,
             "expense-recognition": expense_recognition, "pnl": pnl, "balance-sheet": balance_sheet}
 DRILLS = {"cash-flow": cash_flow_drill, "cash-accounts": cash_accounts_drill, "accountable": accountable_drill,
-          "expense-recognition": expense_recognition_drill}
+          "expense-recognition": expense_recognition_drill, "pnl": pnl_drill, "balance-sheet": balance_sheet_drill}

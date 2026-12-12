@@ -1,11 +1,11 @@
 """Создание и прочтение уведомлений. Тексты с суммами не формируются: клиент строит текст из кода и параметров."""
 import logging
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
 from apps.core.api_errors import DomainError
+from apps.identity import selectors as identity
 
 from . import selectors
 from .models import Kind, Notification, Severity
@@ -16,9 +16,8 @@ FORBIDDEN_PARAM_KEYS = frozenset({"amount", "balance", "total", "sum", "account"
 
 
 def role_user_ids(company_id, *roles) -> list:
-    """Активные пользователи компании с ролью. TODO(AGENT-01): заменить на identity.selectors, когда появится."""
-    return list(get_user_model().objects.filter(company_id=company_id, role__in=roles, is_active=True)
-                .values_list("pk", flat=True))
+    """Активные пользователи компании с ролью (селектор модуля identity, без секретов)."""
+    return list(identity.active_user_ids_by_role(company_id, roles))
 
 
 def ceo_ids(company_id) -> list:

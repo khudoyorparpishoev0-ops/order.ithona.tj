@@ -68,13 +68,14 @@ describe("меню ролей", () => {
       for (const role of NON_CEO) expect(resolvePage(pg.route, role), `${id} ${role}`).toBeNull();
     }
   });
-  it("отчёты: каталог и шаблон — директору, кассиру и бухгалтеру; «признано и оплачено» — директору и бухгалтеру; остальным не существуют", () => {
+  it("отчёты: каталог и шаблон — директору, кассиру и бухгалтеру; «признано и оплачено» — только директору; остальным не существуют", () => {
     for (const role of ["CEO", "CASHIER", "ACCOUNTANT"] as const) {
       expect(resolvePage("/reports", role)?.id).toBe("P-130");
       expect(resolvePage("/reports/accountable", role)?.id).toBe("P-131");
     }
-    for (const role of ["CEO", "ACCOUNTANT"] as const) expect(resolvePage("/reports/expense-recognition", role)?.id).toBe("P-134");
-    expect(resolvePage("/reports/expense-recognition", "CASHIER")).toBeNull();
+    // «Признано и оплачено» — только директору (RBAC_MATRIX; расширение бухгалтеру ждёт решения директора).
+    expect(resolvePage("/reports/expense-recognition", "CEO")?.id).toBe("P-134");
+    for (const role of ["CASHIER", "ACCOUNTANT"] as const) expect(resolvePage("/reports/expense-recognition", role), role).toBeNull();
     for (const role of ["CHIEF_ENGINEER", "REQUESTER"] as const) {
       for (const path of ["/reports", "/reports/accountable", "/reports/pnl", "/reports/expense-recognition"]) expect(resolvePage(path, role), `${role} ${path}`).toBeNull();
     }

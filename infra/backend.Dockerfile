@@ -1,5 +1,5 @@
 # Образ backend IT-HONA FINANCE (gunicorn, celery worker и beat — один образ, разные команды).
-# В среде разработки Docker-демона нет: образ НЕ собирался. Проверено только статически (см. DEPLOYMENT_GUIDE).
+# Собирается и запускается в GitHub CI (задание containers); локально Docker-демона нет.
 FROM python:3.13-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \

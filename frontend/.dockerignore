@@ -1,0 +1,11 @@
+# В образ не попадают секреты, зависимости и сборка с машины разработчика, тесты и mock-сервер.
+.env
+.env.*
+node_modules
+.next
+test-results
+playwright-report
+tests
+mock
+*.pem
+*.key

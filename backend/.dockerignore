@@ -1,0 +1,15 @@
+# В образ не попадают секреты, локальные данные и артефакты разработки.
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.venv
+var/
+*.pem
+*.key
+*.age
+*.dump
+**/tests/
+conftest.py

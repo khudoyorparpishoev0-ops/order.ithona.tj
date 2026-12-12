@@ -51,6 +51,7 @@ services:
     restart: unless-stopped
 
   migrate:
+    image: itfin-backend:local
     build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
     env_file: ./.env.prod
     environment: {DJANGO_DEBUG: "0", DB_HOST: postgres, DB_APP_ROLE_LOGIN: "1"}
@@ -62,6 +63,7 @@ services:
     restart: "no"
 
   backend: &backend
+    image: itfin-backend:local        # один образ для migrate, backend, worker, beat
     build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
     <<: *hardening
     env_file: ./.env.prod
@@ -71,6 +73,7 @@ services:
       DB_APP_ROLE_LOGIN: "1"         # соединение ролью fin_app: без SUPERUSER и BYPASSRLS
       REDIS_URL: redis://redis:6379/0
       TRUSTED_PROXY_COUNT: "1"
+      DJANGO_SECURE_SSL_REDIRECT: "0" # HTTP→HTTPS делает nginx; порт backend наружу не публикуется
       DOCUMENTS_STORAGE: local       # пилот: том documents (входит в резервную копию); S3 — см. профиль s3
       DOCUMENTS_ROOT: /app/var/documents
       DOCUMENTS_SCANNER: clamd
@@ -98,6 +101,7 @@ services:
     healthcheck: {disable: true}
 
   frontend:
+    image: itfin-frontend:local
     build: {context: ../frontend, dockerfile: ../infra/frontend.Dockerfile}
     <<: *hardening
     environment: {API_BASE_URL: "http://backend:8000"}

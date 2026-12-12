@@ -1,4 +1,4 @@
-# Образ frontend IT-HONA FINANCE (Next.js, next start). Docker в среде разработки нет: НЕ собирался.
+# Образ frontend IT-HONA FINANCE (Next.js, next start). Собирается и запускается в GitHub CI (задание containers).
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -21,4 +21,5 @@ COPY --from=build --chown=node:node /app/messages ./messages
 COPY --from=build --chown=node:node /app/next.config.ts ./
 USER 1000
 EXPOSE 3000
-CMD ["npx", "next", "start", "-p", "3000"]
+# Без npx: файловая система контейнера только для чтения, кеш npm писать некуда.
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]

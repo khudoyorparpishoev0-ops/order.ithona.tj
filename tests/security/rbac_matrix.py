@@ -408,15 +408,14 @@ MATRIX: dict[tuple[str, str], dict] = {
         "expect": {"ACCOUNTANT": SEEN_NO + (201,)},
     },
     # ======================= Подотчёт (§3.3: CEO все; кассир — выдачи/возвраты своей кассы; бухгалтер — свои) ======
-    (P + "accountable/balances", "GET"): {
-        "access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23",
-        # роль без раздела получает только собственную строку без сумм — данных нет, но раздел «существует»
-        "is_empty": lambda data: all(not row.get("currencies") for row in data.get("results", [])),
-    },
+    # RBAC_MATRIX.md §3.3: подотчёт «Ч только свой» / «П свой» и у инженера, и у заявителя — раздел им открыт
+    # (вердикт AGENT-05 13.12.2026 по возражению AGENT-03; было ошибочно NO_SECTION / D-23). Что чужие строки
+    # не видны, проверяет test_accountable_only_own_rows.py.
+    (P + "accountable/balances", "GET"): {"access": ALL},
     (P + "accountable/employees/<uuid:pk>", "GET"): {
         "access": CEO_ACC, "world": "flow", "path": lambda w: f"accountable/employees/{w['user_accountant'].pk}",
     },
-    (P + "accountable/issues", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    (P + "accountable/issues", "GET"): {"access": ALL},  # только свои строки — test_accountable_only_own_rows.py
     (P + "accountable/issues", "POST"): {
         "access": CEO_CASH, "world": "flow",
         "body": lambda w: {"payment_request_id": w["req_approved"], "from_account_id": str(w["office"].pk),
@@ -436,7 +435,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "path": lambda w: f"accountable/issues/{w['issue_sent']}/confirm-receipt",
         "expect": {"CEO": SEEN_NO, "CASHIER": SEEN_NO},  # получение подтверждает только получатель (OL-7)
     },
-    (P + "accountable/returns", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    (P + "accountable/returns", "GET"): {"access": ALL},  # только свои строки — test_accountable_only_own_rows.py
     (P + "accountable/returns", "POST"): {
         "access": {"ACCOUNTANT": ALLOW}, "world": "flow",
         "body": lambda w: (w["issue_received"], {"payment_request_id": w["req_approved"], "amount": "50.00"})[1],

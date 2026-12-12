@@ -1,7 +1,7 @@
 {
  "generated": "2026-12-12",
  "by": "AGENT-05",
- "base_commit": "41697d8",
+ "base_commit": "2a8aa2b",
  "tasks": [
   {
    "id": "A1-01",
@@ -228,7 +228,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "tests/security/test_confidentiality_a03.py; AUDIT_FINDINGS §4.1",
-   "commit": "41697d8",
+   "commit": "2a8aa2b",
    "limitations": "Принято по §4.1 (независимая приёмка counterparties) и полному прогону"
   },
   {
@@ -240,7 +240,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1; tests/financial/test_budget_control_independent.py",
-   "commit": "41697d8",
+   "commit": "2a8aa2b",
    "limitations": "D-07 (низкая) — статусные команды не сохраняют ключ идемпотентности"
   },
   {
@@ -252,7 +252,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "tests/financial/test_budget_control_independent.py, tests/acceptance/test_budget_occupancy.py",
-   "commit": "41697d8",
+   "commit": "2a8aa2b",
    "limitations": "Формула занятости — решение №28"
   },
   {
@@ -276,7 +276,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1 (expenses)",
-   "commit": "41697d8",
+   "commit": "2a8aa2b",
    "limitations": "Только категории; бюджет администрации — T2"
   },
   {
@@ -322,10 +322,10 @@
    "owner": "AGENT-04",
    "implemented": true,
    "verified_by_orchestrator": true,
-   "accepted_independently": false,
-   "tests": "tests/e2e/mobile-real.sh (создание, оплата заявки)",
+   "accepted_independently": true,
+   "tests": "tests/e2e/mobile-real.sh (создание, утверждение CEO, оплата, документ с телефона); mock e2e 74/74; e2e-real 61/61",
    "commit": "86e07e3",
-   "limitations": "D-32 открыт (потеря нажатия «Закрыть заявку»): приёмка после исправления AGENT-04"
+   "limitations": "D-32 исправлен (59efd26) и принят 13.12.2026; эмуляция Chromium, не Safari"
   },
   {
    "id": "A4-05a",
@@ -347,9 +347,9 @@
    "implemented": true,
    "verified_by_orchestrator": true,
    "accepted_independently": false,
-   "tests": "e2e-real AGENT-04 (не независимо)",
+   "tests": "e2e-real AGENT-04 перепрогнан AGENT-05 (61/61), включая 6 сценариев распределения №82",
    "commit": "bd47a72",
-   "limitations": "Независимый браузерный сценарий проектов/бюджетов/распределения поступления не выполнен"
+   "limitations": "Сценарии написаны владельцем модуля; собственного независимого сценария проектов и бюджетов в браузере у AGENT-05 нет"
   },
   {
    "id": "A4-11",
@@ -360,7 +360,7 @@
    "verified_by_orchestrator": false,
    "accepted_independently": false,
    "tests": "—",
-   "commit": "41697d8",
+   "commit": "2a8aa2b",
    "limitations": "Заблокировано: нет утверждённого дизайна"
   },
   {

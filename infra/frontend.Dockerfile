@@ -9,7 +9,9 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build && npm prune --omit=dev
+# devDependencies не удаляются: next start загружает next.config.ts через typescript; без него Next
+# пытается установить пакет из сети при запуске (CI containers, 12.12.2026) — в рабочем контуре это недопустимо.
+RUN npm run build
 
 FROM node:22-bookworm-slim
 WORKDIR /app

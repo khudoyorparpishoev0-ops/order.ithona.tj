@@ -74,6 +74,10 @@ code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/schema/); [
 code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/admin/); [[ "$code" == 404 ]] || fail "admin hidden ($code)"
 code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/auth/me); [[ "$code" =~ ^40[13]$ ]] || fail "api anon ($code)"
 ok "http→https 301, HSTS, /api/schema и /admin закрыты, анонимный API отказан"
+code=$(head -c 23000000 /dev/zero | curl -sk -o /dev/null -w '%{http_code}' -X POST --data-binary @- \
+       -H 'Content-Type: application/octet-stream' https://localhost/api/v1/files)
+[[ "$code" == 413 ]] || fail "nginx предел размера тела ($code)"
+ok "nginx: тело больше 21 МБ отклонено (413) до backend"
 
 # 5. Роль приложения в работающей БД.
 q() { "${C[@]}" exec -T postgres psql -U fin_owner -d fin -tAc "$1"; }

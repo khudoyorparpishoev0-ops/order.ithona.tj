@@ -1,88 +1,91 @@
 {
- "agent": "AGENT-01",
- "branch": "agent/01-architecture-security",
- "updated": "2026-12-12",
- "current_task": "нет (ожидание поручения координатора)",
- "last_completed_task": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
- "remaining_tasks": [
-  "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
-  "Запуск compose/nginx 1.27/CI на сервере",
-  "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
-  "Команда развёртывания: создание компании и первого CEO"
- ],
- "changed_files": [
-  "backend/conftest.py",
-  "backend/apps/core/tests/test_db_protection.py",
-  ".github/workflows/ci.yml",
-  "infra/security/secret_scan.allow",
-  "docs/DEPLOYMENT_GUIDE.md",
-  "docs/USER_GUIDE_CEO.md",
-  "docs/SECURITY_POLICY.md",
-  "docs/FOUNDATION_INTERFACES.md"
- ],
- "last_commit": "см. git log ветки agent/01-architecture-security",
- "test_results": {
-  "normal": "537 passed, 2 skipped in 445.45s",
-  "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
-  "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
-  "ruff": "All checks passed!",
-  "makemigrations_check": "No changes detected",
-  "secret_scan": "SECRET_SCAN_OK",
-  "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
- },
- "notes_for_other_agents": [
-  "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
-  "Любой запрос (и анонимный) выполняется под ролью fin_app в транзакции; анонимный — с пустым контекстом RLS",
-  "Для чувствительных команд: permission_classes = [IsCEO, RequiresFreshMFA]",
-  "Перед ответом 404 на чужой объект: audit.security_event(request, 'security.foreign_object', ...); события, которые должны пережить откат, — audit.record_deferred",
-  "core.rls: confidential_policy_sql == ceo_only_policy_sql; set_db_context — смена контекста внутри транзакции; у таблиц с триггером <table>_immutable (на DELETE) роль fin_app автоматически теряет DELETE/TRUNCATE",
-  "rls_context больше не выполняет запросы при выходе по исключению (исходная ошибка SQL не маскируется)",
-  "conftest: enroll_totp(user), totp_code(secret, step=0); autouse-очистка кеша счётчиков",
-  "Добавлена зависимость cryptography>=43 (шифрование секрета TOTP) — координатору: учесть в общем окружении и образе",
-  "identity_user и core_company под RLS: вне контекста компании пользователи не видны. Поиск до входа — apps.identity.backends.find_by_email/find_by_id. Компании создаёт только роль-владелец",
-  "core.api_helpers: roles_or_404, method_roles, idempotency_key, get_or_404, ALL_ROLES (совместимо с counterparties/api/common.py — можно заменить импорт)",
-  "core.idempotency: @idempotent на методе представления (заголовок Idempotency-Key; тот же ключ+запрос → сохранённый ответ и заголовок Idempotent-Replay, другой запрос → 409 idempotency_key_reused); lookup()/store() для сервисов",
-  "core.company_bootstrap.register(fn(company_id)) в AppConfig.ready() — идемпотентные сиды при создании компании; conftest.make_company их вызывает автоматически",
-  "documents: access.register(owner_type, can_view=fn(user, owner_id), can_attach=None); services.upload/get_file/read/issue_link/redeem_link/delete_file/lock_files/register_document/mark_verified/mark_rejected/allocate/deallocate/allocated_total/unallocated/similar_documents/files_of/duplicates_of",
-  "AGENT-05: в tests/ нужно убрать identity_user из RLS_EXEMPT, снять xfail D-01, принять 'permission denied' наравне с 'immutable_row' для роли приложения (UPDATE/DELETE отозваны), добавить маршруты documents в матрицу прав; ответ 429 анонимному клиенту — тоже отказ",
-  "В production анонимные запросы: 120 в минуту с адреса (ANON_API_RATE_LIMIT); в DEBUG — 5000",
-  "Тесты с transaction=True обязаны указывать serialized_rollback=True: иначе очистка таблиц после теста стирает данные миграций (валюты TJS/USD) и ломает соседние тесты того же процесса",
-  "Поле профиля: requires_credential_change (вместо must_change_password) — AGENT-04 обновить LoginForm.tsx, lib/api/server.ts, UsersScreen.tsx, mock/server.mjs",
-  "IsCEO/HasRole для роли без доступа отвечают 404; тесты, ожидающие 403 от роли, устарели",
-  "Интерфейсы — docs/FOUNDATION_INTERFACES.md"
- ],
- "known_issues": [
-  "Счётчики ограничения частоты в разработке — в памяти процесса; с реальным Redis не проверено",
-  "Ротация ключа MFA_ENCRYPTION_KEY не реализована",
-  "Дочерние таблицы identity_* (сессии, 2FA, резервные коды, журнал входов) без RLS — нет company_id",
-  "ClamdScanner проверен на имитации протокола, с настоящим ClamAV — нет; S3Storage — на поддельном клиенте",
-  "infra/docker-compose.yml и CI не проверены запуском (нет Docker-демона); в compose не добавлен режим DB_APP_ROLE_LOGIN",
-  "Копии: только логический дамп по запуску; внешнее хранилище, расписание и PITR не реализованы",
-  "tests/ (AGENT-05) после этих изменений: 9 падений — 7 из-за устаревших ожиданий (см. notes), 1 существовавшее ранее (must_change_password в /auth/me), 1 матрица маршрутов",
-  "Нестабильный тест AGENT-03: apps/projects/tests/test_projects.py::test_lookup_for_all_roles_has_no_financial_fields — проверка '\"100\" not in ответ' изредка срабатывает на случайном UUID (1 падение из 4 полных прогонов)"
- ],
- "dependencies": [
-  "AGENT-02: register_no_delete для ledger/treasury (D-16), аудит резервов",
-  "AGENT-03: события request.updated/withdrawn",
-  "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
- ],
- "next_action": "По поручению координатора: привести свои тесты (core, identity, audit, documents) к строгому режиму",
- "updated_at": "2026-12-12",
- "last_completed": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
- "remaining": [
-  "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
-  "Запуск compose/nginx 1.27/CI на сервере",
-  "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
-  "Команда развёртывания: создание компании и первого CEO"
- ],
- "tests": {
-  "normal": "537 passed, 2 skipped in 445.45s",
-  "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
-  "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
-  "ruff": "All checks passed!",
-  "makemigrations_check": "No changes detected",
-  "secret_scan": "SECRET_SCAN_OK",
-  "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
- },
- "errors": []
+  "agent": "AGENT-01",
+  "branch": "agent/01-architecture-security",
+  "updated": "2026-12-12",
+  "current_task": "нет (ожидание поручения координатора)",
+  "last_completed_task": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
+  "remaining_tasks": [
+    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
+  ],
+  "changed_files": [
+    "backend/conftest.py",
+    "backend/apps/core/management/commands/bootstrap_company.py",
+    "backend/apps/core/backups.py",
+    "backend/apps/core/api/{urls,views}.py",
+    "backend/apps/identity/api/{urls,views}.py",
+    "backend/apps/audit/api/*",
+    "backend/apps/documents/management/commands/verify_restore.py",
+    "тесты core/identity/audit/documents",
+    "docs/DEPLOYMENT_GUIDE.md",
+    "docs/BACKUP_RESTORE_GUIDE.md",
+    "docs/RBAC_MATRIX.md",
+    "docs/FOUNDATION_INTERFACES.md",
+    "docs/SECURITY_POLICY.md"
+  ],
+  "last_commit": "d101fd2 + коммит документов (см. git log ветки)",
+  "test_results": {
+    "normal": "563 passed, 2 skipped in 567.67s",
+    "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+    "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+    "ruff": "All checks passed",
+    "makemigrations --check": "No changes detected",
+    "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
+  },
+  "notes_for_other_agents": [
+    "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
+    "Любой запрос (и анонимный) выполняется под ролью fin_app в транзакции; анонимный — с пустым контекстом RLS",
+    "Для чувствительных команд: permission_classes = [IsCEO, RequiresFreshMFA]",
+    "Перед ответом 404 на чужой объект: audit.security_event(request, 'security.foreign_object', ...); события, которые должны пережить откат, — audit.record_deferred",
+    "core.rls: confidential_policy_sql == ceo_only_policy_sql; set_db_context — смена контекста внутри транзакции; у таблиц с триггером <table>_immutable (на DELETE) роль fin_app автоматически теряет DELETE/TRUNCATE",
+    "rls_context больше не выполняет запросы при выходе по исключению (исходная ошибка SQL не маскируется)",
+    "conftest: enroll_totp(user), totp_code(secret, step=0); autouse-очистка кеша счётчиков",
+    "Добавлена зависимость cryptography>=43 (шифрование секрета TOTP) — координатору: учесть в общем окружении и образе",
+    "identity_user и core_company под RLS: вне контекста компании пользователи не видны. Поиск до входа — apps.identity.backends.find_by_email/find_by_id. Компании создаёт только роль-владелец",
+    "core.api_helpers: roles_or_404, method_roles, idempotency_key, get_or_404, ALL_ROLES (совместимо с counterparties/api/common.py — можно заменить импорт)",
+    "core.idempotency: @idempotent на методе представления (заголовок Idempotency-Key; тот же ключ+запрос → сохранённый ответ и заголовок Idempotent-Replay, другой запрос → 409 idempotency_key_reused); lookup()/store() для сервисов",
+    "core.company_bootstrap.register(fn(company_id)) в AppConfig.ready() — идемпотентные сиды при создании компании; conftest.make_company их вызывает автоматически",
+    "documents: access.register(owner_type, can_view=fn(user, owner_id), can_attach=None); services.upload/get_file/read/issue_link/redeem_link/delete_file/lock_files/register_document/mark_verified/mark_rejected/allocate/deallocate/allocated_total/unallocated/similar_documents/files_of/duplicates_of",
+    "AGENT-05: в tests/ нужно убрать identity_user из RLS_EXEMPT, снять xfail D-01, принять 'permission denied' наравне с 'immutable_row' для роли приложения (UPDATE/DELETE отозваны), добавить маршруты documents в матрицу прав; ответ 429 анонимному клиенту — тоже отказ",
+    "В production анонимные запросы: 120 в минуту с адреса (ANON_API_RATE_LIMIT); в DEBUG — 5000",
+    "Тесты с transaction=True обязаны указывать serialized_rollback=True: иначе очистка таблиц после теста стирает данные миграций (валюты TJS/USD) и ломает соседние тесты того же процесса",
+    "Поле профиля: requires_credential_change (вместо must_change_password) — AGENT-04 обновить LoginForm.tsx, lib/api/server.ts, UsersScreen.tsx, mock/server.mjs",
+    "IsCEO/HasRole для роли без доступа отвечают 404; тесты, ожидающие 403 от роли, устарели",
+    "Интерфейсы — docs/FOUNDATION_INTERFACES.md"
+  ],
+  "known_issues": [
+    "Счётчики ограничения частоты в разработке — в памяти процесса; с реальным Redis не проверено",
+    "Ротация ключа MFA_ENCRYPTION_KEY не реализована",
+    "Дочерние таблицы identity_* (сессии, 2FA, резервные коды, журнал входов) без RLS — нет company_id",
+    "ClamdScanner проверен на имитации протокола, с настоящим ClamAV — нет; S3Storage — на поддельном клиенте",
+    "infra/docker-compose.yml и CI не проверены запуском (нет Docker-демона); в compose не добавлен режим DB_APP_ROLE_LOGIN",
+    "Копии: только логический дамп по запуску; внешнее хранилище, расписание и PITR не реализованы",
+    "tests/ (AGENT-05) после этих изменений: 9 падений — 7 из-за устаревших ожиданий (см. notes), 1 существовавшее ранее (must_change_password в /auth/me), 1 матрица маршрутов",
+    "Нестабильный тест AGENT-03: apps/projects/tests/test_projects.py::test_lookup_for_all_roles_has_no_financial_fields — проверка '\"100\" not in ответ' изредка срабатывает на случайном UUID (1 падение из 4 полных прогонов)"
+  ],
+  "dependencies": [
+    "AGENT-02: register_no_delete для ledger/treasury (D-16), аудит резервов",
+    "AGENT-03: события request.updated/withdrawn",
+    "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
+  ],
+  "next_action": "По поручению координатора",
+  "updated_at": "2026-12-12",
+  "last_completed": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
+  "remaining": [
+    "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+    "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+    "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+    "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
+  ],
+  "tests": {
+    "normal": "563 passed, 2 skipped in 567.67s",
+    "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+    "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+    "ruff": "All checks passed",
+    "makemigrations --check": "No changes detected",
+    "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
+  },
+  "errors": []
 }

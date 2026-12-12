@@ -109,3 +109,43 @@ access.register("payment_request", can_view=lambda user, owner_id: ..., can_atta
 Ограничения режима: дополнительные соединения, которые тест открывает сам (конкурентные тесты на отдельных соединениях), идут под владельцем; роль по умолчанию CEO означает, что конфиденциальность по ролям в прямых вызовах сервисов проверяется только там, где тест задаёт роль явно.
 
 Чтобы тест проходил в строгом режиме: данные чужой компании и действия владельца (DDL, отключение триггеров, служебные команды) — в фикстуре или в `with as_owner():`.
+
+### Пометка `db_owner` и правила строгого режима (пакет 6)
+
+- `@pytest.mark.db_owner("причина")` — тест целиком выполняется под владельцем схемы и в строгом режиме не переключается на `fin_app`. Только для тестов, которые по смыслу проверяют действия владельца БД (неизменяемость «даже для владельца», DDL, служебные команды владельца). Причина обязательна.
+- `with as_owner():` — точечно: подготовка или чтение данных **другой** компании, строк без компании (`company IS NULL`), отключение триггеров.
+- Явный `rls_context(...)`/`company_context(...)` теста больше не перебивается контекстом по умолчанию: внутри `rls_context(None)` контекст БД действительно пуст.
+- Тесты `core`, `identity`, `audit`, `documents` приведены к строгому режиму и проходят в нём полностью.
+
+**Курсы валют (`core_fx_rate`), разбор 3 падений.** Дефекта политики нет: тесты вставляли курс **чужой** компании из тела теста, RLS это отклоняла. Запись курса своей компании под `fin_app` проходит. Политика `core_fx_rate` — изоляция по компании; ограничение «курс вводит только CEO» проверяется на уровне API (`IsCEO`), а не RLS — роль в политику не включена.
+
+**Оставшиеся падения строгого режима в чужих модулях** (прогон 12.12.2026: 18 упало, 546 пройдено, 1 пропущен). Во всех случаях БД отказала роли приложения — дефектов защиты нет; правит владелец модуля.
+
+| Тест | Причина | Что сделать |
+|---|---|---|
+| `apps/ledger/tests/test_ledger.py::test_l03_posted_entry_immutable_even_for_table_owner` (7 параметров) | тест утверждает, что он не `fin_app` — проверяет триггер под владельцем | `@pytest.mark.db_owner("проверка триггера неизменяемости под владельцем таблицы")` |
+| `apps/ledger/tests/test_ledger.py::test_l04_key_is_scoped_to_company` | проводка во второй компании из тела теста: «Счёт 6010 не найден» (план счетов чужой компании не виден) | создание второй компании и проводку в ней — в `with as_owner():` (или вторую компанию в фикстуру, а проводку — в `rls_context(other.pk, …)`) |
+| `apps/ledger/tests/test_ledger.py::test_l10_rls_isolates_companies` | то же | то же; сами проверки изоляции оставить под `fin_app` |
+| `apps/ledger/tests/test_ledger_property.py::test_l07_ledger_always_balanced` | то же: проводки в компании, отличной от контекста по умолчанию | проводки выполнять в `rls_context(<компания теста>.pk, …)` либо компанию брать из фикстуры `company` |
+| `apps/counterparties/tests/test_counterparties.py::test_other_company_is_invisible` | вставка `counterparties_supplier` чужой компании из тела теста | подготовку чужой компании — в `with as_owner():` |
+| `apps/counterparties/tests/test_counterparties.py::test_rls_under_app_role` | то же | то же |
+| `apps/expenses/tests/test_expenses.py::test_seed_is_per_company` | читает категории второй компании без её контекста (0 вместо 24) | чтение — в `rls_context(other.pk, …)` или `as_owner()` |
+| `apps/expenses/tests/test_expenses.py::test_other_company_isolation` | читает `ExpenseCategory` чужой компании | подготовку/чтение чужой компании — в `as_owner()` |
+| `apps/projects/tests/test_projects.py::test_create_project_with_foreign_customer_rejected` | вставка `counterparties_customer` чужой компании | в `as_owner()` |
+| `apps/projects/tests/test_projects.py::test_other_company_isolation` | вставка `projects_project` чужой компании | в `as_owner()` |
+| `apps/projects/tests/test_projects.py::test_rls_under_app_role` | то же | то же |
+| `apps/requests/tests/test_documents_integration.py::test_document_requires_file_and_rejects_foreign_or_missing_files` | создаёт пользователя чужой компании (`identity_user`) из тела теста | `make_company`/`make_user` уже работают под владельцем — использовать их, либо обернуть прямое создание в `as_owner()` |
+
+### Новые маршруты чтения для интерфейса директора (пакет 6)
+
+Все — только `CEO`; остальным ролям `404` с тем же телом, что и для несуществующего ресурса. AGENT-05: добавить в `tests/security/rbac_matrix.py`.
+
+| Маршрут | Ответ |
+|---|---|
+| `GET /api/v1/audit/events?action=&object_type=&object_id=&actor_id=&date_from=&date_to=&limit=&offset=` | `{count, limit, offset, results:[{id, seq, created_at, actor_id, actor_role, action, object_type, object_id, data, ip}]}`; `action` — по префиксу; даты — дни `Asia/Dushanbe`; `limit` ≤ 200; в `data` значения ключей, похожих на секреты (пароль, токен, код, ключ, хеш), заменены на `***`; хеши цепочки не отдаются |
+| `GET /api/v1/audit/integrity` | `{ok, checked, broken_seq, checked_at}` — пересчёт цепочки своей компании |
+| `GET /api/v1/users/{id}/login-attempts` | последние 200 попыток входа пользователя своей компании; чужой пользователь — `404` |
+| `GET /api/v1/currencies` | `[{code, name, is_active, is_base}]` |
+| `GET /api/v1/backups/status` (`?verify=1` — пересчитать контрольные суммы) | `{configured, count, latest:{name, created_at, age_hours, database, documents_count, files:[{name,size}], verified, problems}}` — из манифеста последней копии в `BACKUP_DIR`; путей сервера нет. Если каталог копий backend-контейнеру не смонтирован — `configured: false` |
+
+Служебные команды: `manage.py bootstrap_company` (первичная настройка, `DEPLOYMENT_GUIDE.md` п. 4.1), `manage.py verify_restore` (сверка восстановленной копии, `BACKUP_RESTORE_GUIDE.md` п. 0.4).

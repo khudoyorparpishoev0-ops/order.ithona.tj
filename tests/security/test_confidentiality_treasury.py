@@ -228,7 +228,6 @@ def test_transfer_to_ceo_never_reveals_destination_account(w, users, api_client_
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-17: строка передачи в БД хранит id конфиденциального счёта")
 def test_transfer_row_does_not_expose_confidential_account_id_at_db_level(w, users, company):
     """Второй контур: участнику передачи (кассиру) строка treasury_transfer видна, а в ней — id счёта 1005/1010.
     API эти поля не отдаёт, но прямым SQL под ролью приложения идентификатор скрытого счёта читается."""
@@ -266,7 +265,6 @@ def test_database_hides_confidential_rows_from_role(role, w, users, company):
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-10: сквозные номера проводок и передач выдают число скрытых")
 def test_visible_sequence_numbers_do_not_count_hidden_operations(company, users, api_client_for):
     """Счётчики и метаданные: по номерам своих операций кассир не должен вычислять, сколько операций было
     у директора между ними (5 мгновенных передач 1005↔1010 — 5 «пропавших» номеров)."""
@@ -422,7 +420,6 @@ def test_app_role_cannot_delete_or_truncate_append_only_tables():
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-16: у fin_app остаётся DELETE на финансовые таблицы")
 def test_app_role_has_no_delete_on_financial_tables():
     """Защита в глубину: штатного удаления этих строк в приложении нет, значит и привилегия не нужна. Сейчас
     проводку держит триггер, а передачу, резерв, закрытый период и источник остатков — только код приложения."""

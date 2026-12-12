@@ -292,3 +292,28 @@ def test_verified_document_scan_is_never_deleted(flow):
     for who in ("ACCOUNTANT", "CEO"):
         flow.call(who, "DELETE", f"/documents/files/{doc['files'][0]['id']}", expect=(403, 404, 409))
     assert flow.call("CEO", "GET", f"/documents/files/{doc['files'][0]['id']}/content", expect=200).content
+
+
+def test_cashier_sees_only_approved_requests_and_accountant_only_own_or_assigned(flow):
+    """RBAC §3.3: кассир читает только утверждённые к оплате заявки; бухгалтер — свои и назначенные."""
+    draft = flow.new_request("REQUESTER", "300.00", submit=False)["id"]
+    submitted = flow.new_request("REQUESTER", "300.00")["id"]
+    rejected = flow.new_request("REQUESTER", "300.00")["id"]
+    flow.ok("CEO", "POST", f"/payment-requests/{rejected}/reject", {"reason": "не нужно"})
+    approved = flow.approved(amount="300.00")["id"]
+    seen = {r["id"] for r in flow.ok("CASHIER", "GET", "/payment-requests")["results"]}
+    assert seen == {approved}
+    for rid in (draft, submitted, rejected):
+        flow.call("CASHIER", "GET", f"/payment-requests/{rid}", expect=404)
+        flow.call("CASHIER", "GET", f"/payment-requests/{rid}/print", expect=404)
+        flow.call("CASHIER", "POST", f"/payment-requests/{rid}/payments",
+                  {"source_money_account_id": str(flow.w["office"].pk), "amount": "1.00"}, expect=404)
+    # бухгалтер чужую заявку не видит, пока директор не назначит его ответственным
+    assert flow.ok("ACCOUNTANT", "GET", "/payment-requests")["results"] == []
+    flow.call("ACCOUNTANT", "GET", f"/payment-requests/{approved}", expect=404)
+    flow.ok("CEO", "POST", f"/payment-requests/{approved}/assign",
+            {"responsible_id": str(flow.users["ACCOUNTANT"].pk)})
+    assert [r["id"] for r in flow.ok("ACCOUNTANT", "GET", "/payment-requests")["results"]] == [approved]
+    # черновик заявителя не виден даже директору до отправки? — нет: директор видит все отправленные заявки
+    ceo_seen = {r["id"] for r in flow.ok("CEO", "GET", "/payment-requests")["results"]}
+    assert {submitted, rejected, approved} <= ceo_seen

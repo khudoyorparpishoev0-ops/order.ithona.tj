@@ -37,7 +37,16 @@ FINANCIAL_KEYS = {
 
 ROUTES = {(r.name, m.upper()): r for r in api_routes() for m in r.methods}
 # Только маршруты модулей AGENT-03 (их ключи — шаблоны путей); казначейство — в test_confidentiality_treasury.py
-A03 = {k: v for k, v in MATRIX.items() if k[0].startswith("api/v1/")}
+_NEW_KEYS = ("path", "body_for", "multipart", "empty", "empty_finding", "deviation")
+
+
+def _plain(v):
+    """Строки матрицы справочников и проектов; заявки/подотчёт/документы проверяются в test_rbac_matrix и acceptance."""
+    return (v.get("world") in (None, "a03") and v.get("access") and not callable(v.get("body"))
+            and not any(k in v for k in _NEW_KEYS))  # fmt: skip
+
+
+A03 = {k: v for k, v in MATRIX.items() if k[0].startswith("api/v1/") and _plain(v)}
 ID_KEYS = sorted(k for k in A03 if "obj" in A03[k])
 NON_CEO = [r for r in ROLES if r != "CEO"]
 

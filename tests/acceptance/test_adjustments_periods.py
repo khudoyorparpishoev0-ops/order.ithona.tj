@@ -109,34 +109,81 @@ def test_adjustment_visibility_is_limited_to_requester_and_ceo(flow):
         assert resp.json()["error"] == ghost.json()["error"]
 
 
-def test_request_operation_is_corrected_only_through_adjustment(flow):
+def _correct(flow, rid, kind, operation_id, who="CASHIER", reason="QA: операция проведена по ошибке"):
+    out = flow.ok(who, "POST", f"/payment-requests/{rid}/corrections",
+                  {"kind": kind, "operation_id": operation_id, "reason": reason})
+    assert out["status"] == "REQUESTED"
+    return out["adjustment_id"]
+
+
+def test_request_payment_is_corrected_only_through_ceo_approved_adjustment(flow):
     """T-19 на заявке: ошибочная оплата исправляется сторно по утверждённой корректировке; исходная запись цела."""
     rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
     flow.pay(rid, "120.00")
     office = flow.account_balance("office")
     pay = flow.ok("CEO", "GET", f"/payment-requests/{rid}/payments")["results"][0]
-    entry_id = pay.get("journal_entry_id") or pay.get("entry_id")
-    assert entry_id, pay
-    resp = flow.call("CASHIER", "POST", "/adjustments", {"target_type": "journal_entry", "target_id": entry_id,
-                                                         "reason": "QA: оплата проведена дважды по ошибке"})
-    if resp.status_code in (409, 422):
-        assert flow.totals(rid)["paid"] == D("120.00")
-        pytest.skip("сторно операций заявки через /adjustments ещё не подключено (ждёт AGENT-03/AGENT-02): "
-                    f"{resp.json()['error']['code']}")
-    assert resp.status_code == 201, resp.content
-    adj = resp.json()
-    assert flow.totals(rid)["paid"] == D("120.00")  # до решения директора ничего не меняется
-    flow.ok("CEO", "POST", f"/adjustments/{adj['id']}/approve", {"comment": "верно, ошибка"})
+    path = f"/payment-requests/{rid}/corrections"
+    body = {"kind": "PAYMENT", "operation_id": pay["id"], "reason": "QA: оплата проведена дважды по ошибке"}
+    flow.call("CASHIER", "POST", path, {**body, "reason": " "}, expect=(400, 422))
+    for stranger in ("REQUESTER", "CHIEF_ENGINEER"):
+        flow.call(stranger, "POST", path, body, expect=404)
+    adj = _correct(flow, rid, "PAYMENT", pay["id"])
+    flow.call("CASHIER", "POST", path, body, expect=(409, 422))  # второй открытый запрос по той же операции
+    # до решения директора ничего не меняется; сам кассир утвердить не может
+    assert flow.totals(rid)["paid"] == D("120.00") and flow.account_balance("office") == office
+    flow.call("CASHIER", "POST", f"/adjustments/{adj}/approve", {}, expect=404)
+    card = flow.ok("CEO", "GET", f"/adjustments/{adj}")
+    assert card["reason"] and card["original_data"]
+    flow.ok("CEO", "POST", f"/adjustments/{adj}/approve", {"comment": "верно, ошибка"})
     t = flow.totals(rid)
     assert t["paid"] == 0 and t["paid_without_verified_documents"] == 0 and t["remaining_to_pay"] == D("300.00")
     assert flow.account_balance("office") == office + D("120.00")
     assert flow.bal("1210", request_id=rid) == 0 and flow.reserved(rid) == D("300.00")
-    original = JournalEntry.unscoped.get(pk=entry_id)
-    assert original.status == "REVERSED" and original.reversed_by_id
-    assert EntryLine.unscoped.filter(entry_id=entry_id).count() == 2 and book_is_balanced(flow.company)
-    # повторно ту же операцию исправить нельзя
-    flow.call("CASHIER", "POST", "/adjustments", {"target_type": "journal_entry", "target_id": entry_id,
-                                                  "reason": "ещё раз"}, expect=(404, 409, 422))
+    entries = JournalEntry.unscoped.filter(company_id=flow.company.pk, operation_type="REVERSAL")
+    assert entries.count() == 1
+    original = JournalEntry.unscoped.get(pk=entries.get().reversal_of_id)
+    assert original.status == "REVERSED" and EntryLine.unscoped.filter(entry=original).count() == 2
+    assert book_is_balanced(flow.company)
+    # сторнированную операцию нельзя исправить повторно; заявка снова оплачивается штатно
+    flow.call("CASHIER", "POST", path, body, expect=(404, 409, 422))
+    flow.pay(rid, "300.00")
+    assert flow.totals(rid)["paid"] == D("300.00")
+
+
+def test_recognition_reversal_restores_advance_and_budget_occupancy(flow):
+    """T-71 (№28): сторно признания уменьшает «признано», оплата снова числится авансом 1210, книга = показатели."""
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00", project=True)["id"]
+    flow.pay(rid, "300.00")
+    doc = flow.register_doc(rid, "300.00", who="ACCOUNTANT")["document"]
+    flow.verify(rid, doc["id"])
+    assert flow.totals(rid)["expense_recognized"] == D("300.00") and flow.bal("5010", request_id=rid) == D("300.00")
+    rec = flow.ok("CEO", "GET", f"/payment-requests/{rid}/expense-recognitions")["results"][0]
+    adj = _correct(flow, rid, "RECOGNITION", rec["id"], who="CEO", reason="QA: документ относится к другой заявке")
+    flow.ok("CEO", "POST", f"/adjustments/{adj}/approve", {})
+    t = flow.totals(rid)
+    assert t["expense_recognized"] == 0 and t["paid"] == D("300.00")
+    assert t["paid_without_verified_documents"] == D("300.00") == flow.bal("1210", request_id=rid)
+    assert t["recognized_unpaid"] == 0 == flow.bal("2010", request_id=rid)
+    assert flow.bal("5010", request_id=rid) == 0 and book_is_balanced(flow.company)
+    data = flow.ok("CEO", "GET", f"/projects/{flow.w['project'].pk}/budget-status")
+    row = next(i for i in data["items"] if i["budget_item"] == "MATERIALS")
+    assert D(row["occupied"]) == D("300.00")  # max(утверждено 300, оплачено 300, признано 0)
+
+
+def test_closed_request_operations_are_not_corrected_without_reopen(flow):
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    flow.pay(rid, "300.00")
+    doc = flow.register_doc(rid, "300.00", who="ACCOUNTANT")["document"]
+    flow.verify(rid, doc["id"])
+    flow.ok("CEO", "POST", f"/payment-requests/{rid}/close")
+    pay = flow.ok("CEO", "GET", f"/payment-requests/{rid}/payments")["results"][0]
+    resp = flow.call("CEO", "POST", f"/payment-requests/{rid}/corrections",
+                     {"kind": "PAYMENT", "operation_id": pay["id"], "reason": "QA"}, expect=(409, 422))
+    assert resp.json()["error"]["code"] == "request_closed"
+    for role in ("ACCOUNTANT", "CASHIER", "REQUESTER", "CHIEF_ENGINEER"):
+        flow.call(role, "POST", f"/payment-requests/{rid}/reopen", {"reason": "хочу исправить"}, expect=404)
+    flow.call("CEO", "POST", f"/payment-requests/{rid}/reopen", {"reason": " "}, expect=(400, 422))
+    assert flow.card(rid)["is_closed"] is True and flow.totals(rid)["paid"] == D("300.00")
 
 
 def test_posted_operations_cannot_be_changed_or_deleted_by_anyone(flow, users):

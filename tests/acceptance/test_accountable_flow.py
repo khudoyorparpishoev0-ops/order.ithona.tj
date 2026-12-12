@@ -185,3 +185,22 @@ def test_issue_plus_cash_payment_cannot_exceed_approved(flow):
         {"source_money_account_id": str(flow.w["office"].pk), "amount": "300.00"})
     assert resp.status_code in (409, 422), f"оплата прошла: {resp.status_code}"
     assert office - flow.account_balance("office") == D("300.00")
+
+
+def test_request_is_not_closed_while_accountable_money_is_not_returned(flow):
+    """ТЗ §14: пока неиспользованный подотчётный остаток не сдан кассиру, заявка не закрывается."""
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    _issue(flow, rid, "300.00")
+    adv = _adv_account(flow)["id"]
+    flow.ok("ACCOUNTANT", "POST", f"/payment-requests/{rid}/payments", {"source_money_account_id": adv,
+                                                                       "amount": "200.00"})
+    doc = flow.register_doc(rid, "200.00", who="ACCOUNTANT")["document"]
+    flow.verify(rid, doc["id"])
+    resp = flow.call("CEO", "POST", f"/payment-requests/{rid}/close", expect=(409, 422))
+    assert flow.card(rid)["is_closed"] is False, resp.content
+    ret = flow.ok("ACCOUNTANT", "POST", "/accountable/returns", {"payment_request_id": rid, "amount": "100.00"})
+    flow.call("CEO", "POST", f"/payment-requests/{rid}/close", expect=(409, 422))  # возврат ещё в пути
+    flow.ok("CASHIER", "POST", f"/accountable/returns/{ret['id']}/confirm-receipt")
+    assert flow.bal("1100") == 0 and flow.bal("1040") == 0
+    assert flow.ok("CEO", "POST", f"/payment-requests/{rid}/close")["is_closed"] is True
+    assert book_is_balanced(flow.company)

@@ -199,7 +199,7 @@ MATRIX: dict[tuple[str, str], dict] = {
     },
     ("security-login-attempts", "GET"): {"access": CEO_ONLY},
     # --- Казначейство ---
-    ("money-accounts", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("money-accounts", "GET"): {"access": MONEY_ROLES},
     ("money-accounts", "POST"): {
         "access": CEO_ONLY,
         "body": {"kind": "BANK", "name": "Банк-2 QA", "currency": "TJS"},
@@ -214,13 +214,11 @@ MATRIX: dict[tuple[str, str], dict] = {
     },
     ("treasury-summary", "GET"): {"access": CEO_ONLY},
     ("reservations", "GET"): {"access": CEO_ONLY},
-    ("transfers", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("transfers", "GET"): {"access": MONEY_ROLES},
     ("transfers", "POST"): {
         "access": CEO_CASH,
         "world": "treasury",
         "body": _office_to_bank,
-        # бухгалтер и остальные: чужой счёт-источник для них «не существует» (404), код отвечает 403
-        "deviation": {"ACCOUNTANT": "D-11", "CHIEF_ENGINEER": "D-11", "REQUESTER": "D-11"},
     },
     ("transfer-instant", "POST"): {
         "access": CEO_ONLY,
@@ -270,7 +268,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "world": "treasury",
         "expect": {"ACCOUNTANT": (403,)},  # получатель видит, но не отменяет
     },
-    ("cash-reconciliations", "GET"): {"access": CEO_CASH, "empty": ("ACCOUNTANT", *NO_SECTION)},
+    ("cash-reconciliations", "GET"): {"access": CEO_CASH},
     ("cash-reconciliations", "POST"): {
         # офисную кассу сверяет кассир; CEO по матрице офисную только читает (сам сверяет 1005 и домашнюю)
         "access": {"CASHIER": ALLOW},
@@ -283,7 +281,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "world": "treasury",
         "query": lambda w: f"?money_account_id={w['office'].pk}&date={w['today']}",
     },
-    ("fx-exchanges", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("fx-exchanges", "GET"): {"access": MONEY_ROLES},
     ("fx-exchanges", "POST"): {"access": CEO_CASH, "world": "treasury", "body": _fx},
     ("fx-exchange-quote", "POST"): {"access": CEO_CASH, "world": "treasury", "body": _fx},
     # ======================= Заявки (RBAC_MATRIX §3.3, ТЗ §11; мир "flow": заявка создана бухгалтером) ============
@@ -394,6 +392,13 @@ MATRIX: dict[tuple[str, str], dict] = {
         "access": CEO_ACC, "world": "flow", "path": _req("req_doc", "expense-recognitions"),
         "expect": {"CASHIER": SEEN_NO}, "deviation": {"CASHIER": "D-25"},
     },
+    (PR1 + "/corrections", "POST"): {
+        # запрос исправления операции заявки: CEO; кассир и бухгалтер — только по собственным операциям
+        # (оплату мира проводил кассир); утверждает и проводит только директор (строка adjustment-approve)
+        "access": CEO_CASH, "world": "flow", "path": _req("req_paid", "corrections"),
+        "body": lambda w: {"kind": "PAYMENT", "operation_id": w["payment_id"], "reason": "QA: ошибочная оплата"},
+        "expect": {"ACCOUNTANT": SEEN_NO + (201,)},
+    },
     # ======================= Подотчёт (§3.3: CEO все; кассир — выдачи/возвраты своей кассы; бухгалтер — свои) ======
     (P + "accountable/balances", "GET"): {
         "access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23",
@@ -463,6 +468,12 @@ MATRIX: dict[tuple[str, str], dict] = {
         "body": {"reason": "QA: исправление"},
     },
     ("opening-source", "GET"): {"access": CEO_ONLY},
+    ("history-summary", "GET"): {"access": CEO_ONLY},
+    ("history-provisional-balances", "GET"): {"access": CEO_ONLY},
+    ("history-reconciliation", "GET"): {"access": CEO_ONLY},
+    ("history-reconciliation", "PUT"): {
+        "access": {}, "expect": {"CEO": (200, 400, 409, 422)}, "body": {"items": []},
+    },
     # замена источника остатков и утверждение сверки: содержательно — tests/acceptance/test_opening_source.py;
     # здесь проверяется только, что для не-CEO маршрута нет, а CEO доходит до проверки данных
     ("switch-opening-source", "POST"): {

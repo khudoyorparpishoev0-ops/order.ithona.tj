@@ -42,6 +42,9 @@ class FlowWorld(dict):
         self.f.pay(rid, "300.00")
         return rid
 
+    def _payment_id(self):
+        return self.f.ok("CEO", "GET", f"/payment-requests/{self['req_paid']}/payments")["results"][0]["id"]
+
     def _req_doc(self):
         rid = self["req_paid"]
         doc = self.f.register_doc(rid, "300.00", who="ACCOUNTANT")["document"]

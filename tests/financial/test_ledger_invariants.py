@@ -79,12 +79,12 @@ def _columns(cur, table, exclude):
     return ", ".join(c for (c,) in cur.fetchall() if c not in exclude)
 
 
-def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2):
+def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2, seal=True):
     """Прямой SQL в обход сервиса: копия проводки с изменённой суммой дебета и заданным числом строк."""
-    ecols = _columns(cur, "ledger_journal_entry", {"id", "number", "idempotency_key"})
+    ecols = _columns(cur, "ledger_journal_entry", {"id", "number", "idempotency_key", "lines_sealed"})
     cur.execute(
-        f"INSERT INTO ledger_journal_entry (id, number, idempotency_key, {ecols}) "
-        f"SELECT gen_random_uuid(), number + 500000, 'raw-' || gen_random_uuid(), {ecols} "
+        f"INSERT INTO ledger_journal_entry (id, number, idempotency_key, lines_sealed, {ecols}) "
+        f"SELECT gen_random_uuid(), number + 500000, 'raw-' || gen_random_uuid(), false, {ecols} "
         "FROM ledger_journal_entry WHERE id = %s RETURNING id",
         [source_entry_id],
     )
@@ -97,6 +97,8 @@ def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2):
         "FROM ledger_entry_line WHERE entry_id = %s ORDER BY line_no LIMIT %s",
         [new_id, debit_delta, debit_delta, source_entry_id, keep_lines],
     )
+    if seal:
+        cur.execute("UPDATE ledger_journal_entry SET lines_sealed = true WHERE id = %s", [new_id])
     cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
     return new_id
 
@@ -182,6 +184,15 @@ def test_database_itself_rejects_unbalanced_entry(company, ceo, as_app_role, del
     assert _unbalanced_entries(company) == 0
 
 
+@pytest.mark.django_db
+def test_database_rejects_unsealed_entry(company, ceo):
+    """Проводка, строки которой не «запечатаны», не может быть зафиксирована (D-15)."""
+    src = _post(company, ceo, D("100.00"))
+    with pytest.raises(DatabaseError, match="unsealed_entry"):
+        with transaction.atomic(), connection.cursor() as cur:
+            _raw_clone(cur, src.pk, D("0.00"), 2, seal=False)
+
+
 # ---------------------------------------------------------------- неизменяемость
 
 MUTATIONS = [
@@ -233,7 +244,6 @@ APPEND_ONLY = ["ledger_entry_line", "ledger_journal_entry", "audit_event", "core
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-14: TRUNCATE журнальных таблиц доступен владельцу таблиц")
 def test_truncate_guarded_even_for_table_owner():
     """«Действует и для CEO»: журнальные строки не должны исчезать и под ролью-владельцем (миграции, обслуживание).
     Построчные триггеры неизменяемости на TRUNCATE не срабатывают — нужен триггер уровня оператора BEFORE TRUNCATE.
@@ -248,7 +258,6 @@ def test_truncate_guarded_even_for_table_owner():
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-15: к проведённой проводке можно дописать строки прямым SQL")
 def test_lines_cannot_be_appended_to_posted_entry(company, ceo):
     """Проведённая проводка неизменяема целиком: дописать к ней сбалансированную пару строк — тоже изменение."""
     e = _post(company, ceo, D("100.00"))
@@ -271,7 +280,6 @@ def test_lines_cannot_be_appended_to_posted_entry(company, ceo):
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-15: статус REVERSED можно выставить без сторнирующей проводки")
 def test_reversed_mark_requires_real_reversal(company, ceo):
     """Пометка «сторнирована» допустима только вместе со сторнирующей проводкой этой же операции."""
     e, other = _post(company, ceo, D("100.00")), _post(company, ceo, D("5.00"))

@@ -98,8 +98,9 @@ opts($('#ftrack'),'Все направления',D.tracks.map(t=>[t.id,t.title+
 opts($('#fstatus'),'Все статусы',Object.entries(D.statuses));
 Object.entries(D.statuses).forEach(([k,v])=>{const s=el('span',null,v);s.style.setProperty('--c','var('+colors[k]+')');$('#legend').append(s)});
 [['Этап',D.stage],['Где мы сейчас',D.now],['Следующий этап',D.next],['Прогноз',D.forecast]].forEach(([a,b])=>{const r=el('div');r.append(el('span',null,a+': '),document.createTextNode(b));$('#where').append(r)});
-[['platform','Платформа в целом'],['T1','T1 — пилот'],['T2','T2'],['T3','T3'],['design','Дизайн'],['testing','Тестирование'],['pilot','Готовность к пилоту']].forEach(([k,l])=>{const x=M[k],d=el('div','tile');
+[['platform','Платформа в целом'],['T1','T1 — пилот'],['T2','T2'],['T3','T3'],['design','Дизайн'],['testing','Тестирование'],['security','Безопасность'],['infra','Серверная инфраструктура'],['pilot','Готовность к пилоту']].forEach(([k,l])=>{const x=M[k],d=el('div','tile');
  d.append(el('small',null,l),el('b',null,x.pct+' %'));const m=el('div','meter'),i=el('i');i.style.width=x.pct+'%';m.append(i);d.append(m,el('div','num','проверено '+x.done+' из '+x.total));$('#kpi').append(d)});
+Object.entries(M.levels||{}).forEach(([w,v])=>{const d=el('div','tile');d.append(el('small',null,w+': уровни приёмки'),el('b',null,v.accepted+' / '+v.verified+' / '+v.implemented),el('div','num','принято независимо / проверено координатором / реализовано, из '+v.total));$('#kpi').append(d)});
 D.tracks.filter(t=>M.agents[t.id]).forEach(t=>{const x=M.agents[t.id],ip=D.tasks.filter(z=>z.track===t.id&&z.status==='in_progress').length;
  const d=el('div','tile');d.append(el('b',null,t.title),el('small',null,t.role));
  const m=el('div','meter'),i=el('i');i.style.width=x.pct+'%';m.append(i);d.append(m);
@@ -111,14 +112,14 @@ function render(){const q=$('#q').value.trim().toLowerCase(),ft=$('#ftrack').val
  const up=sel?deps(sel):new Set(),down=sel?new Set(D.tasks.filter(t=>deps(t.id).has(sel)).map(t=>t.id)):new Set();
  $('#board').replaceChildren(...D.waves.map(w=>{const c=el('section','col');c.append(el('h2',null,w.title),el('div','d',w.dates+' · '+w.summary));
   D.tasks.filter(t=>t.wave===w.id&&(!ft||t.track===ft)&&(!fs||t.status===fs)&&(!onlyCrit||t.critical)&&(!q||(t.id+' '+t.title).toLowerCase().includes(q))).forEach(t=>{
-   const k=el('div','task s-'+t.status);k.tabIndex=0;k.append(el('div','id',t.id+(t.critical?' ⚑':'')+' · '+D.statuses[t.status]),el('div','t',t.title),el('div','tr',tr[t.track].title));if(t.critical)k.classList.add('crit');if(t.planned_start)k.append(el('div','x','план '+t.planned_start+'–'+t.planned_end+(t.actual_start?' · факт '+t.actual_start+(t.actual_end?'–'+t.actual_end:' →'):'')));if(t.tests)k.append(el('div','x','тесты: '+t.tests));
+   const k=el('div','task s-'+t.status);k.tabIndex=0;k.append(el('div','id',t.id+(t.critical?' ⚑':'')+' · '+D.statuses[t.status]),el('div','t',t.title),el('div','x',(t.verified?'✓ проверено':'')+(t.accepted?' · ✓ принято':'')),el('div','tr',tr[t.track].title));if(t.critical)k.classList.add('crit');if(t.planned_start)k.append(el('div','x','план '+t.planned_start+'–'+t.planned_end+(t.actual_start?' · факт '+t.actual_start+(t.actual_end?'–'+t.actual_end:' →'):'')));if(t.tests)k.append(el('div','x','тесты: '+t.tests));
    if(sel){if(t.id===sel)k.classList.add('sel');else if(up.has(t.id)||down.has(t.id))k.classList.add('dep');else k.classList.add('dim')}
    const go=()=>{sel=sel===t.id?null:t.id;render();detail()};k.onclick=go;k.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};c.append(k)});
   return c}))}
 function detail(){const b=$('#detail');if(!sel){b.style.display='none';return}const t=byId[sel];
  const need=(t.deps||[]).map(d=>d+' — '+byId[d].title),opens=D.tasks.filter(x=>(x.deps||[]).includes(sel)).map(x=>x.id+' — '+x.title);
  const x=el('button',null,'×');x.setAttribute('aria-label','Закрыть');x.onclick=()=>{sel=null;render();detail()};
- b.replaceChildren(x,el('h3',null,t.id+' · '+t.title),el('p',null,tr[t.track].title+' — '+tr[t.track].role),el('p',null,'Статус: '+D.statuses[t.status]),
+ b.replaceChildren(x,el('h3',null,t.id+' · '+t.title),el('p',null,tr[t.track].title+' — '+tr[t.track].role),el('p',null,'Статус: '+D.statuses[t.status]+' · проверено координатором: '+(t.verified?'да':'нет')+' · принято независимо: '+(t.accepted?'да':'нет')),
   el('p',null,'Зависит от: '+(need.join('; ')||'—')),el('p',null,'Открывает: '+(opens.join('; ')||'—')),el('p',null,'План: '+(t.planned_start?t.planned_start+'–'+t.planned_end:'—')+' · Факт: '+(t.actual_start?t.actual_start+(t.actual_end?'–'+t.actual_end:' → в работе'):'—')),el('p',null,'Тесты: '+(t.tests||'—')),el('p',null,t.blocked_reason?'Причина блокировки: '+t.blocked_reason:(t.critical?'На критическом пути':'Вне критического пути')),el('p',null,'Всего предшествующих задач в цепочке: '+deps(sel).size));if(t.commits.length){const c=el('p',null,'Коммиты: ');t.commits.forEach(h=>{const a=el('a',null,h.slice(0,7));a.href=D.repo+'/commit/'+h;a.target='_blank';a.rel='noopener';c.append(a,' ')});b.append(c)}
  b.style.display='block'}
 ['q','ftrack','fstatus'].forEach(i=>$('#'+i).addEventListener('input',render));

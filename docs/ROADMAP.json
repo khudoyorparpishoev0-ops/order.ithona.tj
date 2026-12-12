@@ -1,7 +1,7 @@
 {
  "project": "IT-HONA FINANCE",
  "updated": "11.12.2026",
- "note": "Разработка разрешена директором 11.12.2026. Промышленный запуск не разрешён. Проценты считаются только по задачам с кодом, проверенным координатором (реальный прогон тестов); документация в готовность платформы не входит.",
+ "note": "Разработка разрешена директором 11.12.2026. Промышленный запуск не разрешён. Проценты считаются только по задачам с кодом, проверенным координатором (реальный прогон тестов); документация в готовность платформы не входит. Уровни: «реализовано» — код и тесты агента; «проверено» — координатор сам прогнал тесты; «принято» — независимая приёмка AGENT-05. Проценты считаются по «проверено»; T1 — 35 задач с кодом, рубеж GATE-P учитывается только в готовности к пилоту.",
  "statuses": {
   "done": "Готово, проверено",
   "in_progress": "В работе",
@@ -137,7 +137,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-01",
@@ -157,7 +159,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-02",
@@ -177,7 +181,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-03",
@@ -197,7 +203,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-04",
@@ -217,7 +225,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-05",
@@ -237,7 +247,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S0-06",
@@ -261,7 +273,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-00",
@@ -281,7 +295,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-01",
@@ -301,7 +317,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-02",
@@ -321,7 +339,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-03",
@@ -341,7 +361,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-04",
@@ -361,7 +383,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-05",
@@ -381,7 +405,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-06",
@@ -401,7 +427,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-07",
@@ -425,7 +453,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S01-08",
@@ -446,7 +476,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "GATE-A",
@@ -466,7 +498,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-01",
@@ -486,7 +520,9 @@
    "tests": "документы Design Track финальные; ждут утверждения директором",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-02",
@@ -506,7 +542,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-03",
@@ -526,7 +564,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-04",
@@ -546,7 +586,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-05",
@@ -566,7 +608,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-06",
@@ -586,7 +630,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "D-07",
@@ -606,7 +652,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "Ждёт утверждения промпта и фирменных цветов директором и работы Claude Designer",
-   "kind": "design"
+   "kind": "design",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S1-00",
@@ -626,7 +674,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S1-AUD",
@@ -646,7 +696,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "S1-SYNC",
@@ -666,7 +718,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "doc"
+   "kind": "doc",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A1-01",
@@ -688,7 +742,11 @@
     "bb0097751cf5b009bf8784cf3ca2e8950b39c584"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "infra"
+   ]
   },
   {
    "id": "A1-02",
@@ -710,7 +768,9 @@
     "ee5d6077d6bfed0266a3660deae91744fd919cf2"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A1-03",
@@ -732,7 +792,11 @@
     "ee5d6077d6bfed0266a3660deae91744fd919cf2"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A1-04",
@@ -755,7 +819,11 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A1-05",
@@ -777,7 +845,11 @@
     "ee5d6077d6bfed0266a3660deae91744fd919cf2"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A1-06",
@@ -799,7 +871,11 @@
     "d08e047"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A1-07",
@@ -821,7 +897,11 @@
     "13b5539"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "infra"
+   ]
   },
   {
    "id": "A1-08",
@@ -843,7 +923,11 @@
     "ee5d6077d6bfed0266a3660deae91744fd919cf2"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A1-09",
@@ -863,7 +947,12 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "infra",
+    "security"
+   ]
   },
   {
    "id": "A2-01",
@@ -886,7 +975,9 @@
     "7ae4b67"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A2-02",
@@ -908,7 +999,9 @@
     "0d7c4dc"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "R-01",
@@ -930,7 +1023,9 @@
     "d76e729"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "R-02",
@@ -952,7 +1047,9 @@
     "d76e729"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "R-03",
@@ -975,7 +1072,9 @@
     "e6d2c57"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A2-06",
@@ -997,7 +1096,9 @@
     "d3c193b"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A2-07",
@@ -1019,7 +1120,9 @@
     "d3c193b"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A2-08",
@@ -1041,7 +1144,9 @@
     "e91f800"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A2-10",
@@ -1063,7 +1168,9 @@
     "d3c193b"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A3-01",
@@ -1083,7 +1190,9 @@
    "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-02",
@@ -1103,7 +1212,9 @@
    "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-02b",
@@ -1124,7 +1235,9 @@
    "tests": "backend: 518 passed, 1 skipped (прогон координатора)",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-03",
@@ -1147,7 +1260,9 @@
     "d76e729"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A3-05a",
@@ -1167,7 +1282,9 @@
    "tests": "независимая приёмка AGENT-05; прогон координатора tests/: 367 passed, 5 failed (не относятся к модулю)",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-01",
@@ -1189,7 +1306,9 @@
     "b160e6c82d76efa92b27885d365f384dcc36275d"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-02",
@@ -1213,7 +1332,9 @@
     "f70afbf"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-03",
@@ -1237,7 +1358,9 @@
     "05207f3"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-04",
@@ -1262,7 +1385,9 @@
     "86e07e3"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-05a",
@@ -1285,7 +1410,9 @@
     "832f9cf"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-06a",
@@ -1308,7 +1435,9 @@
     "bd47a72"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-11",
@@ -1329,7 +1458,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-01",
@@ -1351,7 +1482,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-02a",
@@ -1374,7 +1507,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-03",
@@ -1397,7 +1532,11 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "security"
+   ]
   },
   {
    "id": "A5-09a",
@@ -1417,7 +1556,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-10",
@@ -1437,7 +1578,11 @@
    "tests": "учения pg_dump→pg_restore на уровне PostgreSQL пройдены; шифрование и внешнее хранилище не проверены",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": [
+    "infra"
+   ]
   },
   {
    "id": "GATE-P",
@@ -1462,7 +1607,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "gate"
+   "kind": "gate",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A2-09",
@@ -1484,7 +1631,9 @@
     "d3c193b"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": true,
+   "areas": []
   },
   {
    "id": "A3-04",
@@ -1506,7 +1655,9 @@
     "b3fbf80"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-05b",
@@ -1526,7 +1677,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-06",
@@ -1549,7 +1702,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-07",
@@ -1571,7 +1726,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-08",
@@ -1593,7 +1750,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-09",
@@ -1613,7 +1772,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-11",
@@ -1634,7 +1795,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-07",
@@ -1656,7 +1819,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-08",
@@ -1680,7 +1845,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-09",
@@ -1703,7 +1870,9 @@
     "a4ad63f"
    ],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-05b",
@@ -1723,7 +1892,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-04",
@@ -1743,7 +1914,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-04h",
@@ -1764,7 +1937,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-05",
@@ -1784,7 +1959,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-06",
@@ -1804,7 +1981,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-02b",
@@ -1825,7 +2004,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A3-10",
@@ -1845,7 +2026,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-07",
@@ -1866,7 +2049,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A5-08",
@@ -1886,7 +2071,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   },
   {
    "id": "A4-10",
@@ -1907,7 +2094,9 @@
    "tests": "",
    "commits": [],
    "blocked_reason": "",
-   "kind": "code"
+   "kind": "code",
+   "accepted": false,
+   "areas": []
   }
  ],
  "stage": "STAGE 1 — разработка T1",

@@ -344,3 +344,148 @@ def test_new_tables_have_rls(env):
         rows = cur.fetchall()
     assert len(rows) == 3 and all(r[1] and r[2] for r in rows)
     assert PayrollPayout  # импорт используется в других проверках модуля
+
+
+# ---------------------------------------------------------------- находки второй проверки проводок
+
+def test_confidential_employee_postings_never_reach_ledger_unmarked(env):
+    """Проводки по конфиденциальному сотруднику либо помечены is_confidential, либо не создаются вовсе."""
+    import inspect
+
+    from apps.ledger import services as ledger
+
+    boss = employee(env, "Руководитель Скрытый", "OFFICE", "FIXED_MONTHLY", rate="9000.00", is_confidential=True)
+    with as_user(env.ceo):
+        sheet, _, _ = services.create_sheet({"period": PERIOD, "scope": "OFFICE", "confidential": True}, key())
+        services.submit_sheet(sheet.pk)
+    supported = "is_confidential" in inspect.signature(ledger.post_entry).parameters
+    if not supported:  # главная книга ещё не принимает признак — начисление и аванс отклоняются целиком
+        with as_user(env.ceo):
+            with pytest.raises(DomainError) as exc:
+                services.approve_sheet(sheet.pk)
+            assert exc.value.code == "confidential_posting_unavailable"
+            with pytest.raises(DomainError) as exc:
+                services.give_advance({"employee_id": boss.pk, "amount": D("100.00"),
+                                       "money_account_id": env.acc.office.pk}, key())
+            assert exc.value.code == "confidential_posting_unavailable"
+        assert PayrollSheet.unscoped.get(pk=sheet.pk).status == "SUBMITTED"
+        assert not JournalEntry.unscoped.filter(company=env.company, source_type__startswith="payroll").exists()
+        assert bal(env.acc.office) == D("100000.00")
+        return
+    with as_user(env.ceo):
+        sheet = services.approve_sheet(sheet.pk)
+        services.pay_out(sheet.pk, {"money_account_id": env.acc.office.pk, "lines": [
+            {"employee_id": boss.pk, "amount": D("1000.00")}]}, key())
+    entries = JournalEntry.unscoped.filter(company=env.company, source_type="payroll_sheet")
+    assert entries.count() == 2 and all(e.is_confidential for e in entries)
+    with as_user(env.ceo):
+        adv, _ = services.give_advance({"employee_id": boss.pk, "amount": D("100.00"),
+                                        "money_account_id": env.acc.office.pk}, key())
+    assert JournalEntry.unscoped.get(pk=adv.entry_id).is_confidential
+    from apps.core.rls import rls_context
+    from apps.ledger.models import EntryLine
+    for user in (env.accountant, env.cashier, env.engineer, env.requester):
+        with rls_context(env.company.pk, user.pk, user.role):  # роль приложения: закрыто на уровне БД
+            assert not JournalEntry.unscoped.filter(source_type__startswith="payroll").exists()
+            assert not EntryLine.unscoped.filter(employee_id=boss.pk).exists()
+
+
+def test_director_is_not_paid_through_payroll(env):
+    emp = employee(env, "Директор Тестов", "OFFICE", "FIXED_MONTHLY", rate="5000.00")
+    from apps.payroll.models import Employee
+    Employee.unscoped.filter(pk=emp.pk).update(user_id=env.ceo.pk)  # связь появилась в обход create_employee
+    other = employee(env, "Офисный Тестов", "OFFICE", "FIXED_MONTHLY", rate="3000.00")
+    with as_user(env.accountant):
+        sheet, _, skipped = services.create_sheet({"period": PERIOD, "scope": "OFFICE"}, key())
+    assert skipped == [{"employee_id": emp.pk, "reason": "director_salary_separate"}]
+    assert list(PayrollLine.unscoped.filter(sheet=sheet).values_list("employee_id", flat=True)) == [other.pk]
+    with as_user(env.ceo), pytest.raises(DomainError) as exc:
+        services.give_advance({"employee_id": emp.pk, "amount": D("100.00"),
+                               "money_account_id": env.acc.office.pk}, key())
+    assert exc.value.code == "director_salary_separate"
+
+
+def test_payroll_fields_reconcile_with_ledger_2030_and_1220(env):
+    """Сверка: задолженность по строкам ведомостей = сальдо 2030, открытые авансы = сальдо 1220 — по сотруднику."""
+    from apps.ledger.models import EntryLine
+
+    def saldo(code, emp, credit_positive):
+        rows = EntryLine.unscoped.filter(company=env.company, account__code=code, employee_id=emp.pk)
+        total = sum((r.amount_base if r.side == "CREDIT" else -r.amount_base for r in rows), D("0.00"))
+        return total if credit_positive else -total
+
+    def check(*emps):
+        for emp in emps:
+            lines = PayrollLine.unscoped.filter(employee=emp, sheet__status__in=("APPROVED", "PARTIALLY_PAID",
+                                                                               "PAID"))
+            assert sum((ln.debt for ln in lines), D("0.00")) == saldo("2030", emp, True), emp.full_name
+            advances = PayrollAdvance.unscoped.filter(employee=emp)
+            assert sum((a.amount - a.offset_total for a in advances), D("0.00")) == saldo("1220", emp, False)
+
+    a = employee(env, "Сверка Первый", rate="100.00")
+    b = employee(env, "Сверка Второй", rate="200.00")
+    with as_user(env.ceo):
+        services.give_advance({"employee_id": a.pk, "amount": D("700.00"),  # больше начисления: остаток открыт
+                               "money_account_id": env.acc.office.pk, "paid_on": day(2)}, key())
+        adv_b, _ = services.give_advance({"employee_id": b.pk, "amount": D("150.00"),
+                                          "money_account_id": env.acc.office.pk, "paid_on": day(2)}, key())
+    check(a, b)
+    timesheet(env, [{"employee_id": e.pk, "date": day(d), "project_id": env.project.pk, "days": "1"}
+                    for e in (a, b) for d in range(1, 6)])
+    with as_user(env.accountant):
+        sheet, _, _ = services.create_sheet({"period": PERIOD, "scope": "PRODUCTION"}, key())
+        for ln in sheet.lines.all():
+            services.update_line(sheet.pk, ln.pk, {"bonus": D("40.00"), "deduction": D("15.00"),
+                                                   "deduction_kind": "THIRD_PARTY", "deduction_reason": "Тест"})
+        services.submit_sheet(sheet.pk)
+    with as_user(env.ceo):
+        sheet = services.approve_sheet(sheet.pk)
+    check(a, b)
+    deduct = EntryLine.unscoped.filter(entry_id=sheet.deduction_entry_id, account__code="2070")
+    assert {ln.employee_id for ln in deduct} == {a.pk, b.pk}  # удержание несёт аналитику сотрудника
+    assert JournalEntry.unscoped.get(pk=adv_b.entry_id).source_id == adv_b.pk
+    p = pay(env, sheet, b, "300.00")
+    check(a, b)
+    with as_user(env.ceo):
+        adj = services.request_correction(sheet.pk, kind="PAYOUT", payout_id=p.pk, reason="x", idempotency_key=key())
+    approve(env, adj)
+    check(a, b)
+    with as_user(env.ceo):
+        adj = services.request_correction(sheet.pk, kind="ACCRUAL", reason="x", idempotency_key=key())
+    approve(env, adj)
+    check(a, b)
+
+
+def test_advance_refused_for_inactive_employee(env):
+    emp = employee(env, "Уволенный Тестов", rate="100.00")
+    with as_user(env.ceo):
+        services.update_employee(emp.pk, {"is_active": False})
+        with pytest.raises(DomainError) as exc:
+            services.give_advance({"employee_id": emp.pk, "amount": D("100.00"),
+                                   "money_account_id": env.acc.office.pk}, key())
+    assert exc.value.code == "employee_inactive" and bal(env.acc.office) == D("100000.00")
+
+
+def test_budget_check_split_equals_posted_split(env):
+    """Деление начисления и премии по объектам в проверке бюджета и занятости совпадает с проводками."""
+    from apps.ledger.models import EntryLine
+    from apps.projects.models import Budget, BudgetLine, Project
+
+    second = Project.unscoped.create(company=env.company, code="PRJ-T3", name="Объект «Тест-3»", status="ACTIVE")
+    budget = Budget.unscoped.create(company=env.company, project=second, version=1, status="APPROVED",
+                                    warn_threshold_pct=80)
+    BudgetLine.unscoped.create(company=env.company, budget=budget, budget_item="LABOR", amount=D("5000.00"))
+    emp = employee(env, "Монтажник Дробный", rate="100.00")
+    lines = [{"employee_id": emp.pk, "date": day(d), "project_id": env.project.pk, "days": "1"} for d in (1, 2)]
+    lines.append({"employee_id": emp.pk, "date": day(3), "project_id": second.pk, "days": "1"})
+    timesheet(env, lines)
+    with as_user(env.accountant):
+        sheet, _, _ = services.create_sheet({"period": PERIOD, "scope": "PRODUCTION"}, key())
+        services.update_line(sheet.pk, sheet.lines.get().pk, {"bonus": D("100.01")})
+        services.submit_sheet(sheet.pk)
+    with as_user(env.ceo):
+        services.approve_sheet(sheet.pk)
+    for project in (env.project, second):
+        rows = EntryLine.unscoped.filter(company=env.company, account__code="5020", project_id=project.pk)
+        posted = sum((r.amount_base for r in rows), D("0.00"))
+        assert selectors.labor_occupancy(project.pk, "LABOR") == posted

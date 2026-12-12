@@ -11,6 +11,7 @@ from apps.audit import services as audit
 from apps.core.api_errors import DomainError
 from apps.core.context import current_company_id, current_role, current_user_id
 from apps.core.numbering import next_number
+from apps.core.rls import rls_context
 from apps.core.timeutils import business_today
 from apps.counterparties import selectors as counterparty_selectors
 from apps.documents import access as document_access
@@ -427,6 +428,85 @@ def approve_additional(request_id, *, new_amount, allow_unfunded=False, allow_bu
     audit.record("request.approved_additional", object_type="payment_request", object_id=req.pk,
                  data={"before": str(before), "after": str(amount)})
     return req, warnings
+
+
+# ---------------------------------------------------------------- заявки по графику регулярных платежей
+
+@transaction.atomic
+def create_scheduled(*, idempotency_key: str, data: dict, basis: str):
+    """Заявка по утверждённому графику (вызывает только модуль recurring, в контексте CEO, утвердившего график).
+    Возвращает (заявка, утверждена автоматически, пояснение). Автоутверждение — обычная команда approve со всеми
+    проверками; если она невозможна без отдельного решения (бюджет, свободные средства, курс), заявка остаётся
+    SUBMITTED и ждёт директора."""
+    _require_ceo()
+    req, created = create_request(data, idempotency_key)
+    if not created:
+        return req, req.approval_status == ApprovalStatus.APPROVED, ""
+    req.approval_status = ApprovalStatus.SUBMITTED
+    req.save(update_fields=["approval_status"])
+    _event(req, "SUBMITTED", "Сформирована автоматически по графику регулярных платежей")
+    try:
+        with transaction.atomic():
+            approve(req.pk, comment=basis)
+    except DomainError as exc:
+        note = f"Автоутверждение невозможно ({exc.code}): требуется решение генерального директора"
+        _event(req, "AUTO_APPROVAL_SKIPPED", note)
+        return PaymentRequest.objects.get(pk=req.pk), False, note
+    return PaymentRequest.objects.get(pk=req.pk), True, ""
+
+
+@transaction.atomic
+def change_scheduled_amount(request_id, *, new_amount, limit, reason):
+    """Изменение суммы заявки, созданной по графику. В пределах лимита графика заявка остаётся утверждённой
+    (бюджет и резерв пересчитываются); выше лимита — новое решение CEO: неоплаченная заявка возвращается на
+    утверждение, по оплаченной создаётся запрос дополнительного утверждения."""
+    req = _lock(request_id)
+    if not (current_role() == "CEO" or current_user_id() == req.responsible_id):
+        raise not_found()
+    _open_approved(req)
+    amount = _amount(new_amount, "amount")
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину изменения суммы")
+    if amount == req.approved_amount:
+        return req, "UNCHANGED"
+    if amount < req.paid_net:
+        raise err("invalid_amount", "Сумма меньше уже оплаченного")
+    if req.additional_requested_amount is not None:
+        raise err("invalid_state", "По заявке уже есть запрос дополнительного утверждения", status=409)
+    before = req.approved_amount
+    within = amount <= limit
+    if within:
+        # Лимит графика — действующее решение CEO, поэтому пересчёт бюджета и резерва выполняется от его имени.
+        # Ответственный не узнаёт ни остаток фонда, ни причину отказа: при нехватке — обычный путь к директору.
+        try:
+            with rls_context(current_company_id(), current_user_id(), "CEO"):
+                req.approved_amount = amount
+                _check_budget(req, amount, False, "")
+                _reserve(req, allow_unfunded=False)
+        except DomainError:
+            req.refresh_from_db()
+            within = False
+    if within:
+        _refresh_statuses(req)
+        req.save()
+        _event(req, "SCHEDULE_AMOUNT_CHANGED", reason, before=before, after=amount)
+        audit.record("request.schedule_amount_changed", object_type="payment_request", object_id=req.pk,
+                     data={"before": str(before), "after": str(amount), "reason": reason})
+        return req, "APPROVED"
+    if req.paid_total > 0 or req.recognized_total > 0 or _fund_spent(req) > 0:
+        return request_additional_approval(req.pk, new_amount=amount, reason=reason), "ADDITIONAL_REQUESTED"
+    with rls_context(current_company_id(), current_user_id(), "CEO"):  # снятие резерва — служебный шаг
+        treasury.release_reservation(company_id=current_company_id(), actor_id=current_user_id(),
+                                     payment_request_id=req.pk, reason="Сумма выше лимита графика: новое утверждение")
+    req.requested_amount, req.approved_amount = amount, None
+    req.approval_status, req.approved_by_id, req.approved_at = ApprovalStatus.SUBMITTED, None, None
+    req.funding_mode = ""
+    _refresh_statuses(req)
+    req.save()
+    _event(req, "RESUBMITTED", reason, before=before, after=amount)
+    audit.record("request.schedule_amount_over_limit", object_type="payment_request", object_id=req.pk,
+                 data={"before": str(before), "requested": str(amount), "limit": str(limit), "reason": reason})
+    return req, "SUBMITTED"
 
 
 def _clear_additional(req):

@@ -132,3 +132,13 @@ describe("список", () => {
     expect(buildListQuery({}, 20, "abc")).toBe("limit=20&cursor=abc");
   });
 });
+
+describe("имя файла экспорта", () => {
+  it("берётся из Content-Disposition; небезопасное имя заменяется запасным", async () => {
+    const { fileNameFrom } = await import("@/lib/api/client");
+    expect(fileNameFrom('attachment; filename="pnl_2027-01-01_2027-01-31.pdf"', "x.pdf")).toBe("pnl_2027-01-01_2027-01-31.pdf");
+    expect(fileNameFrom("attachment; filename=cash-flow.xlsx", "x.xlsx")).toBe("cash-flow.xlsx");
+    expect(fileNameFrom('attachment; filename="../../etc/passwd"', "report.pdf")).toBe("report.pdf");
+    expect(fileNameFrom(null, "report.xlsx")).toBe("report.xlsx");
+  });
+});

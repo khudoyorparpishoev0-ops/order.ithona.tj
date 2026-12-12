@@ -1,15 +1,29 @@
 import uuid
+from contextlib import contextmanager
 
 import pytest
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
 
 from apps.audit.models import AuditEvent
 from apps.core.context import company_context
 from apps.core.rls import rls_context
 from apps.counterparties.models import Customer, Supplier
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 ROLES = ["CEO", "CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"]
+
+
+@contextmanager
+def no_default_context():
+    """Строгий режим тестов подставляет телу теста контекст компании по умолчанию; проверка «без контекста
+    не видно ничего» на время отключает эту подстановку (в остальных режимах ничего не делает)."""
+    saved = getattr(connection, "_fin_default", None)
+    connection._fin_default = None
+    try:
+        yield
+    finally:
+        connection._fin_default = saved
 
 
 def idem():
@@ -118,8 +132,9 @@ def test_update_is_audited(api_client_for, supplier):
 # ---- изоляция компаний ----
 
 def test_other_company_is_invisible(api_client_for, other_company, other_ceo, supplier, customer):
-    foreign_s = Supplier.unscoped.create(company=other_company, name="Чужой поставщик")
-    foreign_c = Customer.unscoped.create(company=other_company, name="Чужой заказчик")
+    with as_owner():
+        foreign_s = Supplier.unscoped.create(company=other_company, name="Чужой поставщик")
+        foreign_c = Customer.unscoped.create(company=other_company, name="Чужой заказчик")
     ceo = api_client_for("CEO")
     assert [r["id"] for r in ceo.get("/api/v1/suppliers").json()["results"]] == [str(supplier.pk)]
     assert [r["id"] for r in ceo.get("/api/v1/suppliers/lookup").json()["results"]] == [str(supplier.pk)]
@@ -140,12 +155,13 @@ def test_manager_without_context_returns_nothing(supplier):
 
 
 def test_rls_under_app_role(company, other_company, supplier, customer):
-    Supplier.unscoped.create(company=other_company, name="Чужой поставщик")
-    Customer.unscoped.create(company=other_company, name="Чужой заказчик")
+    with as_owner():
+        Supplier.unscoped.create(company=other_company, name="Чужой поставщик")
+        Customer.unscoped.create(company=other_company, name="Чужой заказчик")
     with rls_context(company.pk, role="ACCOUNTANT"):
         assert list(Supplier.unscoped.values_list("pk", flat=True)) == [supplier.pk]
         assert list(Customer.unscoped.values_list("pk", flat=True)) == [customer.pk]
         with pytest.raises(DatabaseError), transaction.atomic():
             Supplier.unscoped.bulk_create([Supplier(company=other_company, name="Подлог")])
-    with rls_context(None):
+    with no_default_context(), rls_context(None):
         assert Supplier.unscoped.count() == 0 and Customer.unscoped.count() == 0

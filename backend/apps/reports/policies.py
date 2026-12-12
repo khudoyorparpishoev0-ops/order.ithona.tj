@@ -24,7 +24,7 @@ REPORTS = {r.code: r for r in (
     ReportDef("expense-recognition", "Расходы: признано и оплачено", ("CEO", "ACCOUNTANT"), True, False),
 )}
 
-EXPORT_FORMATS = ("XLSX",)  # PDF — после установки WeasyPrint (заявка координатору)
+EXPORT_FORMATS = ("XLSX", "PDF")
 
 
 def allowed(code) -> ReportDef | None:

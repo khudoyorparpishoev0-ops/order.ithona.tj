@@ -149,3 +149,18 @@ access.register("payment_request", can_view=lambda user, owner_id: ..., can_atta
 | `GET /api/v1/backups/status` (`?verify=1` — пересчитать контрольные суммы) | `{configured, count, latest:{name, created_at, age_hours, database, documents_count, files:[{name,size}], verified, problems}}` — из манифеста последней копии в `BACKUP_DIR`; путей сервера нет. Если каталог копий backend-контейнеру не смонтирован — `configured: false` |
 
 Служебные команды: `manage.py bootstrap_company` (первичная настройка, `DEPLOYMENT_GUIDE.md` п. 4.1), `manage.py verify_restore` (сверка восстановленной копии, `BACKUP_RESTORE_GUIDE.md` п. 0.4).
+
+## Дополнения (пакет 7)
+
+**Пользователи по роли — `apps.identity.selectors`** (без секретов; вызывать в контексте компании):
+`active_user_ids_by_role(company_id, roles) -> list[UUID]`, `active_ceo_id(company_id) -> UUID | None`,
+`users_brief(company_id, user_ids) -> {id: {id, full_name, role, language, is_active}}`.
+AGENT-04: заменить прямой запрос к модели пользователя в `notifications.services.role_user_ids`.
+
+**Слушатели событий аудита — `apps.audit.hooks`**: `register_listener(fn, uid="…")` в `AppConfig.ready()`; `fn(event)` вызывается после сохранения события в транзакции команды, в собственной точке сохранения; ошибка слушателя пишется в лог и команду не прерывает. Регистрация идемпотентна по `uid`.
+AGENT-04: заменить `post_save.connect(listeners.on_audit_event, sender=AuditEvent, …)` на `hooks.register_listener(lambda ev: listeners.on_audit_event(AuditEvent, ev, True), uid="notifications.audit")` (или изменить подпись слушателя на `fn(event)`). `post_save` продолжает работать, пока переход не сделан.
+
+**Настройки**: `NOTIFY_TELEGRAM_ENABLED` (по умолчанию выключено), `PLATFORM_URL` — в `config/settings.py` и `backend/.env.example`. Каталог копий подключён в backend-контейнер только на чтение (`/backups`, переменная хоста `BACKUP_HOST_DIR`) в обоих compose-файлах.
+
+**Второй слой «только CEO» в БД** (`SECURITY_POLICY.md` §16e): запись курса (`core_fx_rate`) и настроек компании под ролью приложения проходит только в контексте роли `CEO` или служебном `SYSTEM` (`core.rls.SYSTEM_ROLE`). Фоновая задача, загружающая курсы, обязана открывать `rls_context(company_id, role=SYSTEM_ROLE)`. Создание пользователя и смена его роли, активности, e-mail — только в контексте CEO (триггер `identity_user_write_guard`). Помощник для других модулей: `core.rls.ceo_write_policy_sql(table, events)`.
+

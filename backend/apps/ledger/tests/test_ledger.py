@@ -24,6 +24,7 @@ from apps.ledger.exceptions import (
 )
 from apps.ledger.models import Account, EntryLine, JournalEntry, OpeningSource
 from apps.ledger.services import Line, close_period, post_opening_provisional, reopen_period, reverse_entry
+from conftest import as_owner
 
 from .helpers import DAY, D, post, simple_lines, uid
 
@@ -190,9 +191,10 @@ def test_d16_app_role_has_no_delete_privilege(company, table):
 ])
 def test_l03_posted_entry_immutable_even_for_table_owner(company, ceo, statement):
     entry = post(company, ceo)
-    assert sql("SELECT current_user")[0][0] != "fin_app"  # владелец таблиц, вне RLS
-    with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():
-        sql(statement, [entry.pk])
+    with as_owner():  # действие владельца таблиц (вне RLS и без ограничений роли приложения)
+        assert sql("SELECT current_user")[0][0] != "fin_app"
+        with pytest.raises(DatabaseError, match="immutable_row"), transaction.atomic():
+            sql(statement, [entry.pk])
     entry.refresh_from_db()
     assert entry.status == "POSTED" and EntryLine.unscoped.filter(entry=entry).count() == 2
 
@@ -237,7 +239,8 @@ def test_l04_same_key_other_body_conflicts(company, ceo):
 
 def test_l04_key_is_scoped_to_company(company, other_company, ceo, other_ceo):
     a = post(company, ceo, key="shared")
-    b = post(other_company, other_ceo, key="shared")
+    with company_context(other_company.pk, other_ceo.pk, "CEO"):  # своя компания — свой контекст (RLS)
+        b = post(other_company, other_ceo, key="shared")
     assert a.pk != b.pk
 
 
@@ -386,7 +389,8 @@ def test_l09_selectors_hide_confidential_from_non_ceo(company, ceo, users):
 
 def test_l10_rls_isolates_companies(company, other_company, ceo, other_ceo):
     mine = post(company, ceo)
-    theirs = post(other_company, other_ceo)
+    with company_context(other_company.pk, other_ceo.pk, "CEO"):
+        theirs = post(other_company, other_ceo)
     with rls_context(company.pk, ceo.pk, "CEO"):
         assert sql("SELECT current_user")[0][0] == "fin_app"
         ids = {r[0] for r in sql("SELECT id FROM ledger_journal_entry")}
@@ -394,8 +398,15 @@ def test_l10_rls_isolates_companies(company, other_company, ceo, other_ceo):
         assert sql("SELECT count(*) FROM ledger_entry_line WHERE entry_id = %s", [theirs.pk])[0][0] == 0
         assert sql("SELECT count(DISTINCT company_id) FROM ledger_account")[0][0] == 1
         assert JournalEntry.unscoped.filter(pk=theirs.pk).first() is None  # даже без фильтра приложения
-    with rls_context(None, None, None):
-        assert sql("SELECT count(*) FROM ledger_journal_entry")[0][0] == 0
+    # Строгий режим тестов подставляет компанию фикстуры при пустом контексте БД; здесь проверяется
+    # именно пустой контекст, поэтому подстановка на время проверки отключается.
+    default, connection._fin_default = getattr(connection, "_fin_default", None), None
+    try:
+        with rls_context(None, None, None):
+            assert sql("SELECT current_user")[0][0] == "fin_app"
+            assert sql("SELECT count(*) FROM ledger_journal_entry")[0][0] == 0
+    finally:
+        connection._fin_default = default
 
 
 def test_l10_rls_hides_confidential_rows_from_non_ceo(company, ceo, users):

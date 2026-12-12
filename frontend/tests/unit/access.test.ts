@@ -60,11 +60,31 @@ describe("меню ролей", () => {
       expect(page?.wave === "T1" || EARLY_RELEASED.includes(item.id), item.href).toBe(true);
     }
   });
-  it("досрочно выпущенные страницы истории и переоценки существуют только для директора", () => {
-    for (const id of EARLY_RELEASED) {
+  it("досрочно выпущенные страницы истории, переоценки и кредиторки существуют только для директора", () => {
+    const shared = ["P-130", "P-131", "P-134"];
+    for (const id of EARLY_RELEASED.filter((x) => !shared.includes(x))) {
       const pg = PAGES.find((p) => p.id === id)!;
       expect(resolvePage(pg.route, "CEO")?.id, id).toBe(id);
       for (const role of NON_CEO) expect(resolvePage(pg.route, role), `${id} ${role}`).toBeNull();
+    }
+  });
+  it("отчёты: каталог и шаблон — директору, кассиру и бухгалтеру; «признано и оплачено» — директору и бухгалтеру; остальным не существуют", () => {
+    for (const role of ["CEO", "CASHIER", "ACCOUNTANT"] as const) {
+      expect(resolvePage("/reports", role)?.id).toBe("P-130");
+      expect(resolvePage("/reports/accountable", role)?.id).toBe("P-131");
+    }
+    for (const role of ["CEO", "ACCOUNTANT"] as const) expect(resolvePage("/reports/expense-recognition", role)?.id).toBe("P-134");
+    expect(resolvePage("/reports/expense-recognition", "CASHIER")).toBeNull();
+    for (const role of ["CHIEF_ENGINEER", "REQUESTER"] as const) {
+      for (const path of ["/reports", "/reports/accountable", "/reports/pnl", "/reports/expense-recognition"]) expect(resolvePage(path, role), `${role} ${path}`).toBeNull();
+    }
+    // «Мои экспорты» (P-132) не выпущены: точный маршрут не подставляется в шаблон отчёта.
+    for (const role of ROLES) expect(resolvePage("/reports/exports", role), role).toBeNull();
+  });
+  it("разделы директора на API чтения (главная книга, аудит, валюты, копии, кредиторка) закрыты остальным ролям", () => {
+    for (const path of ["/ledger", "/ledger/accounts", "/ledger/entries/019f0000-0000-7000-8000-000000000001", "/audit", "/settings/currencies", "/settings/backups", "/payables"]) {
+      expect(resolvePage(path, "CEO"), path).not.toBeNull();
+      for (const role of NON_CEO) expect(resolvePage(path, role), `${role} ${path}`).toBeNull();
     }
   });
   it("правка заявки доступна ролям-инициаторам, но не кассиру", () => {

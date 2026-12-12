@@ -12,12 +12,18 @@ export const RELEASED_WAVES: readonly Wave[] = ["T1"];
  * Уточнение ролей поверх карты страниц. P-085 «Поставщики»: backend (строгий вариант открытого вопроса 35)
  * отдаёт справочник только директору и бухгалтеру; остальным доступен лишь выбор поставщика в форме заявки.
  */
-const ROLE_OVERRIDES: Record<string, readonly Role[]> = { "P-085": ["CEO", "ACCOUNTANT"], "P-086": ["CEO", "ACCOUNTANT"] };
+const ROLE_OVERRIDES: Record<string, readonly Role[]> = {
+  "P-085": ["CEO", "ACCOUNTANT"], "P-086": ["CEO", "ACCOUNTANT"],
+  // Отчёты: роли — по серверной матрице (backend/apps/reports/policies.py). Каталог и шаблон отчёта открыты тем, у кого
+  // есть хотя бы один отчёт; какой именно отчёт доступен, решает сервер (закрытый — 404, как несуществующий).
+  "P-130": ["CEO", "CASHIER", "ACCOUNTANT"], "P-131": ["CEO", "CASHIER", "ACCOUNTANT"], "P-134": ["CEO", "ACCOUNTANT"],
+};
 /**
  * Страницы, чья волна в карте — T2, но серверная часть уже входит в T1 (замена временных остатков историей — §9.3 канона,
- * переоценка валюты при закрытии месяца). Открыты только директору; состав и волны карты страниц не меняются.
+ * переоценка валюты при закрытии месяца) либо готова раньше волны (отчёты P-130/P-131/P-134 и кредиторка P-089 — решение
+ * координатора, ждёт подтверждения директора). Роли — по карте и ROLE_OVERRIDES; состав и волны карты страниц не меняются.
  */
-export const EARLY_RELEASED: readonly string[] = ["P-033", "P-163", "P-164"];
+export const EARLY_RELEASED: readonly string[] = ["P-033", "P-163", "P-164", "P-089", "P-130", "P-131", "P-134"];
 function isReleased(pg: PageDef, released: readonly string[]): boolean {
   return released.includes(pg.wave) || (released === RELEASED_WAVES && EARLY_RELEASED.includes(pg.id));
 }
@@ -44,9 +50,9 @@ export function resolvePage(pathname: string, role: Role, pages: readonly PageDe
 
 // Пункты главного меню ролей (docs/UI_PAGE_MAP.md §18), только выпущенные волны.
 const MENU: Record<Role, readonly string[]> = {
-  CEO: ["P-010", "P-044", "P-020", "P-021", "P-022", "P-023", "P-024", "P-027", "P-029", "P-031", "P-034", "P-040", "P-047", "P-049", "P-055", "P-058", "P-065", "P-069", "P-075", "P-077", "P-079", "P-085", "P-140", "P-164", "P-143", "P-186", "P-180"],
-  CASHIER: ["P-011", "P-023", "P-027", "P-040", "P-060", "P-029", "P-031"],
-  ACCOUNTANT: ["P-012", "P-040", "P-056", "P-047", "P-049", "P-027", "P-085", "P-031"],
+  CEO: ["P-010", "P-044", "P-020", "P-021", "P-022", "P-023", "P-024", "P-027", "P-029", "P-031", "P-034", "P-040", "P-047", "P-049", "P-055", "P-058", "P-065", "P-069", "P-075", "P-077", "P-079", "P-085", "P-089", "P-130", "P-140", "P-164", "P-143", "P-186", "P-180"],
+  CASHIER: ["P-011", "P-023", "P-027", "P-040", "P-060", "P-029", "P-031", "P-130"],
+  ACCOUNTANT: ["P-012", "P-040", "P-056", "P-047", "P-049", "P-027", "P-085", "P-031", "P-130"],
   CHIEF_ENGINEER: ["P-013", "P-040"],
   REQUESTER: ["P-014", "P-041"],
 };

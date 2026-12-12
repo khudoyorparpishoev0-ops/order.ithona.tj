@@ -2,14 +2,19 @@
  "agent": "AGENT-03",
  "branch": "agent/03-business-finance",
  "updated": "2026-12-12",
- "last_completed": "A3-06 payroll: сотрудники, история ставок, табели, ведомости, начисление отдельно от выплаты, авансы 1220, защита от повторной выплаты; T-23, T-24",
- "current_task": "нет (пакет 5 сдан)",
+ "last_completed": "A3-08 loans; до него: A3-07 recurring, зарплата (корректировки, импорт табеля), находки второй проверки проводок, строгий режим тестов",
+ "current_task": "нет (пакет 6 сдан)",
  "changed_paths": [
   "backend/apps/accountable/",
+  "backend/apps/counterparties/tests/",
+  "backend/apps/expenses/tests/",
+  "backend/apps/loans/",
   "backend/apps/payables/",
   "backend/apps/payroll/",
+  "backend/apps/projects/",
   "backend/apps/projects/services.py",
   "backend/apps/receivables/",
+  "backend/apps/recurring/",
   "backend/apps/requests/",
   "docs/BUSINESS_FINANCE_T2_NOTES.md",
   "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
@@ -17,7 +22,7 @@
  ],
  "tests": {
   "command": "cd backend && TEST_DB_SUFFIX=a03 /home/user/.venvs/fin/bin/pytest -q -n 4",
-  "modules": "requests 36, accountable 5, receivables 11 (plus projects/counterparties/expenses)",
+  "modules": "payroll 39, recurring 13, loans 9, receivables 12 (plus requests/accountable/payables/projects/counterparties/expenses)",
   "result": "see final agent report (verbatim pytest tail)"
  },
  "interfaces": [
@@ -34,15 +39,14 @@
   "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
  ],
  "not_done": [
-  "Подключение сторно к /adjustments: нет adjustments.hooks.register_reversal_handler (AGENT-02); register_reversal_guard оставлен, шаги подключения — docs/REQUESTS_IMPLEMENTATION_NOTES.md п. 11.1",
-  "CORRECTION-замена для операций заявки не поддерживается (только сторно + повторный ввод)",
-  "documents.selectors от AGENT-01 ещё нет в интеграционной ветке — заявки читают StoredFile/Document напрямую",
-  "EXPENSE_RECOGNIZE_CEO (вопрос 38 открыт)",
-  "ожидаемые поступления по этапам (платёжный календарь, T2)",
-  "уведомления CEO (модуля notifications нет) — пишутся события аудита",
-  "модули T2: payables, loans, payroll, recurring, director, catalog"
+  "A3-05b административный бюджет и долгосрочные активы (1500)",
+  "receivables: обработчик сторно поступления/приёмки (сейчас сторно запрещено)",
+  "payroll: is_confidential в проводках ждёт параметр в ledger.post_entry и treasury.pay_out_from_account (AGENT-02); до того операции по конфиденциальным сотрудникам отклоняются",
+  "loans: оплата бухгалтером через назначенную заявку, график в платёжный календарь, обработчик сторно",
+  "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
+  "payroll: удержание в счёт подотчёта (нет решения директора)"
  ],
- "next_action": "По решению координатора: импорт табеля из Excel, исправление начислений/выплат через корректировки, A3-05 loans",
+ "next_action": "после слияния agent/02 с is_confidential — прогнать test_confidential_employee_postings_never_reach_ledger_unmarked; затем A3-05b и обработчик сторно receivables",
  "last_completed_task": "A3-06 payroll",
  "remaining_tasks": [
   "payroll: импорт табеля Excel",

@@ -11,6 +11,7 @@ import { Table } from "@/components/ui/Table";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useResource } from "@/lib/hooks/useResource";
 import { Loaded, PageTitle } from "../common";
+import { UserLoginHistory } from "../control/AdminScreens";
 import { useAppLocale, useMe } from "../money/shared";
 import { BUDGET_ITEMS } from "../requests/shared";
 
@@ -84,6 +85,7 @@ export function UserCard({ id }: { id: string }) {
           <>
             <PageTitle>{String(row.full_name || row.email)}</PageTitle>
             <Card><Fields row={{ ...row, role: t.has(`shell.role.${String(row.role)}`) ? t(`shell.role.${String(row.role)}`) : String(row.role) }} fields={USER_FIELDS} ns="cardsCeo.user" /></Card>
+            <UserLoginHistory userId={id} />
             <p className="text-sm"><Link className="underline" href="/settings/users">{t("users.title")}</Link></p>
           </>
         )}

@@ -722,7 +722,8 @@
       "hint": "The decision is made by the director. Until then the previously approved amount applies."
     },
     "verificationRequested": "Documents submitted for verification {at}",
-    "printOpen": "Open in a new tab"
+    "printOpen": "Open in a new tab",
+    "refundList": "Supplier refunds"
   },
   "reqOps": {
     "check": "Check",
@@ -1296,7 +1297,11 @@
       "documents": "Required documents",
       "rates": "Exchange rates",
       "periods": "Fiscal periods",
-      "security": "Sign-in log"
+      "security": "Sign-in log",
+      "audit": "Audit log",
+      "currencies": "Currencies",
+      "backups": "Backups",
+      "ledgerAccounts": "Chart of accounts and turnover"
     },
     "companyTitle": "Company settings",
     "companyEdit": "Change",
@@ -1349,5 +1354,214 @@
       "SECURITY_ACCESS_DENIED": "Attempt to access a restricted section",
       "REPORT_EXPORTED": "An employee exported a report"
     }
+  },
+  "reports": {
+    "title": "Reports",
+    "empty": "No reports available",
+    "confidential": "Confidential",
+    "period": "Period",
+    "presets": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "quarter": "Quarter",
+      "year": "Year",
+      "custom": "Custom period"
+    },
+    "from": "From",
+    "to": "To",
+    "apply": "Show",
+    "tzHint": "Days are counted in Dushanbe time.",
+    "snapshot": "Snapshot as of now; no period applies.",
+    "notReconciled": "The report does not reconcile with the general ledger. Do not rely on the figures; export is unavailable. Inform the chief executive.",
+    "notReconciledShort": "not reconciled with the ledger",
+    "reconciled": "reconciled with the ledger",
+    "noRows": "No data for the selected period",
+    "indicator": "Item",
+    "drill": "operations",
+    "drillTitle": "Operations behind “{line}”",
+    "drillEmpty": "No operations",
+    "close": "Close",
+    "generated": "Generated {when}",
+    "exportTitle": "Export",
+    "export": {
+      "XLSX": "Download Excel",
+      "PDF": "Download PDF"
+    },
+    "exportConfidential": "This report is confidential: export requires a confirmation code. Every export is recorded in the audit log.",
+    "exportHint": "Every export is recorded in the audit log.",
+    "exportDone": "File {file} saved",
+    "op": {
+      "date": "Date",
+      "type": "Operation",
+      "number": "Number",
+      "amount": "Amount",
+      "description": "Description",
+      "request": "Request",
+      "open": "open"
+    },
+    "opTypes": {
+      "ISSUE": "Issue to employee",
+      "RETURN": "Return to cash",
+      "PAYMENT": "Payment",
+      "REFUND": "Supplier refund",
+      "RECOGNITION": "Expense recognition"
+    },
+    "notes": {
+      "BASE_CURRENCY": "Amounts are in TJS equivalent at the transaction rate.",
+      "OPERATION_CURRENCY": "Amounts are in the transaction currency.",
+      "SNAPSHOT_NOW": "Snapshot as of now; no period applies."
+    },
+    "titles": {
+      "accountable": "Accountable funds report"
+    }
+  },
+  "reportsCash": {
+    "titles": {
+      "cash-accounts": "Cash report"
+    }
+  },
+  "reportsAcc": {
+    "titles": {
+      "expense-recognition": "Expenses: recognised vs paid"
+    }
+  },
+  "reportsCeo": {
+    "titles": {
+      "cash-flow": "Cash flow (direct method)",
+      "pnl": "Management profit and loss",
+      "balance-sheet": "Management balance sheet"
+    },
+    "notes": {
+      "YEAR_CLOSE": "Year-end closing entries within the period are included in income and expense turnover."
+    }
+  },
+  "ledger": {
+    "title": "Journal",
+    "hint": "Entries are read-only: a posted entry cannot be changed or deleted. Corrections are made by reversal under an approved adjustment.",
+    "accountsTitle": "Chart of accounts and turnover",
+    "from": "From",
+    "to": "To",
+    "account": "Account",
+    "operation": "Operation type",
+    "statusLabel": "Status",
+    "any": "Any",
+    "apply": "Show",
+    "empty": "No entries",
+    "number": "Number",
+    "date": "Date",
+    "description": "Description",
+    "prev": "Previous",
+    "next": "Next",
+    "status": {
+      "POSTED": "Posted",
+      "REVERSED": "Reversed"
+    },
+    "confidential": "Confidential",
+    "historical": "2026 history",
+    "entryTitle": "Entry {number}",
+    "factDate": "Transaction date",
+    "postedAt": "Posted at",
+    "immutable": "A posted entry is immutable.",
+    "reversalOf": "Reverses entry",
+    "reversedBy": "Reversed by entry",
+    "adjustment": "Adjustment",
+    "lines": "Lines",
+    "debit": "Debit",
+    "credit": "Credit",
+    "rate": "Rate",
+    "base": "Amount in TJS",
+    "request": "Request",
+    "open": "open",
+    "totalDebit": "Total debit",
+    "totalCredit": "Total credit",
+    "accountName": "Name",
+    "type": "Type",
+    "types": {
+      "ASSET": "Asset",
+      "LIABILITY": "Liability",
+      "EQUITY": "Equity",
+      "INCOME": "Income",
+      "EXPENSE": "Expense"
+    },
+    "opening": "Opening balance",
+    "closing": "Closing balance",
+    "balanced": "turnover is balanced",
+    "unbalanced": "turnover is not balanced — report to the developers"
+  },
+  "audit": {
+    "title": "Audit log",
+    "integrityTitle": "Log integrity",
+    "verify": "Verify chain",
+    "intact": "Chain intact, records checked: {count}",
+    "broken": "Chain broken at record no. {seq}",
+    "integrityHint": "The server recomputes the hash chain of all records.",
+    "action": "Action",
+    "actionHint": "Code prefix, e.g. request.",
+    "object": "Object",
+    "from": "From",
+    "to": "To",
+    "apply": "Show",
+    "total": "Total records: {count}",
+    "empty": "No records",
+    "when": "Time",
+    "who": "Who",
+    "system": "System",
+    "ip": "Address",
+    "details": "Details",
+    "hide": "hide",
+    "show": "show",
+    "prev": "Previous",
+    "next": "Next"
+  },
+  "adminCeo": {
+    "loginHistory": "Sign-in history",
+    "noLogins": "No records",
+    "when": "Time",
+    "stage": "Step",
+    "result": "Result",
+    "reason": "Reason",
+    "ip": "Address",
+    "rates": "Exchange rates",
+    "currenciesTitle": "Currencies",
+    "currenciesHint": "Company currency list. The base currency does not change. Rates are entered on the rates page.",
+    "code": "Code",
+    "name": "Name",
+    "state": "State",
+    "active": "Active",
+    "inactive": "Not in use",
+    "base": "Base",
+    "backupsTitle": "Backups",
+    "backupNotConfigured": "The backup directory is not configured on the server. No backups are being made.",
+    "backupUnavailable": "The backup directory is unavailable.",
+    "backupNone": "There are no backups.",
+    "backupLatest": "Latest backup",
+    "backupCreated": "Created",
+    "backupAge": "Age",
+    "hours": "{count} h",
+    "backupCount": "Total backups",
+    "backupDocuments": "Documents in backup",
+    "backupVerified": "Integrity check",
+    "backupNotChecked": "not checked",
+    "backupOk": "Intact",
+    "backupBad": "Damaged",
+    "backupStale": "The latest backup is older than 24 hours.",
+    "backupVerify": "Verify latest backup",
+    "backupHint": "The check compares file checksums of the backup. A test restore is performed on the server separately."
+  },
+  "payables": {
+    "title": "Payables",
+    "hint": "Debt to suppliers for recognised expenses. Cash loans are not included.",
+    "show": "Show",
+    "all": "All suppliers",
+    "overdueOnly": "Overdue only",
+    "empty": "No payables",
+    "supplier": "Supplier",
+    "invoiced": "Recognised by documents",
+    "paid": "Paid",
+    "advances": "Advances paid",
+    "debt": "Debt",
+    "overdue": "Overdue",
+    "noDueDate": "No due date"
   }
 }

@@ -8,7 +8,7 @@ from django.db.models import Sum
 from apps.core.context import company_context
 from apps.ledger import selectors
 from apps.ledger.models import EntryLine
-from apps.ledger.services import Line, business_today, reverse_entry
+from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, business_today, reverse_entry
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import as_user, fund, key, make_accounts, set_fx_limits
 from conftest import client_for, make_user
@@ -126,6 +126,66 @@ def test_selectors_hide_confidential_from_non_ceo(company, ceo, users, book):
     assert entries and not [e for e in entries if e.is_confidential]
 
 
+def test_account_lines_drill_down_equals_turnover_and_pages(company, ceo, book):
+    with as_user(ceo):
+        full = selectors.account_lines(company.pk, "5010", TODAY, TODAY)
+        by_project = selectors.account_lines(company.pk, "5010", None, None, project_id=book["p2"])
+        page = selectors.account_lines(company.pk, "5010", TODAY, TODAY, limit=1, offset=1)
+        total = selectors.turnover(company.pk, "5010", TODAY, TODAY)
+    assert full["total"] == 2 and len(full["rows"]) == 2
+    assert full["debit"] == total["debit"].amount_base == line_sum(company, account_code="5010", side="DEBIT")
+    assert sum(r["signed_base"] for r in full["rows"]) == full["net"] == D("500.55")
+    assert [r["amount_base"] for r in by_project["rows"]] == [D("200.55")]
+    row = by_project["rows"][0]
+    assert row["project_id"] == book["p2"] and row["budget_item"] == "TRANSPORT"
+    assert row["operation_type"] == "EXPENSE_RECOGNIZE" and row["entry_number"] and row["side"] == "DEBIT"
+    # страница не меняет итогов: суммы считаются по всему отбору
+    assert len(page["rows"]) == 1 and page["total"] == 2 and page["net"] == D("500.55")
+    # кредитовый счёт: знак естественный
+    with as_user(ceo):
+        ap = selectors.account_lines(company.pk, "2010", TODAY, TODAY, payment_request_id=book["req"])
+    assert ap["net"] == D("500.55") and ap["rows"][0]["signed_base"] == D("500.55")
+    with as_user(ceo), pytest.raises(ValueError):
+        selectors.account_lines(company.pk, "5010", None, None, description="x")
+
+
+def test_account_lines_hide_confidential_from_non_ceo(company, ceo, users, book):
+    with as_user(users["CASHIER"]):
+        hidden = selectors.account_lines(company.pk, "1010", None, None)
+        office = selectors.account_lines(company.pk, "1020", None, None)
+    assert hidden == {"total": 0, "debit": ZERO, "credit": ZERO, "net": ZERO, "rows": []}
+    with as_user(ceo):
+        office_ceo = selectors.account_lines(company.pk, "1020", None, None)
+        home = selectors.account_lines(company.pk, "1010", None, None)
+    assert home["total"] > 0
+    # кассир не видит строк своей кассы из конфиденциальных проводок, CEO видит все
+    assert office["total"] <= office_ceo["total"]
+    assert all(r["entry_id"] in {x["entry_id"] for x in office_ceo["rows"]} for r in office["rows"])
+
+
+def test_excluded_operation_types_leave_period_pnl_without_year_close(company, ceo, book):
+    """Проводка закрытия года, попавшая в период, не должна входить в P&L периода."""
+    with as_user(ceo):
+        post(company, ceo, op="YEAR_CLOSE", entry_date=TODAY, lines=[
+            Line("3020", "DEBIT", D("500.55")),
+            Line("5010", "CREDIT", D("300.00"), project_id=book["p1"], budget_item="MATERIALS"),
+            Line("5010", "CREDIT", D("200.55"), project_id=book["p2"], budget_item="TRANSPORT")])
+        raw = selectors.turnover(company.pk, "5010", TODAY, TODAY)
+        clean = selectors.turnover(company.pk, "5010", TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))
+        chart = {r["code"]: r for r in selectors.chart_with_turnover(
+            company.pk, TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))}
+        by = selectors.turnover_by(company.pk, "5010", TODAY, TODAY, "project_id",
+                                   exclude_operation_types=("YEAR_CLOSE",))
+        lines = selectors.account_lines(company.pk, "5010", TODAY, TODAY, exclude_operation_types=("YEAR_CLOSE",))
+        balance = selectors.account_balance(company.pk, "5010")
+    assert raw["credit"].amount_base == D("500.55") and clean["credit"].amount_base == ZERO
+    assert clean["debit"].amount_base == D("500.55")
+    assert chart["5010"]["debit"] == D("500.55") and chart["5010"]["credit"] == ZERO
+    assert sum(r["net"] for r in by) == lines["net"] == D("500.55")
+    assert all(r["operation_type"] != "YEAR_CLOSE" for r in lines["rows"])
+    assert balance.amount_base == ZERO  # сальдо счёта исключение не затрагивает
+
+
 # ------------------------------------------------------------------ API
 
 def get(client, url):
@@ -192,3 +252,85 @@ def test_other_company_sees_nothing(company, ceo, book, other_company):
     assert get(client, "journal-entries").json()["results"] == []
     with company_context(other_company.pk, stranger.pk, "CEO"):
         assert selectors.money_flow(other_company.pk, TODAY, TODAY) == []
+
+
+# --- явный признак конфиденциальности проводки (зарплата конфиденциального сотрудника и т. п.) ----------------
+
+def _hidden_payroll(company, ceo, *, flag=True, k=None):
+    from apps.ledger.services import post_entry
+
+    emp = uid()
+    return post_entry(
+        company_id=company.pk, actor_id=ceo.pk, operation_type="PAYROLL_ACCRUE_OFFICE", entry_date=TODAY,
+        idempotency_key=k or key(), is_confidential=flag,
+        lines=[Line("6020", "DEBIT", D("7777.77"), employee_id=emp, expense_category_id=uid()),
+               Line("2030", "CREDIT", D("7777.77"), employee_id=emp)])
+
+
+def test_explicitly_confidential_entry_is_hidden_from_non_ceo_everywhere(company, ceo, users, book, api_client_for):
+    with as_user(ceo):
+        open_entry = _hidden_payroll(company, ceo, flag=False)
+        entry = _hidden_payroll(company, ceo)
+        ceo_turn = selectors.turnover(company.pk, "6020", TODAY, TODAY)["debit"].amount_base
+        ceo_lines = selectors.account_lines(company.pk, "6020", TODAY, TODAY)
+        ceo_count = selectors.journal(company.pk, account_code="6020").count()
+    assert entry.is_confidential and not open_entry.is_confidential
+    assert set(EntryLine.unscoped.filter(entry=entry).values_list("is_confidential", flat=True)) == {True}
+    # номер — из отдельного ряда: открытая нумерация не выдаёт существование скрытой проводки
+    assert entry.number >= CONFIDENTIAL_NUMBER_BASE > open_entry.number
+    assert ceo_turn == D("15555.54") and ceo_lines["total"] == 2 and ceo_count == 2
+    for role in ROLES[1:]:
+        with as_user(users[role]):
+            assert selectors.turnover(company.pk, "6020", TODAY, TODAY)["debit"].amount_base == D("7777.77")
+            assert selectors.account_balance(company.pk, "2030").amount_base == D("7777.77")
+            lines = selectors.account_lines(company.pk, "6020", TODAY, TODAY)
+            assert lines["total"] == 1 and lines["debit"] == D("7777.77")
+            assert [r["entry_id"] for r in lines["rows"]] == [open_entry.pk]
+            ids = set(selectors.journal(company.pk).values_list("pk", flat=True))
+            assert open_entry.pk in ids and entry.pk not in ids
+            assert selectors.journal(company.pk, account_code="6020").count() == 1
+            assert selectors.entry_with_lines(company.pk, entry.pk) is None
+            chart = {r["code"]: r for r in selectors.chart_with_turnover(company.pk, TODAY, TODAY)}
+            assert chart["6020"]["debit"] == D("7777.77")
+            by = selectors.turnover_by(company.pk, "6020", TODAY, TODAY, "employee_id")
+            assert sum(r["debit"] for r in by) == D("7777.77")
+        assert get(api_client_for(role), f"journal-entries/{entry.pk}").status_code == 404
+    assert get(api_client_for("CEO"), f"journal-entries/{entry.pk}").status_code == 200
+
+
+def test_reversal_inherits_explicit_confidentiality_and_flag_cannot_unhide(company, ceo, users, acc):
+    from apps.adjustments.testing import approved_adjustment
+
+    with as_user(ceo):
+        entry = _hidden_payroll(company, ceo)
+        reversal = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=entry.pk,
+                                 adjustment_id=approved_adjustment(company, ceo, target_id=entry.pk),
+                                 idempotency_key=key(), reason="тест")
+        # счёт 1010: признак по умолчанию (False) скрытость не снимает
+        home = post(company, ceo, op="OPENING_PROVISIONAL", entry_date=TODAY, lines=[
+            Line("1010", "DEBIT", D("10.00"), money_account_id=acc.home.pk), Line("3090", "CREDIT", D("10.00"))])
+    assert reversal.is_confidential and reversal.number >= CONFIDENTIAL_NUMBER_BASE
+    assert home.is_confidential
+    with as_user(users["ACCOUNTANT"]):
+        assert selectors.account_balance(company.pk, "6020").amount_base == ZERO
+        assert not selectors.journal(company.pk).filter(pk__in=[entry.pk, reversal.pk, home.pk]).exists()
+
+
+def test_treasury_payout_and_receipt_pass_confidentiality_through(company, ceo, users, acc):
+    """Выплата зарплаты конфиденциального сотрудника из офисной кассы не видна кассиру даже в своей кассе."""
+    fund(ceo, acc.office, "1000.00")
+    emp = uid()
+    with as_user(ceo):
+        paid = treasury.pay_out_from_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.office.pk, amount=D("300.00"),
+            debit_line=Line("2030", "DEBIT", D("300.00"), employee_id=emp), operation_type="PAYROLL_PAY",
+            entry_date=TODAY, idempotency_key=key(), approved_by_id=ceo.pk, is_confidential=True)
+        got = treasury.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.office.pk, amount=D("50.00"),
+            credit_line=Line("4020", "CREDIT", D("50.00")), operation_type="OTHER_INCOME", entry_date=TODAY,
+            idempotency_key=key(), is_confidential=True)
+    assert paid.is_confidential and got.is_confidential
+    with as_user(users["CASHIER"]):
+        lines = selectors.account_lines(company.pk, "1020", None, None)
+        assert not {paid.pk, got.pk} & {r["entry_id"] for r in lines["rows"]}
+        assert not selectors.journal(company.pk).filter(pk__in=[paid.pk, got.pk]).exists()

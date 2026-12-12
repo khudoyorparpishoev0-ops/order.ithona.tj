@@ -41,6 +41,16 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   // Уведомления: тексты событий директора (решения, расхождения, безопасность) — только директору;
   // решение по корректировке — тем, кто может её запросить.
   notifCeo: ["CEO"],
+  // Отчёты: общий шаблон — ролям, у которых есть отчёты; названия отчётов бухгалтера и директора — отдельно.
+  reports: ["CEO", "CASHIER", "ACCOUNTANT"],
+  reportsCash: ["CEO", "CASHIER"],
+  reportsAcc: ["CEO", "ACCOUNTANT"],
+  reportsCeo: ["CEO"],
+  // Главная книга, журнал аудита, валюты, резервные копии, кредиторка — только директору.
+  ledger: ["CEO"],
+  audit: ["CEO"],
+  adminCeo: ["CEO"],
+  payables: ["CEO"],
   adjNotif: ["CEO", "CASHIER", "ACCOUNTANT"],
 };
 

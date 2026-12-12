@@ -86,7 +86,9 @@ def test_payment_for_accepted_work_then_excess_becomes_advance(deal):
     fund(deal.ceo, deal.acc.bank, "0.01")
     row = receipt(deal, "35000.00", kind="PARTIAL", account=deal.acc.bank)
     assert (row.method, row.receivable_part, row.advance_part) == ("NONCASH", D("30000.00"), D("5000.00"))
-    assert row.payment_entry.operation_type == "CUST_PAYMENT" and row.advance_entry.operation_type == "CUST_ADVANCE"
+    # одна проводка на поступление (матрица): Дт деньги / Кт 1200 + Кт 2020 второй строкой
+    assert row.payment_entry_id == row.advance_entry_id and row.payment_entry.operation_type == "CUST_PAYMENT"
+    assert (row.payment_entry.source_type, row.payment_entry.source_id) == ("customer_receipt", row.pk)
     assert (balance(deal, "1200"), balance(deal, "2020"), balance(deal, "4010")) == (
         D("0.00"), D("5000.00"), D("30000.00"))  # оплата выручку не увеличивает
     report = selectors.receivables_report([deal.contract])[0]
@@ -259,3 +261,25 @@ def test_overdue_only_for_accepted_work_past_stage_due_date(deal):
     receipt(deal, "20000.00", kind="PARTIAL")                   # оплата принятых работ гасит просрочку первой
     report = selectors.receivables_report([deal.contract])[0]
     assert (report["overdue"], report["receivable"], report["days_overdue"]) == (D("0.00"), D("25000.00"), 0)
+
+
+def test_customer_entries_carry_source_and_are_not_reversible_separately(deal):
+    """До появления обработчика сторно проводки расчётов с заказчиком корректировкой не сторнируются."""
+    from apps.adjustments import services as adjustments
+    from apps.core.context import company_context
+    from apps.ledger.models import EntryLine, JournalEntry
+
+    adv = receipt(deal, "60000.00")
+    acc = accept(deal, "50000.00")
+    assert (adv.advance_entry.source_type, adv.advance_entry.source_id) == ("customer_receipt", adv.pk)
+    offset = JournalEntry.unscoped.get(pk=acc.offset_entry_id)
+    assert (acc.entry.source_type, acc.entry.source_id) == ("work_acceptance", acc.pk)
+    assert (offset.source_type, offset.source_id, offset.approved_by_id) == ("work_acceptance", acc.pk, deal.ceo.pk)
+    assert all(ln.project_id and ln.counterparty_id for ln in EntryLine.unscoped.filter(entry=offset))
+    for entry_id in (adv.advance_entry_id, acc.entry_id, acc.offset_entry_id):
+        with company_context(deal.company.pk, deal.ceo.pk, "CEO"), pytest.raises(Exception) as exc:
+            adjustments.request_adjustment(company_id=deal.company.pk, actor_id=deal.ceo.pk,
+                                           target_type="journal_entry", target_id=entry_id, reason="x",
+                                           idempotency_key=key())
+        assert "не сторнируются" in str(exc.value)
+    assert (balance(deal, "2020"), balance(deal, "1200")) == (D("10000.00"), D("0.00"))

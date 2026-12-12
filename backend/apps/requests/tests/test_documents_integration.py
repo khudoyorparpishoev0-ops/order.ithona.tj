@@ -9,6 +9,7 @@ from apps.documents import services as document_services
 from apps.documents.models import Document, DocumentAllocation, StoredFile
 from apps.ledger import selectors as ledger_selectors
 from apps.requests import services
+from conftest import as_owner
 
 from .conftest import PDF, TODAY, D, add_doc, approved_request, as_user, key, pay, upload_file, verify
 
@@ -53,8 +54,9 @@ def test_document_requires_file_and_rejects_foreign_or_missing_files(env, other_
     # файл другой компании: тот же ответ, что и на несуществующий
     from apps.identity.models import User
 
-    stranger = User.objects.create(company=other_company, email="x-doc@example.test", full_name="Чужой",
-                                   role="ACCOUNTANT")
+    with as_owner():
+        stranger = User.objects.create(company=other_company, email="x-doc@example.test", full_name="Чужой",
+                                       role="ACCOUNTANT")
     with company_context(other_company.pk, stranger.pk, "ACCOUNTANT"):
         other_file = document_services.upload(stranger, name="a.pdf", content=PDF + b"other").file
     with as_user(env.accountant), pytest.raises(DomainError) as e:

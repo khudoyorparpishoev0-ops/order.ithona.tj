@@ -112,3 +112,15 @@ def receivables_report(contracts) -> list[dict]:
             **overdue_position(contract),
         })
     return rows
+
+
+GUARDED_SOURCES = ("customer_receipt", "work_acceptance", "customer_refund")
+
+
+def reversal_guard(entry):
+    """Строгий вариант: проводки расчётов с заказчиком отдельно не сторнируются, пока нет обработчика,
+    пересчитывающего поступление и приёмку в той же транзакции, — иначе карточка договора разойдётся с книгой."""
+    if (entry.source_type or "") in GUARDED_SOURCES:  # все проводки модуля несут source_type
+        return ("Проводки расчётов с заказчиком (поступление, приёмка работ, зачёт и возврат аванса) "
+                "корректировкой пока не сторнируются")
+    return None

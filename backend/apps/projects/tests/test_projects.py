@@ -10,6 +10,7 @@ from apps.core.context import company_context
 from apps.core.models import CompanySettings
 from apps.core.rls import rls_context
 from apps.counterparties.models import Customer
+from apps.counterparties.tests.test_counterparties import no_default_context
 from apps.expenses.models import BudgetItem
 from apps.projects import selectors, services
 from apps.projects.models import (
@@ -20,6 +21,7 @@ from apps.projects.models import (
     ContractStage,
     Project,
 )
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 ROLES = ["CEO", "CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"]
@@ -170,7 +172,8 @@ def test_create_project_idempotent_with_code_and_audit(api_client_for, company):
 
 
 def test_create_project_with_foreign_customer_rejected(api_client_for, other_company):
-    foreign = Customer.unscoped.create(company=other_company, name="Чужой заказчик")
+    with as_owner():
+        foreign = Customer.unscoped.create(company=other_company, name="Чужой заказчик")
     resp = api_client_for("CEO").post("/api/v1/projects", {"name": "X", "customer": str(foreign.pk)}, format="json",
                                       **idem())
     assert resp.status_code in (400, 422) and Project.unscoped.count() == 0
@@ -524,9 +527,10 @@ def test_budget_status_endpoint(api_client_for, company, project):
 # ================= изоляция компаний и RLS =================
 
 def test_other_company_isolation(api_client_for, company, project, other_company, other_ceo):
-    foreign = make_project(other_company, "Чужой объект")
-    f_contract = Contract.unscoped.create(company=other_company, project=foreign, number="Ч-1", amount=D("5.00"))
-    f_budget = make_budget(other_company, foreign, {"MATERIALS": "777.00"}, status="DRAFT")
+    with as_owner():
+        foreign = make_project(other_company, "Чужой объект")
+        f_contract = Contract.unscoped.create(company=other_company, project=foreign, number="Ч-1", amount=D("5.00"))
+        f_budget = make_budget(other_company, foreign, {"MATERIALS": "777.00"}, status="DRAFT")
     client = api_client_for("CEO")
     assert [r["id"] for r in client.get("/api/v1/projects").json()["results"]] == [str(project.pk)]
     assert [r["id"] for r in client.get("/api/v1/projects/lookup").json()["results"]] == [str(project.pk)]
@@ -536,9 +540,10 @@ def test_other_company_isolation(api_client_for, company, project, other_company
         kwargs = {"format": "json", **idem()} if body is not None else {}
         resp = getattr(client, method)(url, body, **kwargs) if body is not None else client.get(url)
         assert resp.status_code == 404, (method, url, resp.status_code)
-    assert Project.unscoped.get(pk=foreign.pk).status == "PLANNED"
-    assert Budget.unscoped.get(pk=f_budget.pk).status == "DRAFT"
-    assert BudgetOverrunApproval.unscoped.count() == 0
+    with as_owner():
+        assert Project.unscoped.get(pk=foreign.pk).status == "PLANNED"
+        assert Budget.unscoped.get(pk=f_budget.pk).status == "DRAFT"
+        assert BudgetOverrunApproval.unscoped.count() == 0
     with company_context(company.pk, role="CEO"):
         assert services.check_budget(foreign.pk, "MATERIALS", D("1.00")).limit == D("0.00")
     other = api_client_for(other_ceo)
@@ -548,9 +553,10 @@ def test_other_company_isolation(api_client_for, company, project, other_company
 
 
 def test_rls_under_app_role(company, project, other_company):
-    foreign = make_project(other_company, "Чужой объект")
-    Contract.unscoped.create(company=other_company, project=foreign, number="Ч-1", amount=D("5.00"))
-    make_budget(other_company, foreign, {"MATERIALS": "777.00"})
+    with as_owner():
+        foreign = make_project(other_company, "Чужой объект")
+        Contract.unscoped.create(company=other_company, project=foreign, number="Ч-1", amount=D("5.00"))
+        make_budget(other_company, foreign, {"MATERIALS": "777.00"})
     make_budget(company, project, {"MATERIALS": "100.00"})
     with rls_context(company.pk, role="REQUESTER"):
         assert list(Project.unscoped.values_list("pk", flat=True)) == [project.pk]
@@ -560,6 +566,7 @@ def test_rls_under_app_role(company, project, other_company):
         with pytest.raises(DatabaseError), transaction.atomic():
             Project.unscoped.bulk_create([Project(company=other_company, code="HACK", name="x")])
         assert BudgetLine.unscoped.filter(company=other_company).update(amount=D("1.00")) == 0
-    assert BudgetLine.unscoped.get(company=other_company).amount == D("777.00")
-    with rls_context(None):
+    with as_owner():
+        assert BudgetLine.unscoped.get(company=other_company).amount == D("777.00")
+    with no_default_context(), rls_context(None):
         assert Project.unscoped.count() == 0 and Budget.unscoped.count() == 0

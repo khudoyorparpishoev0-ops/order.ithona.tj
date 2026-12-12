@@ -926,6 +926,11 @@ def approve_withholding(withholding_id, comment=""):
         if w.status == "APPROVED":
             return w
         raise err("invalid_status", "Удержание уже рассмотрено", 409)
+    # Предел перечитывается под блокировкой настроек: параллельное снятие предела CEO не пропускает удержание.
+    limit = PayrollSettings.objects.select_for_update().values_list("withholding_limit_percent", flat=True).first()
+    if limit is None:
+        raise err("withholding_limit_not_configured",
+                  "Не задан законодательный предел удержания: CEO вводит его после юридической проверки", 409)
     if sheet.status not in ("APPROVED", "PARTIALLY_PAID"):
         raise err("invalid_status", "Ведомость не в состоянии выплаты", 409)
     in_hand = accountable_selectors.in_hand(w.payment_request_id, w.money_account_id)

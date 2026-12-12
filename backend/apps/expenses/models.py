@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from apps.core.fields import MoneyField
@@ -91,3 +92,56 @@ class RequiredDocumentRule(CompanyScopedModel):
 
     def __str__(self):
         return f"{self.category_id}:{self.doc_type}:{self.requirement}"
+
+
+class AdminBudgetStatus(models.TextChoices):
+    DRAFT = "DRAFT", "Черновик"
+    APPROVED = "APPROVED", "Утверждён"
+    SUPERSEDED = "SUPERSEDED", "Заменён новой версией"
+
+
+class AdminBudget(CompanyScopedModel):
+    """Версия административного бюджета на год (TJS): план по категориям ADMINISTRATIVE и месяцам.
+    Проводок не создаёт. Действует ровно одна утверждённая версия на год; утверждает только CEO.
+    Видит только CEO (RBAC_MATRIX §3: «Бюджеты проектов и административный бюджет» — CEO)."""
+
+    year = models.PositiveIntegerField()
+    version = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, choices=AdminBudgetStatus.choices, default=AdminBudgetStatus.DRAFT)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)
+    is_confidential = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "expenses_admin_budget"
+        constraints = [
+            models.UniqueConstraint(fields=["company", "year", "version"], name="admin_budget_version_unique"),
+            models.UniqueConstraint(fields=["company", "year"], condition=models.Q(status="APPROVED"),
+                                    name="admin_budget_one_approved_per_year"),
+            models.UniqueConstraint(fields=["company", "year"], condition=models.Q(status="DRAFT"),
+                                    name="admin_budget_one_draft_per_year"),
+            models.UniqueConstraint(fields=["company", "idempotency_key"], name="admin_budget_idem_unique",
+                                    condition=models.Q(idempotency_key__isnull=False)),
+            models.CheckConstraint(condition=models.Q(year__gte=2026, year__lte=2100), name="admin_budget_year"),
+            models.CheckConstraint(condition=models.Q(is_confidential=True), name="admin_budget_ceo_only"),
+        ]
+
+
+class AdminBudgetLine(CompanyScopedModel):
+    budget = models.ForeignKey(AdminBudget, on_delete=models.CASCADE, related_name="lines")
+    category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name="+")
+    month = models.PositiveSmallIntegerField()
+    amount = MoneyField()
+    is_confidential = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "expenses_admin_budget_line"
+        constraints = [
+            models.UniqueConstraint(fields=["budget", "category", "month"], name="admin_budget_line_unique"),
+            models.CheckConstraint(condition=models.Q(month__gte=1, month__lte=12), name="admin_budget_line_month"),
+            models.CheckConstraint(condition=models.Q(amount__gte=0), name="admin_budget_line_non_negative"),
+            models.CheckConstraint(condition=models.Q(is_confidential=True), name="admin_budget_line_ceo_only"),
+        ]

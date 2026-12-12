@@ -10,7 +10,7 @@ from .models import Employee, EmployeeRate, PayrollLine, PayrollLineProject, Pay
 
 ZERO = Decimal("0.00")
 ACCRUED = ("APPROVED", "PARTIALLY_PAID", "PAID")
-SOURCE_TYPES = ("payroll_sheet", "payroll_advance")
+SOURCE_TYPES = ("payroll_sheet", "payroll_advance", "payroll_withholding")
 
 
 def visible_employees():

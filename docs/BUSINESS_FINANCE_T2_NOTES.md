@@ -35,7 +35,10 @@
 - Занятость `LABOR` считает начисление вместе с премией (раньше премия в занятость не попадала — исправлено).
 - Конфиденциальный сотрудник: проводки создаются только с признаком `is_confidential`; пока `ledger.post_entry` и `treasury.pay_out_from_account` его не принимают — начисление, выплата и аванс отклоняются (`409 confidential_posting_unavailable`). После слияния ветки AGENT-02 включается автоматически.
 - Сотрудник, связанный с учётной записью CEO, в ведомость и авансы не попадает (`director_salary_separate`).
-- Не сделано: проверки AI-05, «резерв» под ведомость, удержание в счёт подотчёта (Кт 1100, нет решения), зарплата директора (модуль `director`).
+- Не сделано: проверки AI-05, «резерв» под ведомость, зарплата директора (модуль `director`).
+- №83 (12.12.2026): `payroll_sheet.is_preliminary`; табели `SUBMITTED` входят в предварительный расчёт; `final_approval_blockers()`; `refresh_sheet()`; журнал `payroll_sheet_event` (неизменяем в БД, RLS) пишется вместе с аудитом каждого действия по ведомости.
+- №84 (12.12.2026): `payroll_withholding` (`REQUESTED → APPROVED | REJECTED`, `APPROVED → REVERSED`), `payroll_line.withheld` (входит в ограничение «не переплачено» в БД), `payroll_settings.withholding_limit_percent` (NULL по умолчанию, пишет только CEO — политика RLS). Блокировки: заявка → подотчётный счёт → ведомость → строка → удержание. Подотчёт (`accountable.selectors.in_hand`) вычитает утверждённые удержания. проводка `PAYROLL_WITHHOLD_ACCOUNTABLE` (ACCOUNTING_RULES §9); код добавлен в `treasury.PAYOUT_OPS` (одна строка в модуле AGENT-02). Удержание — только в TJS.
+- Сценарии №83/№84: `apps/payroll/tests/test_decisions_83_84.py`, `test_withholding_concurrency.py`.
 - Сценарии T-23, T-24: `backend/apps/payroll/tests/test_payroll.py`.
 
 

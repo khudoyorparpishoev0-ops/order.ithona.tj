@@ -67,6 +67,11 @@ def list_rates(company_id, currency=None, on_date=None):
 def record_rate(*, company_id, actor_id, currency, rate, rate_date, source="MANUAL") -> FxRate:
     """Ввод курса на дату. Существующие записи не изменяются: исправление — новая запись на ту же дату."""
     _require_ceo()
+    return _insert_rate(company_id=company_id, actor_id=actor_id, currency=currency, rate=rate, rate_date=rate_date,
+                        source=source)
+
+
+def _insert_rate(*, company_id, actor_id, currency, rate, rate_date, source) -> FxRate:
     currency = (currency or "").upper()
     if currency == BASE or not Currency.objects.filter(code=currency, is_active=True).exists():
         raise TreasuryError("Валюта не найдена или не активна")
@@ -117,6 +122,38 @@ def sync_nbt_rates(*, company_id, actor_id, on_date: dt.date, currencies=None) -
         rows.append(same or record_rate(company_id=company_id, actor_id=actor_id, currency=code, rate=rate,
                                         rate_date=on_date, source="NBT"))
     return rows
+
+
+def load_nbt_rates_system(*, company_id, on_date: dt.date, currencies=None) -> dict:
+    """Фоновая загрузка курсов НБТ от имени системы (контекст роли SYSTEM, без пользователя).
+
+    Идемпотентно по (валюта, дата, источник NBT): если курс НБТ на дату уже есть — новая запись не создаётся,
+    даже при другом значении (расхождение возвращается в `mismatch` для ручного разбора директором).
+    Не настроенный источник — не ошибка задачи: `{"status": "not_configured"}`, курс вводится вручную.
+    """
+    import uuid
+
+    from apps.core.rls import SYSTEM_ROLE, rls_context
+
+    company_id = company_id if isinstance(company_id, uuid.UUID) else uuid.UUID(str(company_id))
+    with rls_context(company_id, None, SYSTEM_ROLE):
+        codes = currencies or list(
+            Currency.objects.filter(is_active=True).exclude(code=BASE).values_list("code", flat=True))
+        out = {"status": "ok", "created": [], "existing": [], "mismatch": []}
+        for code in codes:
+            try:
+                rate = Decimal(str(_nbt_loader.fetch(code, on_date)))
+            except NbtNotConfigured:
+                return {"status": "not_configured", "created": [], "existing": [], "mismatch": []}
+            same = FxRate.unscoped.filter(company_id=company_id, currency_id=code, rate_date=on_date,
+                                          source="NBT").order_by("created_at").first()
+            if same is not None:
+                out["existing" if same.rate == rate else "mismatch"].append(code)
+                continue
+            _insert_rate(company_id=company_id, actor_id=None, currency=code, rate=rate, rate_date=on_date,
+                         source="NBT")
+            out["created"].append(code)
+        return out
 
 
 # ---------------------------------------------------------------- лимиты обмена

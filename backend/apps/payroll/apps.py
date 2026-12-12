@@ -27,3 +27,10 @@ class PayrollConfig(AppConfig):
                 entry, adjustment),
             after=lambda *, company_id, actor_id, adjustment, entry, reversal, correction:
                 services.after_entry_reversal(entry, reversal, adjustment))
+        # №84: удержание долга по подотчёту сторнируется корректировкой с восстановлением долга и «к выплате».
+        adjustment_hooks.register_reversal_handler(
+            "payroll_withholding",
+            before=lambda *, company_id, actor_id, adjustment, entry: services.before_entry_reversal(
+                entry, adjustment),
+            after=lambda *, company_id, actor_id, adjustment, entry, reversal, correction:
+                services.after_entry_reversal(entry, reversal, adjustment))

@@ -6,7 +6,7 @@ from django.db.models import Sum
 
 from apps.projects import services as project_services
 
-from .models import CustomerReceipt, CustomerRefund, WorkAcceptance
+from .models import AllocationTarget, CustomerReceipt, CustomerRefund, ReceiptAllocation, WorkAcceptance
 
 ZERO = Decimal("0.00")
 
@@ -30,8 +30,9 @@ def _agg(qs, *fields):
 
 
 def contract_position(contract_id) -> ContractPosition:
-    adv, adv_base, paid, paid_base = _agg(CustomerReceipt.unscoped.filter(contract_id=contract_id),
-                                          "advance_part", "advance_base", "receivable_part", "receivable_base")
+    allocs = ReceiptAllocation.unscoped.filter(contract_id=contract_id)
+    adv, adv_base = _agg(allocs.filter(target=AllocationTarget.ADVANCE), "amount", "amount_base")
+    paid, paid_base = _agg(allocs.filter(target=AllocationTarget.RECEIVABLE), "amount", "amount_base")
     accepted, accepted_base, offset, off_adv_base, off_rec_base = _agg(
         WorkAcceptance.unscoped.filter(contract_id=contract_id),
         "amount", "amount_base", "offset_amount", "offset_advance_base", "offset_receivable_base")
@@ -44,6 +45,7 @@ def contract_position(contract_id) -> ContractPosition:
 
 def contract_has_operations(contract_id) -> bool:
     return (CustomerReceipt.unscoped.filter(contract_id=contract_id).exists()
+            or ReceiptAllocation.unscoped.filter(contract_id=contract_id).exists()
             or WorkAcceptance.unscoped.filter(contract_id=contract_id).exists())
 
 
@@ -124,3 +126,47 @@ def reversal_guard(entry):
         return ("Проводки расчётов с заказчиком (поступление, приёмка работ, зачёт и возврат аванса) "
                 "корректировкой пока не сторнируются")
     return None
+
+
+def open_acceptances(contract) -> list[dict]:
+    """Принятые работы договора с неоплаченной частью (зачёты и оплаты гасят приёмки по срокам, как в просрочке)."""
+    from apps.core.timeutils import business_today
+
+    today = business_today()
+    pos = contract_position(contract.pk)
+    settled = pos.offset + pos.paid_for_work
+    rows = sorted(WorkAcceptance.unscoped.filter(contract_id=contract.pk).select_related("stage"),
+                  key=lambda a: (acceptance_due_date(a, contract) is None, acceptance_due_date(a, contract) or today,
+                                 a.number))
+    out = []
+    for a in rows:
+        covered = min(settled, a.amount)
+        settled -= covered
+        if a.amount - covered > 0:
+            due = acceptance_due_date(a, contract)
+            out.append({"work_acceptance_id": str(a.pk), "number": a.number, "accepted_on": a.accepted_on,
+                        "amount": a.amount, "open_amount": a.amount - covered, "due_date": due,
+                        "is_overdue": bool(due and due < today)})
+    return out
+
+
+def customer_allocation_summary(customer_id, currency) -> dict:
+    """Сводка для решения CEO о распределении поступления (№82): долг и авансы по каждому договору заказчика."""
+    from apps.projects import selectors as project_selectors
+
+    contracts = []
+    total_receivable = total_advance = ZERO
+    for c in project_selectors.customer_contracts(customer_id, currency):
+        pos = contract_position(c.pk)
+        total_receivable += max(pos.receivable, ZERO)
+        total_advance += max(pos.advance_balance, ZERO)
+        contracts.append({
+            "contract_id": str(c.pk), "number": c.number, "project_id": str(c.project_id),
+            "project_name": c.project.name, "currency": c.currency_id,
+            "contract_amount": project_services.effective_contract_amount(c),
+            "receivable": pos.receivable, "advance_balance": pos.advance_balance,
+            "open_acceptances": open_acceptances(c) if pos.receivable > 0 else [],
+        })
+    return {"customer_id": str(customer_id), "currency": currency, "total_receivable": total_receivable,
+            "total_advance_balance": total_advance, "allocation_required": total_receivable > 0,
+            "contracts": contracts}

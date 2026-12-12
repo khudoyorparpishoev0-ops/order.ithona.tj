@@ -836,3 +836,45 @@ def test_receive_in_currency_with_extra_lines_balances_in_base(company, ceo, use
     credit = sum(r.amount_base for r in rows if r.side == "CREDIT")
     assert debit == credit == D("1093.44")
     assert bal(acc.home_usd) == D("100.01") and bal(acc.home_usd, base=True) == D("1093.44")
+
+
+@pytest.mark.parametrize("rate, fx", [(D("11.00000000"), ("4030", "CREDIT", D("50.00"))),
+                                      (D("10.00000000"), ("6050", "DEBIT", D("50.00"))),
+                                      (D("10.50000000"), None)])
+def test_receive_settle_at_rate_books_realized_fx_difference(company, ceo, users, acc, rate, fx):
+    """R2: оплата валютной дебиторки — деньги по курсу дня, Кт 1200 по балансовой стоимости, разница 4030/6050."""
+    cp, proj = uuid.uuid4(), uuid.uuid4()
+    with as_user(ceo):
+        a = {"company_id": company.pk, "actor_id": ceo.pk, "money_account_id": acc.home_usd.pk, "amount": D("100.00"),
+             "operation_type": "CUST_PAYMENT", "entry_date": TODAY, "idempotency_key": key(),
+             "credit_line": Line("1200", "CREDIT", D("100.00"), "USD", amount_base=D("1050.00"), fx_rate=rate,
+                                 fx_rate_source="MANUAL", counterparty_id=cp, project_id=proj),
+             "settle_at_rate": True, "fx_analytics": {"counterparty_id": cp, "project_id": proj}}
+        entry = services.receive_to_account(**a)
+        assert services.receive_to_account(**a).pk == entry.pk  # идемпотентно
+        lines = {(ln.account_code, ln.side): ln for ln in EntryLine.unscoped.filter(entry=entry)}
+        debit = lines[(acc.home_usd.ledger_code, "DEBIT")]
+        assert debit.amount_base == D("100.00") * rate and debit.fx_rate == rate
+        assert lines[("1200", "CREDIT")].amount_base == D("1050.00")
+        others = {k: v for k, v in lines.items() if k[0] in ("4030", "6050")}
+        if fx is None:
+            assert not others
+        else:
+            (k, ln), = others.items()
+            assert (k[0], k[1], ln.amount_base) == fx and ln.counterparty_id == cp and ln.project_id == proj
+        deb = sum(ln.amount_base for ln in lines.values() if ln.side == "DEBIT")
+        assert deb == sum(ln.amount_base for ln in lines.values() if ln.side == "CREDIT")
+        with pytest.raises(InvalidLine):  # без балансовой стоимости погашать по курсу нельзя
+            services.receive_to_account(**{**a, "idempotency_key": key(),
+                                           "credit_line": Line("1200", "CREDIT", D("100.00"), "USD", fx_rate=rate)})
+
+
+def test_receive_settle_at_rate_in_base_currency_is_unchanged(company, ceo, users, acc):
+    with as_user(ceo):
+        entry = services.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.bank.pk, amount=D("500.00"),
+            operation_type="CUST_PAYMENT", entry_date=TODAY, idempotency_key=key(),
+            credit_line=Line("1200", "CREDIT", D("500.00"), counterparty_id=uuid.uuid4(), project_id=uuid.uuid4()),
+            settle_at_rate=True)
+        codes = sorted((ln.account_code, ln.amount_base) for ln in EntryLine.unscoped.filter(entry=entry))
+    assert codes == [("1030", D("500.00")), ("1200", D("500.00"))]

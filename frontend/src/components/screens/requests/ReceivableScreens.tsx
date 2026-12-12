@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { CommandForm } from "@/components/data/CommandForm";
 import { Card } from "@/components/ui/Card";
 import { Money } from "@/components/ui/Money";
 import { Table } from "@/components/ui/Table";
 import { formatDate } from "@/lib/format";
 import { useResource } from "@/lib/hooks/useResource";
-import { toCents } from "@/lib/money";
+import { fromCents, toCents } from "@/lib/money";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
 import { Loaded, PageTitle } from "../common";
@@ -23,6 +24,21 @@ interface Receipt { id: string; number: string; kind: string; method: string; re
 interface Acceptance { id: string; number: string; accepted_on: string; amount: string; currency: string; contract_id: string; advance_offset: string; to_pay: string }
 
 const KINDS = ["ADVANCE", "PARTIAL", "STAGE", "FINAL"] as const;
+/** M-071, решение директора №82: при открытой дебиторке распределяет только директор, без автоматики. */
+const ALLOCATION_MODES = ["RECEIVABLE", "ADVANCE", "SPLIT"] as const;
+
+/** Распределение поступления: сумма частей равна поступлению, в погашение — не больше открытой задолженности. */
+export function allocate(mode: string, amount: bigint, receivable: bigint, toReceivable: bigint | null):
+  { ok: true; to_receivable: bigint; to_advance: bigint } | { ok: false; code: "mode_required" | "split_invalid" | "exceeds_receivable" } {
+  if (mode === "RECEIVABLE") return amount <= receivable ? { ok: true, to_receivable: amount, to_advance: 0n } : { ok: false, code: "exceeds_receivable" };
+  if (mode === "ADVANCE") return { ok: true, to_receivable: 0n, to_advance: amount };
+  if (mode === "SPLIT") {
+    if (toReceivable === null || toReceivable <= 0n || toReceivable >= amount) return { ok: false, code: "split_invalid" };
+    if (toReceivable > receivable) return { ok: false, code: "exceeds_receivable" };
+    return { ok: true, to_receivable: toReceivable, to_advance: amount - toReceivable };
+  }
+  return { ok: false, code: "mode_required" };
+}
 
 function useContracts(version: number, overdueOnly = false) {
   return useResource<{ results: ContractRow[] }>(`/receivables?v=${version}${overdueOnly ? "&overdue=true" : ""}`);
@@ -49,7 +65,10 @@ export function ReceiptsScreen() {
   const numberOf = (id: string) => rows.find((c) => c.contract_id === id)?.number ?? "—";
   const targets = accounts.filter((a) => a.is_active && !SYSTEM_KINDS.includes(a.kind));
   const [contractId, setContractId] = useState("");
+  const [mode, setMode] = useState("");
   const stages = useStages(contractId);
+  const open = rows.find((c) => c.contract_id === contractId);
+  const openDebt = open && positive(open.receivable) ? open : null;
   return (
     <div className="flex flex-col gap-4" data-testid="receipts-screen">
       <PageTitle>{t("recv.receiptsTitle")}</PageTitle>
@@ -61,13 +80,37 @@ export function ReceiptsScreen() {
           { name: "kind", label: t("recv.kind"), type: "select", initial: "ADVANCE", options: KINDS.map((k) => ({ value: k, label: t(`recv.kinds.${k}`) })) },
           { name: "money_account_id", label: t("recv.account"), type: "select", required: true, hint: t("recv.accountHint"), options: [{ value: "", label: t("req.notSelected") }, ...targets.map((a) => ({ value: a.id, label: `${a.name} · ${kindLabel(a.kind)} · ${a.currency}` }))] },
           { name: "amount", label: t("recv.amount"), type: "amount", required: true },
+          ...(openDebt ? [
+            { name: "allocation_mode", label: t("recv.allocation.mode"), type: "select" as const, required: true, hint: t("recv.allocation.noAuto"), options: [{ value: "", label: t("req.notSelected") }, ...ALLOCATION_MODES.map((m) => ({ value: m, label: t(`recv.allocation.modes.${m}`) }))] },
+            ...(mode === "SPLIT" ? [{ name: "to_receivable", label: t("recv.allocation.toReceivable"), type: "amount" as const, required: true, hint: t("recv.allocation.restToAdvance") }] : []),
+          ] : []),
           { name: "received_on", label: t("recv.receivedOn"), type: "date" },
           { name: "comment", label: t("req.comment") },
         ]}
-        submit={(val, key) => apiFetch("/customer-receipts", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, kind: val.kind, money_account_id: val.money_account_id, amount: val.amount, comment: val.comment, ...(val.stage_id ? { stage_id: val.stage_id } : {}), ...(val.received_on ? { received_on: val.received_on } : {}) } })}
-        onChange={(name, value) => { if (name === "contract_id") setContractId(String(value)); }}
-        onDone={() => { setContractId(""); bump(); }}
+        submit={(val, key) => {
+          let allocation: { to_receivable: string; to_advance: string } | undefined;
+          if (openDebt) {
+            const amount = toCents(String(val.amount));
+            const part = typeof val.to_receivable === "string" && val.to_receivable ? toCents(val.to_receivable) : null;
+            const r = allocate(String(val.allocation_mode), amount, toCents(openDebt.receivable), part);
+            if (!r.ok) {
+              const field = r.code === "mode_required" ? "allocation_mode" : "to_receivable";
+              return Promise.reject(new ApiError({ status: 422, code: r.code, message: t(`recv.allocation.errors.${r.code}`), details: [{ field, code: r.code, message: t(`recv.allocation.errors.${r.code}`) }] }));
+            }
+            allocation = { to_receivable: fromCents(r.to_receivable), to_advance: fromCents(r.to_advance) };
+          }
+          return apiFetch("/customer-receipts", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, kind: val.kind, money_account_id: val.money_account_id, amount: val.amount, comment: val.comment, ...(val.stage_id ? { stage_id: val.stage_id } : {}), ...(val.received_on ? { received_on: val.received_on } : {}), ...(allocation ? { allocation } : {}) } });
+        }}
+        onChange={(name, value) => { if (name === "contract_id") { setContractId(String(value)); setMode(""); } if (name === "allocation_mode") setMode(String(value)); }}
+        onDone={() => { setContractId(""); setMode(""); bump(); }}
       >
+        {openDebt ? (
+          <div className="rounded-md border border-border p-3 text-sm" data-testid="receipt-allocation">
+            <p className="font-medium">{t("recv.allocation.title")}</p>
+            <p>{t("recv.allocation.openDebt")}: <span data-testid="allocation-open-debt"><Money value={openDebt.receivable} currency={openDebt.currency} /></span>{positive(openDebt.overdue) ? <> · {t("recv.overdue")}: <Money value={openDebt.overdue ?? "0"} currency={openDebt.currency} /></> : null}</p>
+            <p className="text-text-secondary">{t("recv.allocation.noAuto")}</p>
+          </div>
+        ) : null}
         <p className="text-sm text-text-secondary">{t("recv.advanceNotRevenue")}</p>
       </CommandForm>
       <Card title={t("recv.receiptsTitle")}>

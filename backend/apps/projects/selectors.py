@@ -45,3 +45,11 @@ def get_stage(stage_id, contract_id=None):
     if contract_id is not None:
         qs = qs.filter(contract_id=contract_id)
     return qs.first()
+
+
+def customer_contracts(customer_id, currency=None):
+    """Договоры заказчика (через проекты) — для распределения поступления (решение №82)."""
+    qs = Contract.objects.filter(project__customer_id=customer_id).select_related("project").order_by("number")
+    if currency:
+        qs = qs.filter(currency_id=currency)
+    return list(qs)

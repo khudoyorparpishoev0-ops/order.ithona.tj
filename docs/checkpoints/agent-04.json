@@ -2,32 +2,27 @@
   "agent": "AGENT-04",
   "branch": "agent/04-frontend",
   "updated": "2026-12-12",
-  "current_task": "итоговые проверки пакета «отчёты, PDF, разделы директора на API чтения»",
-  "last_completed": "PDF-экспорт отчётов (WeasyPrint) на backend; экраны отчётов P-130/P-131/P-134 (выпущены досрочно); журнал проводок, карточка проводки, обороты счетов, журнал аудита, валюты, резервные копии, история входов пользователя; кредиторка P-089 (досрочно); корректировка возврата поставщика (kind=REFUND) в карточке заявки",
+  "current_task": "нет (пакет завершён)",
+  "last_completed": "Комплект Claude Designer v1.1 (решения №82–84, пересчёт карты: 131 страница, 59 окон); M-071 распределение поступления на имитации; профили устройств Playwright",
   "remaining": [
-    "8 страниц T1 остаются заглушками — нет API (перечень и владельцы: docs/UI_PAGE_MAP.md п. 20)",
-    "экраны зарплаты (сотрудники, ставки, табели, ведомости) — не начаты; страницы волны T2, досрочный выпуск не согласован",
-    "notifications.services: прямой запрос к модели пользователя — заменить на identity.selectors, когда AGENT-01 его добавит (на 12.12 файла apps/identity/selectors.py нет)",
-    "NOTIFY_TELEGRAM_ENABLED и PLATFORM_URL в общих настройках — заявка AGENT-01",
-    "отчёты: фильтры, режим валюты, сравнение с прошлым периодом, остальные 10 отчётов, асинхронный экспорт, платёжный календарь",
-    "раскрытие строк P&L и баланса до проводок — нужен селектор строк книги у AGENT-02",
-    "названия колонок и строк отчётов приходят с сервера на русском — локализация en/tg требует кодов строк в API отчётов",
-    "изменение правил обязательных документов (PUT) и создание категории расходов в интерфейсе",
-    "утверждение проводки сверки истории и замена источника остатков в интерфейсе",
-    "настройки уведомлений, привязка Telegram, SSE-поток",
-    "в образ backend для PDF нужны шрифты с кириллицей (DejaVu) и системные библиотеки WeasyPrint (pango) — заявка AGENT-01 в Dockerfile"
+    "M-071: подключить к настоящему API, когда AGENT-03 реализует allocation в POST /customer-receipts (сейчас сервер поле игнорирует)",
+    "P-101/M-072, P-105/M-073/M-074 (T2): страниц зарплаты во frontend нет, досрочный выпуск T2 не согласован",
+    "Применение утверждённого дизайна (ждёт директора)"
   ],
   "changed_files": [
-    "backend/apps/notifications/**",
-    "backend/apps/reports/**",
-    "docs/API_SPECIFICATION.md",
-    "docs/DESIGN_HANDOFF.md",
-    "docs/DESIGN_SYSTEM.md",
     "docs/MASTER_DESIGN_PROMPT.md",
-    "docs/UI_ACCEPTANCE_CHECKLIST.md",
     "docs/UI_PAGE_MAP.md",
-    "docs/checkpoints/agent-04.json",
-    "frontend/**"
+    "docs/DESIGN_SYSTEM.md",
+    "docs/DESIGN_HANDOFF.md",
+    "docs/UI_ACCEPTANCE_CHECKLIST.md",
+    "frontend/src/components/screens/requests/ReceivableScreens.tsx",
+    "frontend/messages/{ru,en,tg}.json",
+    "frontend/mock/server.mjs",
+    "frontend/playwright.config.ts",
+    "frontend/scripts/e2e-real.mjs",
+    "frontend/tests/e2e/receipts.spec.ts",
+    "frontend/tests/e2e/smoke.mobile.spec.ts",
+    "frontend/tests/unit/receipt-allocation.test.ts"
   ],
   "commits": [
     "<итоговый коммит — см. git log ветки agent/04-frontend>",
@@ -43,12 +38,14 @@
     "T3": 8
   },
   "test_results": {
-    "typecheck": "tsc --noEmit: 0 ошибок",
+    "frontend_build": "ok",
     "lint": "No ESLint warnings or errors",
-    "unit": "Test Files 8 passed (8); Tests 93 passed (93)",
-    "build": "Compiled successfully",
-    "e2e_mock": "55 passed",
-    "e2e_real": "e2e-real: 57 passed, 0 failed (база fin_e2e_a04)"
+    "tsc": "ok",
+    "vitest": "Tests 106 passed (106)",
+    "playwright_mock": "64 passed (61 desktop + 3 mobile профиля)",
+    "e2e_real": "e2e-real: 60 passed, 0 failed",
+    "backend_reports_notifications": "48 passed",
+    "backend_strict_a04s": "48 passed"
   },
   "known_issues": [
     "Таджикские названия — рабочий перевод, глоссарий не утверждён",
@@ -63,12 +60,9 @@
     "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
   ],
   "dependencies": [
-    "AGENT-01: API журнала аудита, истории входов пользователя, валют, резервных копий",
-    "AGENT-02: API чтения журнала проводок и плана счетов",
-    "AGENT-03 / AGENT-01: ресурсы оплаты и документа",
-    "AGENT-05: API мастера импорта"
+    "AGENT-03: контракт allocation {to_receivable, to_advance} в POST /customer-receipts и API_SPECIFICATION"
   ],
-  "next_action": "дождаться решения директора по досрочному выпуску отчётов и кредиторки; затем экраны зарплаты",
+  "next_action": "После API AGENT-03 — убрать пометку имитации, шаг e2e-real с распределением в погашение",
   "tests": {
     "typecheck": "tsc --noEmit: 0 ошибок",
     "lint": "No ESLint warnings or errors",

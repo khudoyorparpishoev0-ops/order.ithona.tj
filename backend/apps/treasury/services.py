@@ -665,8 +665,15 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
 @transaction.atomic
 def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit_line: Line, operation_type,
                        entry_date, idempotency_key, description="", source_type="", source_id=None,
-                       extra_credit_lines: list[Line] | tuple = (), is_confidential: bool = False):
+                       extra_credit_lines: list[Line] | tuple = (), is_confidential: bool = False,
+                       settle_at_rate: bool = False, fx_analytics: dict | None = None):
     """Поступление на счёт: Дт денежный счёт / Кт переданная строка (аванс заказчика, возврат поставщика…).
+
+    `settle_at_rate=True` (погашение валютной дебиторки, находка R2): деньги приходуются по курсу даты
+    поступления (`credit_line.fx_rate` или курс на `entry_date`), кредитовые строки — по своей балансовой
+    стоимости (`amount_base` обязателен у каждой), разница — реализованная курсовая 4030 (доход) или 6050
+    (расход) в той же проводке. `fx_analytics` — аналитика строки курсовой разницы (проект, контрагент).
+    В базовой валюте флаг ничего не меняет.
 
     `extra_credit_lines` — дополнительные кредитовые строки той же проводки: поступление от заказчика сверх
     дебиторки идёт одной проводкой Дт деньги / Кт 1200 + Кт 2020 (матрица `ACCOUNTING_RULES.md`). `amount` —
@@ -683,8 +690,24 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
         raise InvalidLine("Кредитовая строка не соответствует сумме и валюте поступления")
     if sum((money(c.amount) for c in credits), Decimal("0.00")) != amount:
         raise InvalidLine("Кредитовая строка не соответствует сумме и валюте поступления")
+    fx_lines: list[Line] = []
+    debit_rate, debit_source = credit_line.fx_rate, credit_line.fx_rate_source
     if acc.currency == BASE:
         base = amount
+    elif settle_at_rate:
+        if any(c.amount_base is None for c in credits):
+            raise InvalidLine("Для погашения по курсу у кредитовых строк нужна балансовая стоимость")
+        rate = credit_line.fx_rate or get_rate(company_id, acc.currency, entry_date)
+        if rate is None:
+            raise FxRateRequired("Не задан курс валюты на дату поступления")
+        base = (amount * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
+        diff = base - sum((money(c.amount_base) for c in credits), Decimal("0.00"))
+        extra = fx_analytics or {}
+        if diff > 0:
+            fx_lines.append(Line("4030", "CREDIT", diff, **extra))
+        elif diff < 0:
+            fx_lines.append(Line("6050", "DEBIT", -diff, **extra))
+        debit_rate, debit_source = Decimal(str(rate)), credit_line.fx_rate_source or "NBT"
     elif len(credits) == 1 and credit_line.amount_base is not None:
         base = money(credit_line.amount_base)
     elif len(credits) > 1 and all(c.amount_base is not None for c in credits):
@@ -705,7 +728,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
                 left -= part
             credits = priced
     debit = Line(account=acc.ledger_code, side="DEBIT", amount=amount, currency=acc.currency, amount_base=base,
-                 fx_rate=credit_line.fx_rate, fx_rate_source=credit_line.fx_rate_source,
+                 fx_rate=None if settle_at_rate else debit_rate, fx_rate_source=debit_source,
                  fx_rate_date=credit_line.fx_rate_date, money_account_id=acc.pk,
                  employee_id=acc.employee_id if acc.kind == K.ACCOUNTABLE else None,
                  payment_request_id=credit_line.payment_request_id)
@@ -713,7 +736,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, source_type=source_type or "",
-        source_id=source_id, lines=[debit, *credits], is_confidential=is_confidential)
+        source_id=source_id, lines=[debit, *credits, *fx_lines], is_confidential=is_confidential)
     if not replay:
         _audit_entry("treasury.money_received", company_id, actor_id, entry, money_account_id=str(acc.pk))
     return entry
@@ -722,6 +745,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
 # Выплаты со счёта, не являющиеся оплатой поставщику (та идёт через pay_from_account и 1210).
 PAYOUT_OPS = frozenset({
     "CUST_REFUND_ADV", "CUST_REFUND_REV", "TAX_PAY", "BANK_FEE", "PAYROLL_PAY", "PAYROLL_ADVANCE",
+    "PAYROLL_WITHHOLD_ACCOUNTABLE",  # №84: Дт 2030 / Кт 1100 (ACCOUNTING_RULES §9)
     "LOAN_PRINCIPAL_PAY", "LOAN_INTEREST_PAY", "OWNER_LOAN_REPAY", "DIR_INVEST_RETURN", "DIR_PERSONAL_EXPENSE",
     "DIR_SALARY_PAY", "DIR_SETTLE_OUT",
 })

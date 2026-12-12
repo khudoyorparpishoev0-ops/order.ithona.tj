@@ -106,3 +106,27 @@ class CustomerRefund(_Base):
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="customer_refund_amount_positive"),
         ]
         ordering = ["-refunded_on"]
+
+
+class AllocationTarget(models.TextChoices):
+    RECEIVABLE = "RECEIVABLE", "Погашение дебиторской задолженности (Кт 1200)"
+    ADVANCE = "ADVANCE", "Аванс (Кт 2020)"
+
+
+class ReceiptAllocation(CompanyScopedModel):
+    """Распределение поступления по договорам — решение CEO (№82): долг, аванс или частично; без автоматики.
+    Сумма распределений = сумме поступления. Позиция договора считается по распределениям."""
+
+    receipt = models.ForeignKey(CustomerReceipt, on_delete=models.PROTECT, related_name="allocations")
+    contract = models.ForeignKey("projects.Contract", on_delete=models.PROTECT, related_name="+")
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT, related_name="+")
+    work_acceptance = models.ForeignKey(WorkAcceptance, null=True, blank=True, on_delete=models.PROTECT,
+                                        related_name="+")
+    target = models.CharField(max_length=10, choices=AllocationTarget.choices)
+    amount = MoneyField()
+    amount_base = MoneyField()
+    is_confidential = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "receivables_receipt_allocation"
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="receipt_alloc_positive")]

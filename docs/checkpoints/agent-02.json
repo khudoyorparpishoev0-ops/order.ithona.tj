@@ -2,7 +2,7 @@
   "agent": "AGENT-02",
   "branch": "agent/02-financial-core",
   "updated": "2026-12-12",
-  "current_task": "нет (ждёт следующей директивы)",
+  "current_task": null,
   "last_completed_task": "Волна 7: API чтения книги и селекторы для reports, extra_credit_lines, строгий режим тестов, явный is_confidential в post_entry и казначействе, проверка проводок payroll/receivables",
   "remaining_tasks": [
     "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
@@ -10,14 +10,24 @@
     "D-12, D-18 — вопросы директору, варианты в LEDGER_IMPLEMENTATION_NOTES §10.8"
   ],
   "changed_files": [
-    "backend/apps/adjustments/**",
-    "backend/apps/ledger/**",
-    "backend/apps/treasury/**",
-    "docs/LEDGER_IMPLEMENTATION_NOTES.md",
-    "docs/checkpoints/agent-02.json"
+    "backend/apps/treasury/services.py",
+    "backend/apps/treasury/fx.py",
+    "backend/apps/treasury/tasks.py",
+    "backend/apps/treasury/schedule.py",
+    "backend/apps/ledger/operation_types.py",
+    "backend/apps/treasury/tests/test_treasury.py",
+    "backend/apps/treasury/tests/test_fx_and_hooks.py",
+    "docs/ACCOUNTING_RULES.md",
+    "docs/FINANCIAL_MODEL.md",
+    "docs/LEDGER_IMPLEMENTATION_NOTES.md"
   ],
   "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
-  "test_results": "строгий режим (TEST_AS_APP_ROLE=2) ledger+treasury+adjustments на e0675f4: 157 passed in 210.28s; test_reading.py после is_confidential: 15 passed в обычном режиме; полный прогон backend — см. отчёт координатору",
+  "test_results": {
+    "full_normal": "713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)",
+    "strict_ledger_treasury_adjustments": "169 passed in 449.72s (0:07:29)",
+    "ruff": "All checks passed!",
+    "migrations": "No changes detected"
+  },
   "known_issues": [
     "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
     "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
@@ -37,6 +47,15 @@
     "Закрытие 2026 остаётся отдельной командой после замены источника (LEDGER_IMPLEMENTATION_NOTES §11.4)",
     "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
   ],
-  "dependencies": [],
-  "next_action": "AGENT-04: раскрытие строк P&L/баланса через ledger.selectors.account_lines, P&L с exclude_operation_types=(\"YEAR_CLOSE\",); AGENT-03: CUST_PAYMENT одной проводкой через extra_credit_lines, source_type у поступлений и приёмки"
+  "dependencies": [
+    "AGENT-03 receivables/payroll",
+    "AGENT-01 Celery beat"
+  ],
+  "next_action": "Ждать директив координатора",
+  "last_completed": "Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM",
+  "remaining": [
+    "Подключить BEAT_SCHEDULE treasury в настройки Celery (AGENT-01)",
+    "AGENT-03: перейти в receivables на settle_at_rate для валютных CUST_PAYMENT; реализовать PAYROLL_WITHHOLD_ACCOUNTABLE"
+  ],
+  "errors": []
 }

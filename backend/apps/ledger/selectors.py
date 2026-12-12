@@ -65,12 +65,16 @@ def account_balance(company_id, code, *, on_date: dt.date | None = None, **analy
     return _aggregate(qs, account.type in DEBIT_NATURE)
 
 
-def turnover(company_id, code, date_from: dt.date, date_to: dt.date, **analytics) -> dict:
-    """Обороты за период: {"debit": Balance, "credit": Balance} (суммы положительные)."""
+def turnover(company_id, code, date_from: dt.date, date_to: dt.date, *, exclude_operation_types=(),
+             **analytics) -> dict:
+    """Обороты за период: {"debit": Balance, "credit": Balance} (суммы положительные).
+    `exclude_operation_types` — не учитывать проводки этих типов операций (YEAR_CLOSE для P&L)."""
     _check_analytics(analytics)
     if _account(company_id, code) is None:
         return {"debit": Balance(), "credit": Balance()}
     qs = _lines(company_id).filter(account_code=code, entry_date__gte=date_from, entry_date__lte=date_to, **analytics)
+    if exclude_operation_types:
+        qs = qs.exclude(entry__operation_type__in=tuple(exclude_operation_types))
     return {
         "debit": _aggregate(qs.filter(side=Side.DEBIT), True),
         "credit": _aggregate(qs.filter(side=Side.CREDIT), False),
@@ -126,10 +130,20 @@ def _period(qs, date_from, date_to):
     return qs
 
 
-def chart_with_turnover(company_id, date_from: dt.date, date_to: dt.date) -> list[dict]:
+def _without(qs, exclude_operation_types):
+    """Исключить строки проводок указанных типов операций (например, YEAR_CLOSE для P&L периода)."""
+    if exclude_operation_types:
+        qs = qs.exclude(entry__operation_type__in=tuple(exclude_operation_types))
+    return qs
+
+
+def chart_with_turnover(company_id, date_from: dt.date, date_to: dt.date, *,
+                        exclude_operation_types=()) -> list[dict]:
     """План счетов с оборотами за период в базовой валюте (оборотно-сальдовая ведомость):
     [{code, name, type, is_confidential, opening, debit, credit, closing}] — сальдо в естественном знаке счёта.
-    Инвариант: closing = opening ± (debit − credit); сумма debit по всем счетам = сумме credit."""
+    Инвариант: closing = opening ± (debit − credit); сумма debit по всем счетам = сумме credit.
+    `exclude_operation_types` убирает проводки этих типов из оборотов периода (не из входящего сальдо):
+    так закрытие года (YEAR_CLOSE) не попадает в P&L; closing при этом — «до исключённых проводок»."""
     lines = _lines(company_id)
 
     def sums(qs):
@@ -140,7 +154,8 @@ def chart_with_turnover(company_id, date_from: dt.date, date_to: dt.date) -> lis
         }
 
     before = sums(lines.filter(entry_date__lt=date_from))
-    during = sums(lines.filter(entry_date__gte=date_from, entry_date__lte=date_to))
+    during = sums(_without(lines.filter(entry_date__gte=date_from, entry_date__lte=date_to),
+                           exclude_operation_types))
     accounts = Account.unscoped.filter(company_id=company_id)
     if current_role() != "CEO":
         accounts = accounts.filter(is_confidential=False)
@@ -156,7 +171,7 @@ def chart_with_turnover(company_id, date_from: dt.date, date_to: dt.date) -> lis
 
 
 def turnover_by(company_id, code, date_from: dt.date | None, date_to: dt.date | None, group_by: str,
-                **analytics) -> list[dict]:
+                *, exclude_operation_types=(), **analytics) -> list[dict]:
     """Обороты счёта за период в разрезе одной аналитики (или "currency"), базовая валюта:
     [{key, debit, credit, net}], net — в естественном знаке счёта. Сумма по строкам = обороту счёта."""
     _check_analytics(analytics)
@@ -166,7 +181,8 @@ def turnover_by(company_id, code, date_from: dt.date | None, date_to: dt.date | 
     if account is None:
         return []
     sign = 1 if account.type in DEBIT_NATURE else -1
-    qs = _period(_lines(company_id).filter(account_code=code, **analytics), date_from, date_to)
+    qs = _without(_period(_lines(company_id).filter(account_code=code, **analytics), date_from, date_to),
+                  exclude_operation_types)
     rows = qs.values(group_by).annotate(
         d=Sum("amount_base", filter=Q(side=Side.DEBIT)), c=Sum("amount_base", filter=Q(side=Side.CREDIT)),
     ).order_by(group_by)
@@ -272,3 +288,44 @@ def entry_with_lines(company_id, entry_id):
     if entry is None:
         return None
     return entry, list(_lines(company_id).filter(entry_id=entry.pk).order_by("line_no"))
+
+
+def account_lines(company_id, code, date_from: dt.date | None, date_to: dt.date | None, *,
+                  exclude_operation_types=(), limit: int | None = None, offset: int = 0, **analytics) -> dict:
+    """Строки проводок по счёту за период с аналитиками — раскрытие строки отчёта (P&L, баланс) до операций.
+
+    Возвращает {"total": n, "debit": D, "credit": C, "net": N, "rows": [...]}: суммы в базовой валюте считаются
+    по ВСЕМ строкам отбора (не только по странице), net — в естественном знаке счёта; сумма rows без limit
+    равна обороту `turnover_by`/`chart_with_turnover` с теми же параметрами. Для роли не-CEO конфиденциальные
+    строки, проводки и счета исключены (как во всех селекторах книги); закрытый счёт — пустой результат.
+    """
+    _check_analytics(analytics)
+    empty = {"total": 0, "debit": ZERO, "credit": ZERO, "net": ZERO, "rows": []}
+    account = _account(company_id, code)
+    if account is None:
+        return empty
+    sign = 1 if account.type in DEBIT_NATURE else -1
+    qs = _without(_period(_lines(company_id).filter(account_code=code, **analytics), date_from, date_to),
+                  exclude_operation_types)
+    if current_role() != "CEO":
+        qs = qs.filter(entry__is_confidential=False)
+    agg = qs.aggregate(d=Sum("amount_base", filter=Q(side=Side.DEBIT)),
+                       c=Sum("amount_base", filter=Q(side=Side.CREDIT)))
+    debit, credit = agg["d"] or ZERO, agg["c"] or ZERO
+    total = qs.count()
+    page = qs.select_related("entry").order_by("entry_date", "entry__number", "line_no")
+    if limit is not None:
+        page = page[offset:offset + limit]
+    elif offset:
+        page = page[offset:]
+    rows = [{
+        "entry_id": ln.entry_id, "entry_number": ln.entry.number, "entry_date": ln.entry_date,
+        "fact_date": ln.entry.fact_date, "operation_type": ln.entry.operation_type,
+        "description": ln.entry.description, "status": ln.entry.status,
+        "source_type": ln.entry.source_type, "source_id": ln.entry.source_id,
+        "line_no": ln.line_no, "side": ln.side, "currency": ln.currency, "amount": ln.amount,
+        "amount_base": ln.amount_base, "fx_rate": ln.fx_rate,
+        "signed_base": sign * (ln.amount_base if ln.side == Side.DEBIT else -ln.amount_base),
+        **{f: getattr(ln, f) for f in ANALYTIC_FIELDS},
+    } for ln in page]
+    return {"total": total, "debit": debit, "credit": credit, "net": sign * (debit - credit), "rows": rows}

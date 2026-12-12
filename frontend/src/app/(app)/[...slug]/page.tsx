@@ -10,6 +10,10 @@ import { currentSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Страницы, параметр которых — не UUID. P-131: код отчёта; существует ли отчёт для роли, решает сервер. */
+const PARAM_PATTERNS: Record<string, RegExp> = { "P-131": /^[a-z][a-z0-9-]{1,40}$/ };
+
 // Страница модуля: рабочий экран, если он уже есть, иначе заглушка. Права проверяются на сервере при каждом запросе:
 // адрес, недоступный роли, отвечает так же, как несуществующий.
 export default async function ModulePage({ params }: { params: Promise<{ slug: string[] }> }) {
@@ -22,11 +26,12 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
   if (!page) notFound();
   const screen = SCREENS[page.id];
   if (screen) {
-    // Идентификатор объекта из адреса: только UUID, иначе страницы не существует.
+    // Идентификатор объекта из адреса: только UUID (для отчёта — код отчёта), иначе страницы не существует.
     const parts = page.route.split("/").filter(Boolean);
     const at = parts.findIndex((seg) => seg.startsWith(":"));
     const objectId = at >= 0 ? slug[at] ?? "" : "";
-    if (at >= 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(objectId)) notFound();
+    const pattern = PARAM_PATTERNS[page.id] ?? UUID;
+    if (at >= 0 && !pattern.test(objectId)) notFound();
     return <div data-testid="module-page" data-page-id={page.id}>{screen(objectId)}</div>;
   }
   const raw = await getLocale();

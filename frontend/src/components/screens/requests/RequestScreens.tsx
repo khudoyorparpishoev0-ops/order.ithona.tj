@@ -26,6 +26,8 @@ import { AdditionalApprovalPanel, CorrectionRequest, ReopenPanel, ReturnNote, Ve
 import { APPROVAL_STATUSES, BUDGET_ITEMS, DOC_TYPES, Metrics, PRIORITIES, StatusBadges, useLookup, type Category, type DocRow, type Payment, type Req } from "./shared";
 
 const enc = encodeURIComponent;
+// GET /payment-requests/{id}/supplier-refunds (backend/apps/requests/api/serializers.py: refund_out).
+interface Refund { id: string; amount: string; currency: string; received_on: string; received_by: string; comment: string; is_reversed: boolean }
 
 /** Таблица заявок: общая для списка, очередей и панелей. Какие заявки вернуть — решает сервер по роли. */
 export function RequestsTable({ rows, caption }: { rows: readonly Req[]; caption: string }) {
@@ -337,6 +339,7 @@ export function RequestCard({ id }: { id: string }) {
   const base = `/payment-requests/${enc(id)}`;
   const { state, reload } = useResource<Req>(`${base}?v=${version}`);
   const pays = useResource<{ results: Payment[] }>(`${base}/payments?v=${version}`);
+  const refunds = useResource<{ results: Refund[] }>(`${base}/supplier-refunds?v=${version}`);
   const { accounts } = useAccounts();
   const suppliers = useLookup("/suppliers/lookup");
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -474,6 +477,23 @@ export function RequestCard({ id }: { id: string }) {
                 )}
               </Loaded>
             </Card>
+
+            {refunds.state.phase === "ready" && refunds.state.data.results.length > 0 ? (
+              <Card title={t("req.refundList")}>
+                <div data-testid="refund-rows" data-count={refunds.state.data.results.length}>
+                  <Table
+                    caption={t("req.refundList")} rows={refunds.state.data.results} rowKey={(x) => x.id}
+                    columns={[
+                      { key: "d", header: t("req.date"), cell: (x) => formatDate(x.received_on, locale) },
+                      { key: "a", header: t("req.pay.amount"), numeric: true, cell: (x) => <span data-testid="refund-row" data-amount={x.amount}><Money value={x.amount} currency={x.currency} /></span> },
+                      { key: "c", header: t("req.comment"), cell: (x) => x.comment || "—" },
+                      // Возврат исправляется только сторно по утверждённой корректировке: запросить может директор или тот, кто провёл возврат.
+                      { key: "r", header: "", cell: (x) => (x.is_reversed ? <span data-testid="refund-reversed"><Badge tone="danger">{t("req.reversed")}</Badge></span> : !r.is_closed && (isCeo || (me !== null && x.received_by === me.id)) ? <CorrectionRequest requestId={r.id} kind="REFUND" operationId={x.id} testId={`correct-refund-${x.amount}`} /> : null) },
+                    ]}
+                  />
+                </div>
+              </Card>
+            ) : null}
 
             <DocumentsPanel r={r} canVerify={isCeo || role === "ACCOUNTANT"} correctorId={isCeo ? "*" : role === "ACCOUNTANT" || role === "CASHIER" ? me?.id ?? null : null} onChanged={refresh} version={version} />
             {canDoc ? (

@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { login, type RoleName } from "./helpers";
 
 const MENUS: Record<RoleName, { first: string; count: number; heading: string }> = {
-  CEO: { first: "Панель директора", count: 27, heading: "Панель директора" },
-  CASHIER: { first: "Панель кассира", count: 7, heading: "Панель кассира" },
-  ACCOUNTANT: { first: "Панель бухгалтера", count: 8, heading: "Панель бухгалтера" },
+  CEO: { first: "Панель директора", count: 29, heading: "Панель директора" },
+  CASHIER: { first: "Панель кассира", count: 8, heading: "Панель кассира" },
+  ACCOUNTANT: { first: "Панель бухгалтера", count: 9, heading: "Панель бухгалтера" },
   CHIEF_ENGINEER: { first: "Панель главного инженера", count: 2, heading: "Панель главного инженера" },
   REQUESTER: { first: "Мои заявки", count: 2, heading: "Мои заявки" },
 };

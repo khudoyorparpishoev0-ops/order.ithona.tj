@@ -1,6 +1,7 @@
 """Формирование, раскрытие и экспорт отчётов. Права — policies (404 для закрытой роли), данные — selectors."""
 import datetime as dt
 import hashlib
+import html
 import io
 from decimal import Decimal
 
@@ -145,10 +146,86 @@ def render_xlsx(data, *, company_name, user_name) -> bytes:
     return buf.getvalue()
 
 
-def export(code, raw_params, fmt, *, company_name, user_name) -> tuple[bytes, str]:
-    """Экспорт строится из того же словаря, что и экран: больше экрана он вернуть не может."""
+def _no_fetch(url, *args, **kwargs):
+    """PDF строится только из переданной строки: внешние и локальные ресурсы не загружаются."""
+    raise ValueError("resource loading is disabled")
+
+
+def _money(value: Decimal) -> str:
+    return f"{value:,.2f}".replace(",", "\u00a0")
+
+
+_PDF_CSS = """
+@page { size: A4 landscape; margin: 14mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt } }
+body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; color: #111 }
+h1 { font-size: 13pt; margin: 0 0 6pt }
+table { border-collapse: collapse; width: 100% }
+table.head { width: auto; margin-bottom: 8pt }
+table.head td { padding: 1pt 8pt 1pt 0; border: 0 }
+th, td { border-bottom: 0.4pt solid #999; padding: 3pt 4pt; text-align: left; vertical-align: top }
+td.num, th.num { text-align: right; white-space: nowrap }
+tr.SECTION td, tr.TOTAL td { font-weight: bold }
+p.note { font-size: 8pt; margin: 4pt 0 0 }
+"""
+
+
+def render_html(data, *, company_name, user_name) -> str:
+    """HTML печатной формы из того же словаря, что экран и Excel. Весь текст экранируется."""
+    e = lambda v: html.escape(str(v), quote=True)  # noqa: E731
+    period = data["params"]
+    head = [
+        ("Компания", company_name),
+        ("Период", f"{period['date_from']} — {period['date_to']}" if "date_from" in period else "на текущий момент"),
+        ("Сформирован (Душанбе)", data["generated_at"].strftime("%d.%m.%Y %H:%M")), ("Сформировал", user_name),
+        ("Гриф", "Конфиденциально" if data["confidential"] else "Для служебного пользования"),
+        ("Сверка с главной книгой", "сверено" if data["control"]["reconciled"] else "НЕ СВЕРЕНО"),
+    ]
+    out = ["<!DOCTYPE html><html lang=\"ru\"><head><meta charset=\"utf-8\">",
+           f"<title>{e(data['title'])}</title><style>{_PDF_CSS}</style></head><body>",
+           f"<h1>{e(data['title'])}</h1><table class=\"head\">"]
+    out += [f"<tr><td>{e(label)}</td><td>{e(value)}</td></tr>" for label, value in head]
+    out.append("</table><table><thead><tr><th>Показатель</th>")
+    for col in data["columns"]:
+        cls = " class=\"num\"" if col["type"] == "money" else ""
+        out.append(f"<th{cls}>{e(col['title'])}</th>")
+    out.append("</tr></thead><tbody>")
+    for row in data["rows"]:
+        kind = row["kind"] if row["kind"] in ("LINE", "SECTION", "TOTAL") else "LINE"
+        out.append(f"<tr class=\"{kind}\"><td>{e(row['label'])}</td>")
+        for col in data["columns"]:
+            value = row["cells"].get(col["key"])
+            if value is None:
+                out.append("<td></td>")
+            elif col["type"] == "money" and isinstance(value, Decimal):
+                out.append(f"<td class=\"num\">{e(_money(value))}</td>")
+            else:
+                out.append(f"<td>{e(value)}</td>")
+        out.append("</tr>")
+    out.append("</tbody></table>")
+    for key, value in data["params"].items():
+        out.append(f"<p class=\"note\">{e(key)}: {e(value)}</p>")
+    out += [f"<p class=\"note\">{e(NOTE_TEXT.get(note, note))}</p>" for note in data["notes"]]
+    out.append("</body></html>")
+    return "".join(out)
+
+
+def render_pdf(data, *, company_name, user_name) -> bytes:
+    from weasyprint import HTML  # тяжёлый импорт — только при экспорте
+
+    return HTML(string=render_html(data, company_name=company_name, user_name=user_name),
+                url_fetcher=_no_fetch).write_pdf()
+
+
+RENDERERS = {"XLSX": (render_xlsx, "xlsx"), "PDF": (render_pdf, "pdf")}
+
+
+def export(code, raw_params, fmt, *, company_name, user_name) -> tuple[bytes, str, str]:
+    """Экспорт строится из того же словаря, что и экран: больше экрана он вернуть не может.
+    Возвращает (содержимое, имя файла, формат)."""
     report = _report_or_404(code)
-    if str(fmt).upper() not in policies.EXPORT_FORMATS:
+    fmt = str(fmt).upper()
+    if fmt not in policies.EXPORT_FORMATS or fmt not in RENDERERS:
         raise DomainError("format_not_supported", "Формат экспорта не поддерживается", status=400)
     params = parse_params(raw_params)
     data = selectors.BUILDERS[code](params)
@@ -156,8 +233,9 @@ def export(code, raw_params, fmt, *, company_name, user_name) -> tuple[bytes, st
     if not data["control"]["reconciled"]:
         raise DomainError("report_not_reconciled", "Отчёт не сверен с главной книгой и не экспортируется",
                           status=409)
-    content = render_xlsx(data, company_name=company_name, user_name=user_name)
+    render, ext = RENDERERS[fmt]
+    content = render(data, company_name=company_name, user_name=user_name)
     audit.record("reports.exported", object_type="report", object_id=code,
-                 data={"format": "XLSX", "params": _plain(data["params"]), "rows": len(data["rows"]),
+                 data={"format": fmt, "params": _plain(data["params"]), "rows": len(data["rows"]),
                        "sha256": hashlib.sha256(content).hexdigest(), "confidential": report.confidential})
-    return content, f"{code}_{params['date_from']}_{params['date_to']}.xlsx"
+    return content, f"{code}_{params['date_from']}_{params['date_to']}.{ext}", fmt

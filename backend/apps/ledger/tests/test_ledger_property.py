@@ -37,6 +37,11 @@ operation = st.tuples(st.sampled_from(PAIRS), amounts, st.sampled_from(["TJS", "
 def test_l07_ledger_always_balanced(db, ops):
     company = make_company(f"ООО «Свойство {uid()}»")
     ceo = make_user(company, "CEO", email=f"ceo-{uid()}@example.test")
+    with company_context(company.pk, ceo.pk, "CEO"):  # команды идут в контексте своей компании (RLS)
+        _run_and_check(company, ceo, ops)
+
+
+def _run_and_check(company, ceo, ops):
     posted = []
     for (debit, credit), amount, currency, rate, splits, do_reverse in ops:
         # дебет одной строкой, кредит — несколькими частями (проверка округлений)

@@ -745,6 +745,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
 # Выплаты со счёта, не являющиеся оплатой поставщику (та идёт через pay_from_account и 1210).
 PAYOUT_OPS = frozenset({
     "CUST_REFUND_ADV", "CUST_REFUND_REV", "TAX_PAY", "BANK_FEE", "PAYROLL_PAY", "PAYROLL_ADVANCE",
+    "PAYROLL_WITHHOLD_ACCOUNTABLE",  # №84: Дт 2030 / Кт 1100 (ACCOUNTING_RULES §9)
     "LOAN_PRINCIPAL_PAY", "LOAN_INTEREST_PAY", "OWNER_LOAN_REPAY", "DIR_INVEST_RETURN", "DIR_PERSONAL_EXPENSE",
     "DIR_SALARY_PAY", "DIR_SETTLE_OUT",
 })

@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from apps.core.api_helpers import get_or_404, idempotency_key, method_roles, roles_or_404
 from apps.payroll import selectors, services
-from apps.payroll.models import PayrollAdvance
+from apps.payroll.models import PayrollAdvance, PayrollSheetEvent, PayrollWithholding
 
 MONEY = {"max_digits": 20, "decimal_places": 2}
 SCHEMES = ["FIXED_MONTHLY", "DAILY_RATE", "PIECEWORK", "COMBINED"]
@@ -108,8 +108,9 @@ def rate_out(r) -> dict:
 
 
 class CorrectionIn(serializers.Serializer):
-    kind = serializers.ChoiceField(choices=["PAYOUT", "ACCRUAL"])
+    kind = serializers.ChoiceField(choices=["PAYOUT", "ACCRUAL", "WITHHOLDING"])
     payout_id = serializers.UUIDField(required=False)
+    withholding_id = serializers.UUIDField(required=False)
     reason = serializers.CharField()
 
 
@@ -148,7 +149,10 @@ def sheet_out(sheet, with_lines=True, skipped=None) -> dict:
            "status": sheet.status, "created_by": str(sheet.created_by_id), "submitted_at": sheet.submitted_at,
            "approved_at": sheet.approved_at, "return_comment": sheet.return_comment,
            "budget_overrun": sheet.budget_overrun, "accrual_round": sheet.accrual_round,
-           "is_confidential": sheet.is_confidential,
+           "is_confidential": sheet.is_confidential, "is_preliminary": sheet.is_preliminary,
+           "final_approval_blockers": (services.final_approval_blockers(sheet)
+                                       if sheet.status in ("DRAFT", "SUBMITTED") else []),
+           "withheld_total": money(sum((ln.withheld for ln in lines), services.ZERO)),
            "accrued_total": money(sum((ln.accrued + ln.bonus for ln in lines), services.ZERO)),
            "to_pay_total": money(sum((ln.to_pay for ln in lines), services.ZERO)),
            "paid_total": money(sum((ln.paid for ln in lines), services.ZERO)),
@@ -319,6 +323,7 @@ class CorrectionsView(APIView):
         key = idempotency_key(request)
         data = _valid(CorrectionIn, request)
         adj = services.request_correction(pk, kind=data["kind"], payout_id=data.get("payout_id"),
+                                          withholding_id=data.get("withholding_id"),
                                           reason=data["reason"], idempotency_key=key)
         return Response({"adjustment_id": str(adj.pk), "number": adj.number, "status": adj.status}, status=201)
 
@@ -349,3 +354,109 @@ class DebtsView(APIView):
             {"employee_id": str(r["employee_id"]), "full_name": r["full_name"], "debt": money(r["debt"]),
              "sheets": [{"sheet_id": str(s["sheet_id"]), "number": s["number"], "period": s["period"],
                          "debt": money(s["debt"])} for s in r["sheets"]]} for r in rows]})
+
+
+class SheetRefreshView(APIView):
+    """Пересчёт предварительной ведомости по текущим табелям и ставкам (№83)."""
+    permission_classes = [roles_or_404(*STAFF)]
+
+    def post(self, request, pk):
+        idempotency_key(request)
+        get_or_404(selectors.visible_sheets(), pk)
+        return Response(sheet_out(services.refresh_sheet(pk)[0]))
+
+
+class SheetHistoryView(APIView):
+    """История изменений и утверждений ведомости (№83)."""
+    permission_classes = [roles_or_404(*STAFF)]
+
+    def get(self, request, pk):
+        sheet = get_or_404(selectors.visible_sheets(), pk)
+        return Response({"results": [
+            {"id": str(e.pk), "action": e.action, "actor_id": str(e.actor_id) if e.actor_id else None,
+             "data": e.data, "created_at": e.created_at}
+            for e in PayrollSheetEvent.objects.filter(sheet=sheet).order_by("created_at", "pk")]})
+
+
+class AccountableDebtView(APIView):
+    """Долг сотрудника по подотчёту — основание для запроса удержания (№84)."""
+    permission_classes = [roles_or_404(*STAFF)]
+
+    def get(self, request, pk):
+        rows = services.accountable_debt(pk)
+        return Response({"employee_id": str(pk), "results": [{**r, "amount": money(r["amount"])} for r in rows],
+                         "total": money(sum((r["amount"] for r in rows), services.ZERO))})
+
+
+class SettingsIn(serializers.Serializer):
+    withholding_limit_percent = serializers.DecimalField(max_digits=5, decimal_places=2, allow_null=True)
+    reason = serializers.CharField()
+
+
+def settings_out(row) -> dict:
+    limit = row.withholding_limit_percent if row else None
+    return {"withholding_limit_percent": None if limit is None else f"{limit:.2f}",
+            "updated_by": str(row.updated_by_id) if row and row.updated_by_id else None,
+            "updated_at": row.updated_at if row else None}
+
+
+class PayrollSettingsView(APIView):
+    permission_classes = [method_roles({"GET": STAFF, "PUT": ("CEO",)})]
+
+    def get(self, request):
+        return Response(settings_out(services.settings_row()))
+
+    def put(self, request):
+        data = _valid(SettingsIn, request)
+        return Response(settings_out(services.set_withholding_limit(data["withholding_limit_percent"],
+                                                                    data["reason"])))
+
+
+class WithholdingIn(serializers.Serializer):
+    employee_id = serializers.UUIDField()
+    payment_request_id = serializers.UUIDField()
+    amount = serializers.DecimalField(max_digits=20, decimal_places=2)
+    basis = serializers.CharField()
+    file_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True)
+
+
+def withholding_out(w) -> dict:
+    return {"id": str(w.pk), "sheet_id": str(w.sheet_id), "employee_id": str(w.employee_id),
+            "payment_request_id": str(w.payment_request_id), "amount": money(w.amount), "basis": w.basis,
+            "file_ids": [str(f) for f in w.file_ids], "status": w.status, "requested_by": str(w.requested_by_id),
+            "decided_by": str(w.decided_by_id) if w.decided_by_id else None, "decided_at": w.decided_at,
+            "decision_comment": w.decision_comment, "journal_entry_id": str(w.entry_id) if w.entry_id else None,
+            "reversal_entry_id": str(w.reversal_entry_id) if w.reversal_entry_id else None,
+            "created_at": w.created_at}
+
+
+class SheetWithholdingsView(APIView):
+    permission_classes = [roles_or_404(*STAFF)]
+
+    def get(self, request, pk):
+        sheet = get_or_404(selectors.visible_sheets(), pk)
+        return Response({"results": [withholding_out(w) for w in
+                                     PayrollWithholding.objects.filter(sheet=sheet).order_by("created_at")]})
+
+    def post(self, request, pk):
+        key = idempotency_key(request)
+        get_or_404(selectors.visible_sheets(), pk)
+        w, created = services.request_withholding(pk, _valid(WithholdingIn, request), key)
+        return Response(withholding_out(w), status=201 if created else 200)
+
+
+class ReasonIn(serializers.Serializer):
+    reason = serializers.CharField()
+
+
+class WithholdingDecisionView(APIView):
+    permission_classes = [roles_or_404("CEO")]
+
+    def post(self, request, pk, action):
+        idempotency_key(request)
+        if action == "approve":
+            comment = request.data.get("comment", "") if hasattr(request.data, "get") else ""
+            w = services.approve_withholding(pk, comment)
+        else:
+            w = services.reject_withholding(pk, _valid(ReasonIn, request)["reason"])
+        return Response(withholding_out(w))

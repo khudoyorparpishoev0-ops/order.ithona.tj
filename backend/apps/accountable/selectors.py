@@ -71,13 +71,21 @@ def _parts(request_id, account_id) -> dict:
         "paid": request_selectors.paid_from_account(request_id, account_id),
         "refunds": request_selectors.refunded_to_account(request_id, account_id),
         "returned": _sum(returns.exclude(status=MoveStatus.CANCELLED)),
+        "withheld": _withheld(request_id, account_id),
     }
+
+
+def _withheld(request_id, account_id) -> Decimal:
+    """№84: долг по заявке, погашенный утверждённым CEO удержанием из зарплаты (Кт 1100)."""
+    from apps.payroll import services as payroll_services
+
+    return payroll_services.withheld_on(request_id, account_id)
 
 
 def in_hand(request_id, account_id) -> Decimal:
     """Сколько денег по заявке сейчас на руках у сотрудника (включая возврат поставщика)."""
     p = _parts(request_id, account_id)
-    return p["received"] - p["paid"] + p["refunds"] - p["returned"]
+    return p["received"] - p["paid"] + p["refunds"] - p["returned"] - p["withheld"]
 
 
 def must_return(request_id, account_id) -> Decimal:
@@ -90,7 +98,7 @@ def available_for_payment(req, account_id) -> Decimal:
     """Доступно для оплаты из подотчёта по этой заявке: выданное по ней минус оплаченное и сданное.
     Деньги, возвращённые поставщиком, и деньги других заявок сюда не входят."""
     p = _parts(req.pk, account_id)
-    own = p["received"] - p["paid"] - max(p["returned"] - p["refunds"], ZERO)
+    own = p["received"] - p["paid"] - max(p["returned"] - p["refunds"], ZERO) - p["withheld"]
     return max(min(own, in_hand(req.pk, account_id)), ZERO)
 
 
@@ -155,7 +163,7 @@ def employee_card(employee_id) -> list[dict]:
         row = rows.setdefault(currency, {"currency": currency, "received": ZERO, "paid": ZERO,
                                          "supplier_refunds": ZERO, "returned": ZERO, "balance": ZERO,
                                          "must_return_to_cash": ZERO, "overdue": ZERO})
-        balance = p["received"] - p["paid"] + p["refunds"] - p["returned"]
+        balance = p["received"] - p["paid"] + p["refunds"] - p["returned"] - p["withheld"]
         row["received"] += p["received"]
         row["paid"] += p["paid"]
         row["supplier_refunds"] += p["refunds"]

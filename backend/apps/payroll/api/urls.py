@@ -21,6 +21,13 @@ urlpatterns = [
     path("payroll-sheets/<uuid:pk>/return", views.SheetActionView.as_view(), {"action": "return"}),
     path("payroll-sheets/<uuid:pk>/payouts", views.PayoutsView.as_view()),
     path("payroll-sheets/<uuid:pk>/corrections", views.CorrectionsView.as_view()),
+    path("payroll-sheets/<uuid:pk>/refresh", views.SheetRefreshView.as_view()),
+    path("payroll-sheets/<uuid:pk>/history", views.SheetHistoryView.as_view()),
+    path("payroll-sheets/<uuid:pk>/withholdings", views.SheetWithholdingsView.as_view()),
+    path("payroll-withholdings/<uuid:pk>/approve", views.WithholdingDecisionView.as_view(), {"action": "approve"}),
+    path("payroll-withholdings/<uuid:pk>/reject", views.WithholdingDecisionView.as_view(), {"action": "reject"}),
+    path("employees/<uuid:pk>/accountable-debt", views.AccountableDebtView.as_view()),
+    path("payroll-settings", views.PayrollSettingsView.as_view()),
     path("salary-advances", views.AdvancesView.as_view()),
     path("payroll/debts", views.DebtsView.as_view()),
 ]

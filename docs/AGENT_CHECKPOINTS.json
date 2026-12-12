@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-12T01:00:48+00:00",
- "integration_head": "31d63ed",
+ "generated": "2026-12-12T01:02:48+00:00",
+ "integration_head": "47335be",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
@@ -98,8 +98,8 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "1982512",
-   "head_subject": "Волна 6: source_type в receive_to_account, step-up на ввод курса, сверка матрицы проводок T1 с кодом",
+   "head": "ac27c11",
+   "head_subject": "Backend 562 passed (563 under app role); accept payables; payroll in review",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
@@ -146,8 +146,8 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "1a64452",
-   "head_subject": "payroll: employees, rate history, timesheets, sheets, accrual and payout (T-23, T-24)",
+   "head": "ac27c11",
+   "head_subject": "Backend 562 passed (563 under app role); accept payables; payroll in review",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",

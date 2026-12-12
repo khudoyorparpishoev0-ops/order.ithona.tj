@@ -725,7 +725,8 @@ AI **не имеет** доступа к командам этого разде�
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/customer-receipts` ; `/customer-receipts/{id}` | список / карточка |
-| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `PARTIAL`, `STAGE`, `FINAL` — канон §9.7; `REFUND` присваивается только командой `/customer-refunds`), `amount`, `currency`, `fx_rate?`, `money_account_id` — счёт зачисления вида `CEO_ON_HAND` (наличные получил директор — v0.2, канон §9.1), `HOME_CASH`, `OFFICE_CASH` или `BANK`; `method` (`CASH`, `BANK`), `received_at`. Аванс: Дт деньги Кт 2020 — обязательство, не доход |
+| POST | `/customer-receipts` **$** | регистрация: `customer_id`, `project_id`, `contract_id`, `stage_id?`, `kind` (`ADVANCE`, `PARTIAL`, `STAGE`, `FINAL` — канон §9.7; `REFUND` присваивается только командой `/customer-refunds`), `amount`, `currency`, `fx_rate?`, `money_account_id` — счёт зачисления вида `CEO_ON_HAND` (наличные получил директор — v0.2, канон §9.1), `HOME_CASH`, `OFFICE_CASH` или `BANK`; `method` (`CASH`, `BANK`), `received_at`. Аванс: Дт деньги Кт 2020 — обязательство, не доход. **№82:** `allocations[] {target: RECEIVABLE|ADVANCE, contract_id, work_acceptance_id?, amount}` — сумма равна `amount`; при открытом долге без распределения `422 allocation_required`; `contract_id` необязателен, если есть `allocations`; прочие коды: `allocation_sum_mismatch`, `allocation_exceeds_receivable`, `kind_mismatch`, `invalid_allocation`, `fx_receivable_payment_unsupported` |
+| GET | `/customer-receipts/allocation-summary?customer_id=&currency=` | сводка перед регистрацией (№82): договоры, дебиторка, открытые приёмки, сальдо авансов, `allocation_required` | **CEO** |
 | POST | `/customer-refunds` **$ ⚑** | возврат заказчику |
 | GET | `/work-acceptances` ; `/work-acceptances/{id}` | приёмки работ (v0.2) |
 | POST | `/work-acceptances` **$ ⚑** | приёмка работ (v0.2, канон §9.7): `contract_id` (обязателен), `stage_id?`, `amount`, `accepted_on`, `document_id?` (акт выполненных работ), `comment`. Проводка Дт 1200 Кт 4010 — единственный источник выручки. **Автозачёт аванса:** в той же транзакции доступный аванс по договору зачитывается в счёт принятых работ (Дт 2020 Кт 1200) в пределах суммы приёмки и доли зачёта из договора; ответ содержит `advance_offset_amount`, `receivable_after` |
@@ -796,6 +797,15 @@ AI **не имеет** доступа к командам этого разде�
 | POST | `/salary-advances` **$** | аванс сотруднику по утверждённой заявке (Дт 1220) | ACC, CSH, CEO |
 | GET | `/payroll-sheets/{id}/ai-checks` | результаты AI-05 | ACC, CEO |
 | GET | `/payroll/debts` | задолженность по зарплате по сотрудникам | CEO, ACC |
+| POST | `/payroll-sheets/{id}/refresh` | пересчёт черновика по текущим табелям и ставкам (№83) | ACC, CEO |
+| GET | `/payroll-sheets/{id}/history` | история изменений и утверждений ведомости (№83) | ACC, CEO |
+| GET | `/payroll-settings` ; PUT | предел удержания `withholding_limit_percent` (NULL = не задан), PUT: `withholding_limit_percent`, `reason` (№84) | чтение ACC, CEO; запись **CEO** |
+| GET | `/employees/{id}/accountable-debt` | долг сотрудника по подотчёту по заявкам (TJS) (№84) | ACC, CEO |
+| GET | `/payroll-sheets/{id}/withholdings` ; POST **$** | удержания по ведомости; запрос: `employee_id`, `payment_request_id`, `amount`, `basis`, `file_ids[]` (обязательно) (№84) | ACC, CEO |
+| POST | `/payroll-withholdings/{id}/approve` **$ ⚑** | утверждение: Дт 2030 / Кт 1100 (`PAYROLL_DEDUCT`); `422 withholding_exceeds_limit` с `details` (`accountable_debt`, `salary_due`, `legal_limit`); `409 withholding_limit_not_configured` | **CEO** |
+| POST | `/payroll-withholdings/{id}/reject` | отказ: `reason` | **CEO** |
+
+Ведомость в ответе: `is_preliminary`, `final_approval_blockers[]`, `withheld_total`. `POST /payroll-sheets/{id}/approve` → `409 final_approval_blocked` с `details.reasons` (`period_not_finished`, `timesheets_not_accepted`, `sheet_outdated`). `POST /payroll-sheets/{id}/corrections` принимает `kind=WITHHOLDING` + `withholding_id` (только CEO).
 
 Статусы ведомости: `DRAFT`, `SUBMITTED`, `APPROVED`, `PARTIALLY_PAID`, `PAID`. Зарплата директора в этих ответах для `ACC` отсутствует (ведётся в `director`).
 Повторная выплата сверх начисленного по строке → `422 payout_exceeds_accrued`.

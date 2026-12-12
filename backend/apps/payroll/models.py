@@ -137,6 +137,9 @@ class PayrollSheet(CompanyScopedModel):
     budget_overrun = models.BooleanField(default=False)
     # Номер круга начисления: растёт при отмене начисления корректировкой, входит в ключи проводок.
     accrual_round = models.PositiveIntegerField(default=0)
+    # Решение №83: ведомость, сформированная до окончания месяца, — предварительная (не начисление, проводок нет);
+    # окончательно утверждается после окончания периода и принятия табелей, по пересчитанным данным.
+    is_preliminary = models.BooleanField(default=False)
     is_confidential = models.BooleanField(default=False)
     idempotency_key = models.CharField(max_length=128)
 
@@ -166,6 +169,7 @@ class PayrollLine(CompanyScopedModel):
     deduction_kind = models.CharField(max_length=12, choices=DeductionKind.choices, blank=True)
     deduction_reason = models.CharField(max_length=255, blank=True)
     advance_offset = MoneyField(default=ZERO)  # зачтён аванс 1220
+    withheld = MoneyField(default=ZERO)        # №84: утверждённое CEO удержание долга по подотчёту (Кт 1100)
     paid = MoneyField(default=ZERO)
     is_confidential = models.BooleanField(default=False)
 
@@ -177,19 +181,19 @@ class PayrollLine(CompanyScopedModel):
             models.UniqueConstraint(fields=["company", "employee", "period"], name="payroll_line_period_unique"),
             models.CheckConstraint(
                 condition=models.Q(accrued__gte=0, bonus__gte=0, deduction__gte=0, advance_offset__gte=0,
-                                   paid__gte=0),
+                                   withheld__gte=0, paid__gte=0),
                 name="payroll_line_non_negative"),
             # Выплата и удержания не могут превысить начисленное — защита от повторной выплаты на уровне БД.
             models.CheckConstraint(
                 condition=models.Q(accrued__gte=models.F("deduction") + models.F("advance_offset")
-                                   + models.F("paid") - models.F("bonus")),
+                                   + models.F("withheld") + models.F("paid") - models.F("bonus")),
                 name="payroll_line_not_overpaid"),
         ]
 
     @property
     def to_pay(self) -> Decimal:
         """К выплате после удержаний и зачёта аванса."""
-        return self.accrued + self.bonus - self.deduction - self.advance_offset
+        return self.accrued + self.bonus - self.deduction - self.advance_offset - self.withheld
 
     @property
     def debt(self) -> Decimal:
@@ -308,3 +312,77 @@ class TimesheetImport(CompanyScopedModel):
         db_table = "payroll_timesheet_import"
         constraints = [models.UniqueConstraint(fields=["company", "file_sha256"],
                                                name="payroll_ts_import_file_unique")]
+
+
+class PayrollSheetEvent(CompanyScopedModel):
+    """История изменений и утверждений ведомости (№83). Видна тем же ролям, что и ведомость; неизменяема."""
+
+    sheet = models.ForeignKey(PayrollSheet, on_delete=models.PROTECT, related_name="events")
+    action = models.CharField(max_length=64)
+    actor = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    data = models.JSONField(default=dict)
+    is_confidential = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_sheet_event"
+        ordering = ["created_at", "id"]
+
+
+class PayrollSettings(CompanyScopedModel):
+    """Настройки зарплаты компании. Меняет только CEO (и в БД), изменение — в журнале аудита.
+    `withholding_limit_percent` — законодательный предел удержания из зарплаты, % от начисленного за месяц.
+    Значение вводит CEO после юридической проверки норм РТ; пока не задано, удержание недоступно (№84)."""
+
+    withholding_limit_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    updated_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_settings"
+        constraints = [
+            models.UniqueConstraint(fields=["company"], name="payroll_settings_one_per_company"),
+            models.CheckConstraint(condition=models.Q(withholding_limit_percent__isnull=True)
+                                   | models.Q(withholding_limit_percent__gt=0, withholding_limit_percent__lte=100),
+                                   name="payroll_withholding_limit_range"),
+        ]
+
+
+class WithholdingStatus(models.TextChoices):
+    REQUESTED = "REQUESTED", "Запрошено"
+    APPROVED = "APPROVED", "Утверждено и проведено"
+    REJECTED = "REJECTED", "Отклонено"
+    REVERSED = "REVERSED", "Сторнировано"
+
+
+class PayrollWithholding(CompanyScopedModel):
+    """Удержание долга по подотчёту из зарплаты (№84): только индивидуальным решением CEO, с основанием и
+    документом. Одна проводка Дт 2030 / Кт 1100 гасит и задолженность по зарплате, и долг по подотчёту."""
+
+    sheet = models.ForeignKey(PayrollSheet, on_delete=models.PROTECT, related_name="withholdings")
+    line = models.ForeignKey(PayrollLine, on_delete=models.PROTECT, related_name="withholdings")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="+")
+    payment_request = models.ForeignKey("requests.PaymentRequest", on_delete=models.PROTECT, related_name="+")
+    money_account_id = models.UUIDField()  # подотчётный счёт сотрудника (1100)
+    amount = MoneyField()
+    basis = models.TextField()
+    file_ids = models.JSONField(default=list)
+    file_hashes = models.JSONField(default=list)
+    status = models.CharField(max_length=10, choices=WithholdingStatus.choices, default=WithholdingStatus.REQUESTED)
+    requested_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_comment = models.TextField(blank=True)
+    entry = models.ForeignKey("ledger.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
+    reversal_entry = models.ForeignKey("ledger.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
+    is_confidential = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    idempotency_key = models.CharField(max_length=128)
+
+    class Meta:
+        db_table = "payroll_withholding"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "idempotency_key"], name="payroll_withholding_idem_unique"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="payroll_withholding_positive"),
+        ]

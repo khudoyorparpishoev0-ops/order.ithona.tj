@@ -12,6 +12,7 @@ from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -38,7 +39,10 @@ from .models import (
     PayrollLineProject,
     PayrollPayout,
     PayrollPayoutReversal,
+    PayrollSettings,
     PayrollSheet,
+    PayrollSheetEvent,
+    PayrollWithholding,
     Timesheet,
     TimesheetImport,
     TimesheetLine,
@@ -99,8 +103,17 @@ def _period_end(period: dt.date) -> dt.date:
     return period.replace(day=calendar.monthrange(period.year, period.month)[1])
 
 
+def _event(sheet, action, actor_id, data):
+    """История ведомости (№83): каждое изменение и решение — неизменяемая запись, видимая с ведомостью."""
+    PayrollSheetEvent.unscoped.create(company_id=sheet.company_id, sheet_id=sheet.pk, action=action,
+                                      actor_id=actor_id, data=data, is_confidential=sheet.is_confidential)
+
+
 def _audit(action, obj_type, obj, **data):
-    audit.record(action, object_type=obj_type, object_id=obj.pk, data={k: str(v) for k, v in data.items()})
+    payload = {k: str(v) for k, v in data.items()}
+    audit.record(action, object_type=obj_type, object_id=obj.pk, data=payload)
+    if obj_type == "payroll_sheet" and current_user_id():
+        _event(obj, action, current_user_id(), payload)
 
 
 # ---------------------------------------------------------------- сотрудники и ставки
@@ -296,25 +309,12 @@ def _sheet(sheet_id, *, for_payout=False):
     return sheet
 
 
-@transaction.atomic
-def create_sheet(data: dict, idempotency_key: str):
-    """Формирует ведомость: офис — по окладам, производство — по принятым табелям и ставке на дату работы.
-
-    Возвращает (ведомость, создана, пропущенные): сотрудники без ставки или с неподдерживаемым способом оплаты
-    в ведомость не попадают и перечисляются явно.
-    """
-    _require("ACCOUNTANT", "CEO")
-    found = PayrollSheet.objects.filter(idempotency_key=idempotency_key).first()
-    if found:
-        return found, False, []
-    period, scope = _period(data["period"]), data["scope"]
-    confidential = bool(data.get("confidential", False))
-    if confidential and current_role() != "CEO":
-        raise not_found()
-    company_id = current_company_id()
+def _compute_rows(period, scope, confidential, sheet=None):
+    """Расчёт строк ведомости: офис — по окладам, производство — по табелям и ставке на дату работы.
+    Возвращает (rows, skipped, timesheets); rows: (сотрудник, дни, начислено, {проект: (дни, сумма)})."""
     end = _period_end(period)
     skipped, rows = [], []  # rows: (employee, days, accrued, {project_id: (days, amount)})
-    taken = set(PayrollLine.objects.filter(period=period).values_list("employee_id", flat=True))
+    taken = set(PayrollLine.objects.filter(period=period).exclude(sheet=sheet).values_list("employee_id", flat=True))
     employees = Employee.objects.filter(department=scope, is_active=True, is_confidential=confidential)
     timesheets = []
     if scope == "OFFICE":
@@ -335,8 +335,10 @@ def create_sheet(data: dict, idempotency_key: str):
     else:
         if confidential:
             raise err("not_supported", "Конфиденциальная ведомость формируется только по офису")
-        timesheets = list(Timesheet.objects.select_for_update().filter(period=period, status="ACCEPTED",
-                                                                       sheet__isnull=True))
+        # №83: предварительная ведомость считается и по переданным табелям; окончательная — только по принятым
+        # (проверяет approve_sheet). Табель другой ведомости повторно не используется.
+        timesheets = list(Timesheet.objects.select_for_update().filter(
+            Q(sheet__isnull=True) | Q(sheet=sheet), period=period, status__in=("SUBMITTED", "ACCEPTED")))
         by_emp = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))
         emp_map = {e.pk: e for e in employees}
         bad = {}
@@ -364,11 +366,33 @@ def create_sheet(data: dict, idempotency_key: str):
         for emp_id, projects in by_emp.items():
             rows.append((emp_map[emp_id], sum(c[0] for c in projects.values()),
                          sum(c[1] for c in projects.values()), {p: tuple(c) for p, c in projects.items()}))
+    return rows, skipped, timesheets
+
+
+@transaction.atomic
+def create_sheet(data: dict, idempotency_key: str):
+    """Формирует ведомость: офис — по окладам, производство — по принятым табелям и ставке на дату работы.
+
+    Возвращает (ведомость, создана, пропущенные): сотрудники без ставки или с неподдерживаемым способом оплаты
+    в ведомость не попадают и перечисляются явно.
+    """
+    _require("ACCOUNTANT", "CEO")
+    found = PayrollSheet.objects.filter(idempotency_key=idempotency_key).first()
+    if found:
+        return found, False, []
+    period, scope = _period(data["period"]), data["scope"]
+    confidential = bool(data.get("confidential", False))
+    if confidential and current_role() != "CEO":
+        raise not_found()
+    company_id = current_company_id()
+    end = _period_end(period)
+    rows, skipped, timesheets = _compute_rows(period, scope, confidential)
     if not rows:
         raise err("nothing_to_accrue", "Нет начислений за период: нет принятых табелей или ставок")
     sheet = PayrollSheet.objects.create(
         company_id=company_id, number=next_number("payroll_sheet"), period=period, scope=scope,
-        is_confidential=confidential, created_by_id=current_user_id(), idempotency_key=idempotency_key)
+        is_preliminary=business_today() <= end, is_confidential=confidential, created_by_id=current_user_id(),
+        idempotency_key=idempotency_key)
     try:
         with transaction.atomic():
             for emp, days, accrued, projects in rows:
@@ -383,8 +407,91 @@ def create_sheet(data: dict, idempotency_key: str):
     for ts in timesheets:
         ts.sheet = sheet
         ts.save(update_fields=["sheet"])
-    _audit("payroll.sheet_created", "payroll_sheet", sheet, period=period, scope=scope, lines=len(rows))
+    _audit("payroll.sheet_created", "payroll_sheet", sheet, period=period, scope=scope, lines=len(rows),
+           preliminary=sheet.is_preliminary)
     return sheet, True, skipped
+
+
+def _line_snapshot(lines):
+    return sorted((str(ln.employee_id), f"{ln.days:.2f}", f"{ln.accrued:.2f}",
+                   tuple(sorted((str(p.project_id), f"{p.days:.2f}", f"{p.amount:.2f}") for p in ln.projects.all())))
+                  for ln in lines)
+
+
+def _rows_snapshot(rows):
+    return sorted((str(emp.pk), f"{days:.2f}", f"{accrued:.2f}",
+                   tuple(sorted((str(pid), f"{d:.2f}", f"{a:.2f}") for pid, (d, a) in projects.items())))
+                  for emp, days, accrued, projects in rows)
+
+
+@transaction.atomic
+def refresh_sheet(sheet_id):
+    """Пересчёт черновика ведомости по текущим табелям и ставкам (№83): предварительная ведомость перед
+    окончательным утверждением приводится к фактическому табелю. Премии и удержания строк сохраняются."""
+    _require("ACCOUNTANT", "CEO")
+    sheet = _sheet(sheet_id)
+    if sheet.status != "DRAFT":
+        raise err("sheet_locked", "Пересчитывается только черновик ведомости", 409)
+    company_id = sheet.company_id
+    rows, skipped, timesheets = _compute_rows(sheet.period, sheet.scope, sheet.is_confidential, sheet)
+    if not rows:
+        raise err("nothing_to_accrue", "Нет начислений за период: нет табелей или ставок")
+    before = _line_snapshot(sheet.lines.prefetch_related("projects"))
+    keep = {ln.employee_id: ln for ln in sheet.lines.select_for_update()}
+    fresh = {emp.pk for emp, *_ in rows}
+    for emp_id, ln in keep.items():
+        if emp_id not in fresh:
+            if ln.bonus > 0 or ln.deduction > 0:
+                raise err("line_has_adjustments", "У сотрудника, выбывшего из расчёта, есть премия или удержание: "
+                                                  "обнулите их перед пересчётом", 409)
+            ln.projects.all().delete()
+            ln.delete()
+    try:
+        with transaction.atomic():
+            for emp, days, accrued, projects in rows:
+                ln = keep.get(emp.pk)
+                if ln is None:
+                    ln = PayrollLine.objects.create(
+                        company_id=company_id, sheet=sheet, employee=emp, period=sheet.period,
+                        pay_scheme=emp.pay_scheme, days=days, accrued=accrued, is_confidential=sheet.is_confidential)
+                else:
+                    if ln.deduction > accrued + ln.bonus:
+                        raise err("deduction_exceeds_accrued", "Удержание больше пересчитанного начисления")
+                    ln.days, ln.accrued, ln.pay_scheme = days, accrued, emp.pay_scheme
+                    ln.save(update_fields=["days", "accrued", "pay_scheme"])
+                    ln.projects.all().delete()
+                PayrollLineProject.objects.bulk_create([
+                    PayrollLineProject(company_id=company_id, line=ln, project_id=pid, days=d, amount=a,
+                                       is_confidential=sheet.is_confidential) for pid, (d, a) in projects.items()])
+    except IntegrityError as exc:
+        raise err("already_accrued", "Сотруднику уже начислено за этот период", 409) from exc
+    Timesheet.objects.filter(sheet=sheet).exclude(pk__in=[t.pk for t in timesheets]).update(sheet=None)
+    for ts in timesheets:
+        if ts.sheet_id != sheet.pk:
+            ts.sheet = sheet
+            ts.save(update_fields=["sheet"])
+    sheet.is_preliminary = business_today() <= _period_end(sheet.period)
+    sheet.save(update_fields=["is_preliminary"])
+    after = _line_snapshot(sheet.lines.prefetch_related("projects"))
+    _audit("payroll.sheet_refreshed", "payroll_sheet", sheet, changed=before != after, lines=len(rows),
+           preliminary=sheet.is_preliminary)
+    return sheet, skipped
+
+
+def final_approval_blockers(sheet) -> list[str]:
+    """Почему ведомость нельзя утвердить окончательно (№83): период не окончен, табели не приняты,
+    строки не соответствуют текущим табелям и ставкам (нужен пересчёт)."""
+    reasons = []
+    if business_today() <= _period_end(sheet.period):
+        reasons.append("period_not_finished")
+    if sheet.scope == "PRODUCTION":
+        pending = Timesheet.objects.filter(period=sheet.period).exclude(status="ACCEPTED")
+        if pending.filter(Q(sheet=sheet) | Q(sheet__isnull=True, status="SUBMITTED")).exists():
+            reasons.append("timesheets_not_accepted")
+    rows, _, _ = _compute_rows(sheet.period, sheet.scope, sheet.is_confidential, sheet)
+    if _rows_snapshot(rows) != _line_snapshot(sheet.lines.prefetch_related("projects")):
+        reasons.append("sheet_outdated")
+    return reasons
 
 
 @transaction.atomic
@@ -466,6 +573,11 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
         return sheet  # повторное утверждение ничего не начисляет
     if sheet.status != "SUBMITTED":
         raise err("invalid_status", "Утвердить можно только ведомость на утверждении", 409)
+    blockers = final_approval_blockers(sheet)
+    if blockers:
+        raise DomainError("final_approval_blocked", "Окончательное утверждение невозможно: предварительная ведомость",
+                          status=409, details={"reasons": blockers})
+    sheet.is_preliminary = False
     company_id, uid = sheet.company_id, current_user_id()
     lines = list(sheet.lines.select_related("employee").prefetch_related("projects").order_by("employee_id"))
     end = _period_end(sheet.period)
@@ -669,10 +781,213 @@ def give_advance(data: dict, idempotency_key: str):
     return adv, True
 
 
+# ---------------------------------------------------------------- №84: удержание долга по подотчёту
+
+WITHHOLDING_SOURCE = "payroll_withholding"
+
+
+def settings_row():
+    return PayrollSettings.objects.filter().first()
+
+
+@transaction.atomic
+def set_withholding_limit(percent, reason: str):
+    """Законодательный предел удержания (% от начисленного за месяц). Меняет только CEO; изменение — в аудите.
+    Значение не выдумывается системой: CEO вводит его после юридической проверки норм РТ; None — снять."""
+    _require("CEO")
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите основание (ссылку на норму и результат юридической проверки)")
+    if percent is not None:
+        percent = Decimal(str(percent))
+        if not percent.is_finite() or percent <= 0 or percent > 100 or percent != percent.quantize(CENT):
+            raise err("invalid_percent", "Предел — от 0,01 до 100 %, не более двух знаков")
+    row = PayrollSettings.objects.select_for_update().first()
+    before = row.withholding_limit_percent if row else None
+    if row is None:
+        row = PayrollSettings(company_id=current_company_id())
+    row.withholding_limit_percent, row.updated_by_id = percent, current_user_id()
+    row.save()
+    audit.record("payroll.withholding_limit_changed", object_type="payroll_settings", object_id=row.pk,
+                 data={"before": None if before is None else f"{before:.2f}",
+                       "after": None if percent is None else f"{percent:.2f}", "reason": reason.strip()})
+    return row
+
+
+def _accountable_account(emp, request_id):
+    """Подотчётный счёт сотрудника по заявке (из выдач под отчёт) — только в сомони, как зарплата."""
+    from apps.accountable.models import AccountableIssue
+
+    if emp.user_id is None:
+        return None
+    issue = (AccountableIssue.unscoped.filter(company_id=emp.company_id, request_id=request_id,
+                                             employee_id=emp.user_id, currency="TJS")
+             .exclude(status="CANCELLED").first())
+    return issue.money_account_id if issue else None
+
+
+def accountable_debt(employee_id) -> list[dict]:
+    """Долг сотрудника по подотчёту по заявкам (деньги на руках, не подтверждённые оплатой и не сданные)."""
+    from apps.accountable import selectors as accountable_selectors
+    from apps.accountable.models import AccountableIssue
+
+    _require("CEO", "ACCOUNTANT")
+    emp = Employee.objects.filter(pk=employee_id).first()
+    if emp is None or (emp.is_confidential and current_role() != "CEO") or emp.user_id is None:
+        raise not_found()
+    out = []
+    pairs = (AccountableIssue.unscoped.filter(company_id=emp.company_id, employee_id=emp.user_id, currency="TJS")
+             .exclude(status="CANCELLED").values_list("request_id", "money_account_id").distinct())
+    for request_id, account_id in pairs:
+        left = accountable_selectors.in_hand(request_id, account_id)
+        if left > 0:
+            out.append({"payment_request_id": str(request_id), "money_account_id": str(account_id),
+                        "amount": left, "currency": "TJS"})
+    return out
+
+
+def _withholding_cap(line, limit_percent) -> Decimal:
+    cap = ((line.accrued + line.bonus) * limit_percent / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+    taken = sum((w.amount for w in line.withholdings.filter(status="APPROVED")), ZERO)
+    return cap - taken
+
+
+@transaction.atomic
+def request_withholding(sheet_id, data: dict, idempotency_key: str):
+    """Запрос удержания (бухгалтер или CEO): строка утверждённой ведомости, заявка с долгом по подотчёту,
+    сумма, основание и подтверждающий документ. Проводки нет — решает CEO индивидуально."""
+    from apps.documents import services as document_services
+    from apps.documents.models import StoredFile
+
+    _require("CEO", "ACCOUNTANT")
+    found = PayrollWithholding.objects.filter(idempotency_key=idempotency_key).first()
+    if found:
+        return found, False
+    sheet = _sheet(sheet_id)
+    if sheet.status not in ("APPROVED", "PARTIALLY_PAID"):
+        raise err("invalid_status", "Удержание — только по окончательно утверждённой и не выплаченной ведомости", 409)
+    line = PayrollLine.objects.filter(sheet=sheet, employee_id=data.get("employee_id")).select_related(
+        "employee").first()
+    if line is None:
+        raise not_found()
+    basis = (data.get("basis") or "").strip()
+    if not basis:
+        raise err("basis_required", "Укажите законное основание удержания")
+    file_ids = [str(f) for f in (data.get("file_ids") or [])]
+    if not file_ids:
+        raise err("document_required", "Прикрепите подтверждающий документ (заявление сотрудника и т. п.)")
+    if len(set(file_ids)) != len(file_ids):
+        raise err("validation_error", "Файл указан дважды")
+    user = User.objects.get(pk=current_user_id())
+    files = [document_services.get_file(user, fid) for fid in file_ids]
+    if any(f.document_id is not None or f.owner_type for f in files):
+        raise not_found()  # файл уже служит другому объекту
+    amount = _money(data.get("amount"))
+    account_id = _accountable_account(line.employee, data.get("payment_request_id"))
+    if account_id is None:
+        raise err("no_accountable_debt", "У сотрудника нет подотчётных средств по этой заявке")
+    w = PayrollWithholding.objects.create(
+        company_id=sheet.company_id, sheet=sheet, line=line, employee=line.employee,
+        payment_request_id=data["payment_request_id"], money_account_id=account_id, amount=amount, basis=basis,
+        file_ids=file_ids, file_hashes=[f.sha256 for f in files], requested_by_id=current_user_id(),
+        is_confidential=sheet.is_confidential, idempotency_key=idempotency_key)
+    StoredFile.objects.filter(pk__in=file_ids, owner_type="").update(owner_type=WITHHOLDING_SOURCE, owner_id=w.pk)
+    document_services.lock_files(owner_type=WITHHOLDING_SOURCE, owner_id=w.pk)
+    _audit("payroll.withholding_requested", "payroll_sheet", sheet, withholding_id=w.pk, employee=line.employee_id,
+           amount=amount)
+    return w, True
+
+
+@transaction.atomic
+def approve_withholding(withholding_id, comment=""):
+    """Решение CEO по удержанию: Дт 2030 / Кт 1100 одной проводкой. Не больше долга по подотчёту (по книге),
+    остатка к выплате по строке и законодательного предела. Без предела в настройках — недоступно."""
+    from apps.accountable import selectors as accountable_selectors
+
+    _require("CEO")
+    w = PayrollWithholding.objects.filter(pk=withholding_id).first()
+    if w is None:
+        raise not_found()
+    if w.status == "APPROVED":
+        return w
+    limit = PayrollSettings.objects.values_list("withholding_limit_percent", flat=True).first()
+    if limit is None:
+        raise err("withholding_limit_not_configured",
+                  "Не задан законодательный предел удержания: CEO вводит его после юридической проверки", 409)
+    company_id, uid = w.company_id, current_user_id()
+    # Канон §1.5: заявка → денежный счёт → прочие (ведомость, строка, удержание).
+    from apps.requests import services as request_services
+
+    request_services.lock_request(w.payment_request_id)
+    treasury.lock_accounts(company_id, [w.money_account_id])
+    sheet = PayrollSheet.objects.select_for_update().get(pk=w.sheet_id)
+    line = PayrollLine.objects.select_for_update().get(pk=w.line_id)
+    w = PayrollWithholding.objects.select_for_update().get(pk=w.pk)
+    if w.status != "REQUESTED":
+        if w.status == "APPROVED":
+            return w
+        raise err("invalid_status", "Удержание уже рассмотрено", 409)
+    if sheet.status not in ("APPROVED", "PARTIALLY_PAID"):
+        raise err("invalid_status", "Ведомость не в состоянии выплаты", 409)
+    in_hand = accountable_selectors.in_hand(w.payment_request_id, w.money_account_id)
+    from apps.ledger import selectors as ledger_selectors
+
+    book = ledger_selectors.account_balance(company_id, "1100", money_account_id=w.money_account_id).amount_base
+    caps = {"accountable_debt": min(in_hand, book), "salary_due": line.debt,
+            "legal_limit": _withholding_cap(line, limit)}
+    if w.amount > min(caps.values()):
+        raise DomainError("withholding_exceeds_limit", "Удержание больше допустимого",
+                          status=422, details={k: f"{max(v, ZERO):.2f}" for k, v in caps.items()})
+    entry = treasury.pay_out_from_account(
+        company_id=company_id, actor_id=uid, money_account_id=w.money_account_id, amount=w.amount,
+        debit_line=Line("2030", "DEBIT", w.amount, employee_id=line.employee_id), operation_type="PAYROLL_DEDUCT",
+        entry_date=business_today(), idempotency_key=f"payroll:withholding:{w.pk}",
+        description=f"Удержание долга по подотчёту из зарплаты, ведомость №{sheet.number}", approved_by_id=uid,
+        source_type=WITHHOLDING_SOURCE, source_id=w.pk,
+        **_confidential(treasury.pay_out_from_account, sheet.is_confidential))
+    line.withheld += w.amount
+    line.save(update_fields=["withheld"])
+    w.status, w.decided_by_id, w.decided_at, w.decision_comment, w.entry = (
+        "APPROVED", uid, timezone.now(), (comment or "").strip(), entry)
+    w.save()
+    sheet.status = _paid_status(sheet, list(sheet.lines.all()))
+    sheet.save(update_fields=["status"])
+    _audit("payroll.withholding_approved", "payroll_sheet", sheet, withholding_id=w.pk, amount=w.amount,
+           entry_id=entry.pk)
+    return w
+
+
+@transaction.atomic
+def reject_withholding(withholding_id, reason: str):
+    _require("CEO")
+    w = PayrollWithholding.objects.select_for_update().filter(pk=withholding_id).first()
+    if w is None:
+        raise not_found()
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину отказа")
+    if w.status != "REQUESTED":
+        raise err("invalid_status", "Удержание уже рассмотрено", 409)
+    w.status, w.decided_by_id, w.decided_at, w.decision_comment = "REJECTED", current_user_id(), timezone.now(), \
+        reason.strip()
+    w.save()
+    _audit("payroll.withholding_rejected", "payroll_sheet", w.sheet, withholding_id=w.pk, reason=reason.strip())
+    return w
+
+
+def withheld_on(request_id, account_id) -> Decimal:
+    """Для подотчёта: сколько долга по заявке погашено утверждёнными удержаниями из зарплаты."""
+    from django.db.models import Sum
+
+    return PayrollWithholding.unscoped.filter(payment_request_id=request_id, money_account_id=account_id,
+                                              status="APPROVED").aggregate(s=Sum("amount"))["s"] or ZERO
+
+
 # ---------------------------------------------------------------- исправление через корректировку
 
 def _entry_kind(entry):
-    """('ACCRUAL', sheet) | ('PAYOUT', payout) | ('PART', sheet) | None — чем проводка является для зарплаты."""
+    """('ACCRUAL', sheet) | ('PAYOUT', payout) | ('PART', sheet) | ('WITHHOLDING', w) | None."""
+    if (entry.source_type or "") == WITHHOLDING_SOURCE:
+        w = PayrollWithholding.unscoped.filter(company_id=entry.company_id, pk=entry.source_id).first()
+        return ("WITHHOLDING", w) if w is not None and w.entry_id == entry.pk else None
     if (entry.source_type or "") != "payroll_sheet":
         return None
     payout = PayrollPayout.unscoped.filter(company_id=entry.company_id, entry_id=entry.pk).first()
@@ -699,10 +1014,14 @@ def reversal_block_reason(entry):
         return "Премии, удержания и зачёт аванса отменяются только вместе с начислением ведомости"
     if kind == "PAYOUT" and PayrollPayoutReversal.unscoped.filter(payout_id=obj.pk).exists():
         return "Выплата уже сторнирована"
+    if kind == "WITHHOLDING" and obj.status != "APPROVED":
+        return "Удержание уже сторнировано"
     if kind == "ACCRUAL":
         paid = PayrollLine.unscoped.filter(sheet_id=obj.pk, paid__gt=0).exists()
         if paid:
             return "По ведомости есть выплаты: сначала сторнируйте выплаты"
+        if PayrollLine.unscoped.filter(sheet_id=obj.pk, withheld__gt=0).exists():
+            return "По ведомости есть удержания долга по подотчёту: сначала сторнируйте их"
     return None
 
 
@@ -713,7 +1032,7 @@ def before_entry_reversal(entry, adjustment=None) -> None:
         return
     if adjustment is not None and getattr(adjustment, "kind", "REVERSAL") != "REVERSAL":
         raise err("not_reversible", "Операция зарплаты исправляется сторно и повторным вводом", status=409)
-    sheet_id = found[1].sheet_id if found[0] == "PAYOUT" else found[1].pk
+    sheet_id = found[1].sheet_id if found[0] in ("PAYOUT", "WITHHOLDING") else found[1].pk
     PayrollSheet.unscoped.select_for_update().filter(company_id=entry.company_id, pk=sheet_id).first()
     reason = reversal_block_reason(entry)
     if reason:
@@ -750,6 +1069,24 @@ def after_entry_reversal(entry, reversal, adjustment) -> None:
         sheet.save(update_fields=["status"])
         _audit_as(sheet.company_id, uid, "payroll.payout_reversed", sheet, payout_id=str(payout.pk),
                   amount=payout.amount, adjustment_id=str(adjustment.pk))
+        return
+    if kind == "WITHHOLDING":
+        # Сторно удержания восстанавливает и долг по подотчёту (Кт 1100 сторнирован), и «к выплате» по строке.
+        w = PayrollWithholding.unscoped.select_for_update().get(pk=obj.pk)
+        if w.status != "APPROVED":
+            return
+        sheet = PayrollSheet.unscoped.select_for_update().get(pk=w.sheet_id)
+        line = PayrollLine.unscoped.select_for_update().get(pk=w.line_id)
+        if line.withheld < w.amount:
+            raise err("payroll_inconsistent", "Удержано по строке меньше сторнируемого удержания", status=409)
+        line.withheld -= w.amount
+        line.save(update_fields=["withheld"])
+        w.status, w.reversal_entry = "REVERSED", reversal
+        w.save(update_fields=["status", "reversal_entry"])
+        sheet.status = _paid_status(sheet, list(PayrollLine.unscoped.filter(sheet_id=sheet.pk)))
+        sheet.save(update_fields=["status"])
+        _audit_as(sheet.company_id, uid, "payroll.withholding_reversed", sheet, withholding_id=str(w.pk),
+                  amount=w.amount, adjustment_id=str(adjustment.pk), reason=reason)
         return
     if kind != "ACCRUAL":
         raise err("not_reversible", "Эта проводка зарплаты отдельно не сторнируется", status=409)
@@ -796,13 +1133,15 @@ def after_entry_reversal(entry, reversal, adjustment) -> None:
 
 
 def _audit_as(company_id, actor_id, action, sheet, **data):
+    payload = {k: (f"{v:.2f}" if isinstance(v, Decimal) else v) for k, v in data.items()}
     audit.record(action, company_id=company_id, actor_id=actor_id, object_type="payroll_sheet",
-                 object_id=str(sheet.pk), data={k: (f"{v:.2f}" if isinstance(v, Decimal) else v)
-                                                for k, v in data.items()})
+                 object_id=str(sheet.pk), data=payload)
+    if actor_id:
+        _event(sheet, action, actor_id, payload)
 
 
 @transaction.atomic
-def request_correction(sheet_id, *, kind, payout_id=None, reason, idempotency_key):
+def request_correction(sheet_id, *, kind, payout_id=None, withholding_id=None, reason, idempotency_key):
     """Запрос корректировки (сторно) выплаты или начисления ведомости. Проводит её утверждение директора —
     одной транзакцией с пересчётом ведомости. Отмену начисления запрашивает только директор; сторно выплаты —
     директор или тот, кто её провёл."""
@@ -824,8 +1163,13 @@ def request_correction(sheet_id, *, kind, payout_id=None, reason, idempotency_ke
         if role != "CEO" or not sheet.accrual_entry_id:
             raise not_found()
         entry_id = sheet.accrual_entry_id
+    elif kind == "WITHHOLDING":
+        w = PayrollWithholding.objects.filter(pk=withholding_id, sheet=sheet, status="APPROVED").first()
+        if w is None or role != "CEO":  # проводку удержания провёл CEO — он же запрашивает её сторно
+            raise not_found()
+        entry_id = w.entry_id
     else:
-        raise err("invalid_kind", "Вид исправления: PAYOUT или ACCRUAL")
+        raise err("invalid_kind", "Вид исправления: PAYOUT, ACCRUAL или WITHHOLDING")
     adj = adjustments.request_adjustment(
         company_id=sheet.company_id, actor_id=uid, target_type="journal_entry", target_id=entry_id,
         reason=reason, idempotency_key=f"payroll:{sheet.pk}:correction:{idempotency_key}")

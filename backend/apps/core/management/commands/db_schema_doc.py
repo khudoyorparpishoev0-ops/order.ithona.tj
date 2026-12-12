@@ -24,8 +24,10 @@ PURPOSE = {
     "core_currency": "Справочник валют (TJS — базовая; USD активна; EUR, RUB, CNY, AED — неактивны).",
     "expenses_category": "Категории административных расходов (аналитика `expense_category_id` счёта 6010).",
     "ledger_account": "План счетов компании (канон `CLAUDE.md` §5, 1005…6090).",
-    "ledger_journal_entry": "Проводка главной книги: шапка, дата, `fact_date`, `operation_type`, идемпотентность; неизменяема.",
-    "ledger_entry_line": "Строка проводки: счёт, дебет/кредит, валюта, сумма, сумма в TJS, курс, аналитики; неизменяема.",
+    "ledger_journal_entry": ("Проводка главной книги: шапка, дата, `fact_date`, `operation_type`, идемпотентность; "
+                             "неизменяема."),
+    "ledger_entry_line": ("Строка проводки: счёт, дебет/кредит, валюта, сумма, сумма в TJS, курс, аналитики; "
+                          "неизменяема."),
     "loans_loan": "Денежный заём (полученный): стороны, валюта, сумма, проценты; проводки — через ledger.",
     "payroll_employee": "Сотрудник для расчёта зарплаты: схема оплаты `pay_scheme`, ставки, конфиденциальность.",
     "payroll_timesheet": "Табель за период (`DRAFT`→`SUBMITTED`→`ACCEPTED`/`RETURNED`).",
@@ -38,7 +40,8 @@ PURPOSE = {
     "recurring_schedule": "График регулярных платежей (`DRAFT`, `APPROVED`, `SUSPENDED`, `EXPIRED`).",
     "requests_payment_request": "Финансовая заявка: три оси статусов, суммы, закрытие.",
     "requests_payment_request_item": "Позиция заявки (товар/услуга, количество, цена).",
-    "treasury_money_account": "Денежный счёт (`kind`: CEO_ON_HAND, HOME_CASH, OFFICE_CASH, BANK, TRANSIT, ACCOUNTABLE).",
+    "treasury_money_account": ("Денежный счёт (`kind`: CEO_ON_HAND, HOME_CASH, OFFICE_CASH, BANK, TRANSIT, "
+                               "ACCOUNTABLE)."),
     "treasury_transfer": "Передача денег между счетами через 1040 с подтверждением получателя.",
     "treasury_reservation_event": "История изменений резерва (создание, уменьшение, освобождение, восстановление).",
     "treasury_cash_reconciliation": "Сверка кассы: расчётный и фактический остаток, расхождение (без автоисправления).",
@@ -59,8 +62,9 @@ class Command(BaseCommand):
         models = {m._meta.db_table: m for m in apps.get_models(include_auto_created=True)}
         out = []
         with connection.cursor() as cur:
-            tables = [r[0] for r in _q(cur, "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-                                             "WHERE n.nspname='public' AND c.relkind='r' ORDER BY 1")]
+            tables = [r[0] for r in _q(cur, "SELECT c.relname FROM pg_class c JOIN pg_namespace n "
+                                             "ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' "
+                                             "ORDER BY 1")]
             out.append(f"Всего таблиц: **{len(tables)}**.\n")
             for t in tables:
                 model = models.get(t)
@@ -76,7 +80,8 @@ class Command(BaseCommand):
                               "JOIN pg_class cf ON cf.oid=k.confrelid JOIN pg_attribute a ON a.attrelid=k.conrelid "
                               "AND a.attnum=k.conkey[1] WHERE k.contype='f' AND c.relname=%s ORDER BY 1", [t])
                 cons = _q(cur, "SELECT k.contype, pg_get_constraintdef(k.oid) FROM pg_constraint k JOIN pg_class c "
-                               "ON c.oid=k.conrelid WHERE c.relname=%s AND k.contype IN ('u','c','x') ORDER BY 1, 2", [t])
+                               "ON c.oid=k.conrelid WHERE c.relname=%s AND k.contype IN ('u','c','x') "
+                               "ORDER BY 1, 2", [t])
                 idx = _q(cur, "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename=%s "
                               "ORDER BY 1", [t])
                 pol = _q(cur, "SELECT policyname, cmd FROM pg_policies WHERE schemaname='public' AND tablename=%s "

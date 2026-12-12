@@ -42,6 +42,17 @@ describe("словарь по ролям", () => {
       for (const closed of ["Проекты", "Заказчики", "Пользователи", "Поставщики", "Контроль бюджетов", "Оплата труда"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
     }
   });
+  it("тексты уведомлений директора (безопасность, расхождения, очередь решений) есть только в словаре директора", () => {
+    for (const dict of [ru, en, tg]) {
+      for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+        expect(JSON.stringify(messagesForRole(dict as Tree, role)), `${role}`).not.toMatch(/"notifCeo"|SECURITY_ACCESS_DENIED|CASH_DISCREPANCY|REPORT_EXPORTED/);
+      }
+      expect(messagesForRole(dict as Tree, "CEO")).toHaveProperty("notifCeo");
+      expect(messagesForRole(dict as Tree, "REQUESTER")).toHaveProperty("notif");
+      expect(messagesForRole(dict as Tree, "REQUESTER")).not.toHaveProperty("adjNotif");
+      expect(messagesForRole(dict as Tree, "CASHIER")).toHaveProperty("adjNotif");
+    }
+  });
   it("решения директора, поступления заказчиков и статьи бюджета есть только у тех ролей, которым они открыты", () => {
     const ceoOnly = ["Очередь решений", "Будущее финансирование", "Поступления", "Дебиторская задолженность", "Приёмка работ", "Панель директора", "Decision queue", "Receivables", "Қарзи дебиторӣ"];
     for (const dict of [ru, en, tg]) {

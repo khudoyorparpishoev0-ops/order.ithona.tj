@@ -65,6 +65,11 @@ function money(cents) {
 function reconPreview(a) {
   return { opening: money(a.cents), received: "0.00", issued: "0.00", paid: "0.00", returned: "0.00", fx_in: "0.00", fx_out: "0.00", other_in: "0.00", other_out: "0.00", calculated: money(a.cents) };
 }
+const NOTIFICATIONS = [
+  { id: "n-1", role: "CEO", kind: "REQUEST_SUBMITTED", severity: "INFO", params: { number: 7 }, object_type: "payment_request", object_id: "00000000-0000-7000-8000-000000000007", created_at: "2027-01-09T09:00:00+05:00", read_at: null },
+  { id: "n-2", role: "CEO", kind: "SECURITY_ACCESS_DENIED", severity: "CRITICAL", params: { actor_role: "CASHIER", event: "security.access_denied" }, object_type: "user", object_id: "u-2", created_at: "2027-01-09T09:05:00+05:00", read_at: null },
+  { id: "n-3", role: "REQUESTER", kind: "REQUEST_RETURNED", severity: "INFO", params: { number: 5 }, object_type: "payment_request", object_id: "00000000-0000-7000-8000-000000000005", created_at: "2027-01-09T09:10:00+05:00", read_at: null },
+];
 function seedTreasury(role, uid) {
   const office = { id: "a-office", name: "Офисная касса TJS", kind: "OFFICE_CASH", currency: "TJS", responsible: "u-2", confidential: false, cents: 100000n, ops: [{ entry_id: "e-1", number: "JE-0001", date: "2027-01-09", operation_type: "TRANSFER_RECEIVE", side: "DEBIT", amount: "1000.00", currency: "TJS", description: "Передача в офисную кассу", status: "POSTED" }] };
   if (role === "CEO") {
@@ -372,6 +377,25 @@ const server = createServer(async (req, res) => {
   }
   const tpath = path.replace("/api/v1", "");
   // Контроль: корректировки, периоды, финансовые правила. Закрытое роли — 404, как несуществующее.
+  // Уведомления: у каждого пользователя свои; события директора (безопасность, расхождения) другим ролям не выдаются.
+  if (tpath.startsWith("/notifications")) {
+    const mine = NOTIFICATIONS.filter((n) => n.role === role);
+    const view = (n) => ({ id: n.id, kind: n.kind, severity: n.severity, params: n.params, object_type: n.object_type, object_id: n.object_id, created_at: n.created_at, read_at: n.read_at });
+    if (req.method === "GET" && tpath === "/notifications") return send(res, 200, { results: mine.filter((n) => url.searchParams.get("unread") !== "true" || !n.read_at).map(view), limit: 100, offset: 0 }, setCookies);
+    if (req.method === "GET" && tpath === "/notifications/unread-count") return send(res, 200, { unread: mine.filter((n) => !n.read_at).length }, setCookies);
+    if (req.method === "POST" && tpath === "/notifications/read-all") {
+      const fresh = mine.filter((n) => !n.read_at);
+      for (const n of fresh) n.read_at = new Date().toISOString();
+      return send(res, 200, { marked: fresh.length }, setCookies);
+    }
+    const one = /^\/notifications\/([^/]+)\/read$/.exec(tpath);
+    if (req.method === "POST" && one) {
+      const n = mine.find((x) => x.id === one[1]);
+      if (!n) return fail(res, 404, "not_found", "Не найдено", setCookies);
+      n.read_at ??= new Date().toISOString();
+      return send(res, 200, view(n), setCookies);
+    }
+  }
   if (req.method === "GET" && tpath === "/adjustments" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
   if (req.method === "GET" && tpath === "/fx-rates" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [{ id: "fx-1", currency: "USD", rate: "10.90000000", date: "2027-01-09", source: "MANUAL", created_at: "2027-01-09T09:00:00+05:00" }], limit: 200, offset: 0 }, setCookies);
   {

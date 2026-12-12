@@ -898,6 +898,22 @@ AI **не имеет** доступа к командам этого разде�
 
 ---
 
+### 21.1. Реализовано в коде (STAGE 1, начало T2) — `backend/apps/reports`
+
+| Метод | Путь | Назначение | Роли |
+|---|---|---|---|
+| GET | `/reports` | каталог отчётов роли: `code`, `title`, `confidential`, `uses_period`, `export_formats` | все (у `CHIEF_ENGINEER` и `REQUESTER` список пуст) |
+| GET | `/reports/{code}?date_from=&date_to=&currency=` | отчёт единой формы: `columns`, `rows` (`key`, `label`, `kind` = `SECTION`/`LINE`/`TOTAL`/`MEMO`, `cells`, `drill`), `control` (`reconciled`, `checks`), `notes`; суммы — строками | по матрице, иначе `404` |
+| GET | `/reports/{code}/drilldown?line={key}&…` | операции строки (`drill = true`); чужая и несуществующая строка — одинаковый `404` | по матрице |
+| POST | `/reports/{code}/exports` ⚑ (для грифа «К») | тело `{format: "XLSX", params: {…}}` → файл `.xlsx` в ответе; пишется `reports.exported` в аудит (формат, параметры, число строк, SHA-256) | по матрице |
+
+Готовые коды: `cash-flow`, `pnl`, `balance-sheet` (только CEO), `cash-accounts` (CEO; кассир — свои кассы), `accountable`
+(CEO; бухгалтер — свой подотчёт; кассир — выданное им и возвращённое ему), `expense-recognition` (CEO; бухгалтер — свои и назначенные заявки).
+Отличия от целевого контракта выше (временные): экспорт синхронный (без `202`/`export_id`, очередь Celery — позже); `PDF` отвечает
+`400 format_not_supported` (WeasyPrint не установлен); период задаётся только `date_from`/`date_to` (по умолчанию — текущий месяц, дни Душанбе);
+несверенный отчёт (`control.reconciled = false`) экспорт не отдаёт: `409 report_not_reconciled`. Открытие отчёта с грифом «К» пишет `reports.viewed`.
+Экспорт не директором создаёт директору уведомление `REPORT_EXPORTED`.
+
 ## 22. `notifications` (AGENT-04)
 
 | Метод | Путь | Назначение | Роли |
@@ -913,6 +929,16 @@ AI **не имеет** доступа к командам этого разде�
 Текст уведомления формируется с учётом прав получателя; в Telegram суммы, остатки и документы не передаются.
 
 ---
+
+### 22.1. Реализовано в коде (STAGE 1) — `backend/apps/notifications`
+
+`GET /notifications?unread=true&limit=&offset=`, `GET /notifications/unread-count` → `{unread}`, `POST /notifications/{id}/read`,
+`POST /notifications/read-all` → `{marked}`. Пользователь видит только свои уведомления (приложение + RLS по получателю, в том числе для CEO);
+чужое уведомление = несуществующее (`404`). Строка: `id`, `kind`, `severity`, `params` (номер объекта, без сумм и остатков), `object_type`,
+`object_id`, `created_at`, `read_at`. Коды `kind`: `REQUEST_SUBMITTED`, `REQUEST_ADDITIONAL_REQUESTED`, `REQUEST_OVER_LIMIT`, `REQUEST_APPROVED`,
+`REQUEST_RETURNED`, `REQUEST_REJECTED`, `BUDGET_EXCEEDED`, `BUDGET_WARNING`, `DOCUMENTS_TO_VERIFY`, `DOCUMENTS_MISSING`, `CASH_DISCREPANCY`,
+`TRANSFER_DISCREPANCY`, `ADJUSTMENT_REQUESTED`, `ADJUSTMENT_DECIDED`, `SECURITY_ACCESS_DENIED`, `REPORT_EXPORTED`.
+Не реализовано: `preferences`, привязка Telegram (есть только выключенный каркас провайдера без сети), `stream`.
 
 ## 23. `ai` — AI Gateway, аудит, чат, отчёты (AGENT-05)
 

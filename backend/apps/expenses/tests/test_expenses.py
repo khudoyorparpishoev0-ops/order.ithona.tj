@@ -7,8 +7,10 @@ from django.db import DatabaseError, transaction
 from apps.audit.models import AuditEvent
 from apps.core.context import company_context
 from apps.core.rls import rls_context
+from apps.counterparties.tests.test_counterparties import no_default_context
 from apps.expenses import defaults, selectors, services
 from apps.expenses.models import BudgetItem, ExpenseCategory, RequiredDocumentRule
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 ROLES = ["CEO", "CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER"]
@@ -51,11 +53,12 @@ def test_seed_creates_admin_categories_and_is_idempotent(company):
 
 
 def test_seed_is_per_company(company, other_company):
-    for one in (company, other_company):  # у каждой компании свой набор, созданный при её создании
-        assert ExpenseCategory.unscoped.filter(company=one).count() == len(defaults.CATEGORIES)
-        assert services.seed_defaults(one.pk) == 0
-    own = set(ExpenseCategory.unscoped.filter(company=company).values_list("pk", flat=True))
-    assert not own & set(ExpenseCategory.unscoped.filter(company=other_company).values_list("pk", flat=True))
+    with as_owner():  # сравнение наборов двух компаний — служебная проверка вне контекста одной компании
+        for one in (company, other_company):  # у каждой компании свой набор, созданный при её создании
+            assert ExpenseCategory.unscoped.filter(company=one).count() == len(defaults.CATEGORIES)
+            assert services.seed_defaults(one.pk) == 0
+        own = set(ExpenseCategory.unscoped.filter(company=company).values_list("pk", flat=True))
+        assert not own & set(ExpenseCategory.unscoped.filter(company=other_company).values_list("pk", flat=True))
 
 
 # ---- селектор обязательных документов ----
@@ -156,23 +159,26 @@ def test_anonymous_rejected(anon_client, api_client_for):
 # ---- изоляция ----
 
 def test_other_company_isolation(api_client_for, seeded, other_company, other_ceo):
-    services.seed_defaults(other_company.pk)
-    foreign = cat(other_company, "RENT")
+    with as_owner():
+        services.seed_defaults(other_company.pk)
+        foreign = cat(other_company, "RENT")
     ceo = api_client_for("CEO")
     ids = {r["id"] for r in ceo.get("/api/v1/expense-categories").json()["results"]}
     assert str(foreign.pk) not in ids and len(ids) == len(defaults.CATEGORIES)
     assert ceo.get(f"/api/v1/expense-categories/{foreign.pk}/required-documents").status_code == 404
     assert ceo.patch(f"/api/v1/expense-categories/{foreign.pk}", {"name": "взлом"}, format="json").status_code == 404
-    assert cat(other_company, "RENT").name == foreign.name
+    with as_owner():
+        assert cat(other_company, "RENT").name == foreign.name
 
 
 def test_rls_under_app_role(seeded, other_company):
-    services.seed_defaults(other_company.pk)
+    with as_owner():
+        services.seed_defaults(other_company.pk)
     with rls_context(seeded.pk, role="REQUESTER"):
         assert set(ExpenseCategory.unscoped.values_list("company_id", flat=True)) == {seeded.pk}
         assert set(RequiredDocumentRule.unscoped.values_list("company_id", flat=True)) == {seeded.pk}
         with pytest.raises(DatabaseError), transaction.atomic():
             ExpenseCategory.unscoped.bulk_create(
                 [ExpenseCategory(company=other_company, code="HACK", name="x", kind="ADMINISTRATIVE")])
-    with rls_context(None):
+    with no_default_context(), rls_context(None):
         assert ExpenseCategory.unscoped.count() == 0

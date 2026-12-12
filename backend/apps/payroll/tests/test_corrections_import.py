@@ -378,9 +378,16 @@ def test_confidential_employee_postings_never_reach_ledger_unmarked(env):
             {"employee_id": boss.pk, "amount": D("1000.00")}]}, key())
     entries = JournalEntry.unscoped.filter(company=env.company, source_type="payroll_sheet")
     assert entries.count() == 2 and all(e.is_confidential for e in entries)
-    for user in (env.accountant, env.cashier):
-        with as_user(user):
-            assert not JournalEntry.objects.filter(source_type="payroll_sheet").exists()
+    with as_user(env.ceo):
+        adv, _ = services.give_advance({"employee_id": boss.pk, "amount": D("100.00"),
+                                        "money_account_id": env.acc.office.pk}, key())
+    assert JournalEntry.unscoped.get(pk=adv.entry_id).is_confidential
+    from apps.core.rls import rls_context
+    from apps.ledger.models import EntryLine
+    for user in (env.accountant, env.cashier, env.engineer, env.requester):
+        with rls_context(env.company.pk, user.pk, user.role):  # роль приложения: закрыто на уровне БД
+            assert not JournalEntry.unscoped.filter(source_type__startswith="payroll").exists()
+            assert not EntryLine.unscoped.filter(employee_id=boss.pk).exists()
 
 
 def test_director_is_not_paid_through_payroll(env):
@@ -447,3 +454,38 @@ def test_payroll_fields_reconcile_with_ledger_2030_and_1220(env):
         adj = services.request_correction(sheet.pk, kind="ACCRUAL", reason="x", idempotency_key=key())
     approve(env, adj)
     check(a, b)
+
+
+def test_advance_refused_for_inactive_employee(env):
+    emp = employee(env, "Уволенный Тестов", rate="100.00")
+    with as_user(env.ceo):
+        services.update_employee(emp.pk, {"is_active": False})
+        with pytest.raises(DomainError) as exc:
+            services.give_advance({"employee_id": emp.pk, "amount": D("100.00"),
+                                   "money_account_id": env.acc.office.pk}, key())
+    assert exc.value.code == "employee_inactive" and bal(env.acc.office) == D("100000.00")
+
+
+def test_budget_check_split_equals_posted_split(env):
+    """Деление начисления и премии по объектам в проверке бюджета и занятости совпадает с проводками."""
+    from apps.ledger.models import EntryLine
+    from apps.projects.models import Budget, BudgetLine, Project
+
+    second = Project.unscoped.create(company=env.company, code="PRJ-T3", name="Объект «Тест-3»", status="ACTIVE")
+    budget = Budget.unscoped.create(company=env.company, project=second, version=1, status="APPROVED",
+                                    warn_threshold_pct=80)
+    BudgetLine.unscoped.create(company=env.company, budget=budget, budget_item="LABOR", amount=D("5000.00"))
+    emp = employee(env, "Монтажник Дробный", rate="100.00")
+    lines = [{"employee_id": emp.pk, "date": day(d), "project_id": env.project.pk, "days": "1"} for d in (1, 2)]
+    lines.append({"employee_id": emp.pk, "date": day(3), "project_id": second.pk, "days": "1"})
+    timesheet(env, lines)
+    with as_user(env.accountant):
+        sheet, _, _ = services.create_sheet({"period": PERIOD, "scope": "PRODUCTION"}, key())
+        services.update_line(sheet.pk, sheet.lines.get().pk, {"bonus": D("100.01")})
+        services.submit_sheet(sheet.pk)
+    with as_user(env.ceo):
+        services.approve_sheet(sheet.pk)
+    for project in (env.project, second):
+        rows = EntryLine.unscoped.filter(company=env.company, account__code="5020", project_id=project.pk)
+        posted = sum((r.amount_base for r in rows), D("0.00"))
+        assert selectors.labor_occupancy(project.pk, "LABOR") == posted

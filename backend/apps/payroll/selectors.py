@@ -83,9 +83,10 @@ def labor_occupancy(project_id, budget_item, exclude_request_id=None) -> Decimal
         by_line[row.line_id].append(row)
     for rows in by_line.values():
         line = rows[0].line
-        for pid, part in _split(line.accrued + line.bonus, [(r.project_id, r.amount) for r in rows]):
-            if pid == project_id:
-                total += part
+        for amount in (line.accrued, line.bonus):
+            for pid, part in _split(amount, [(r.project_id, r.amount) for r in rows]):
+                if pid == project_id:
+                    total += part
     return total
 
 

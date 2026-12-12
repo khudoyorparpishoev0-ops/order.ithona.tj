@@ -140,14 +140,24 @@ def register_receipt(data: dict, idempotency_key: str):
         credits.append(Line("2020", "CREDIT", advance_part, currency, amount_base=advance_base,
                             fx_rate=None if currency == BASE else rate,
                             fx_rate_source=None if currency == BASE else "MANUAL", **analytics))
-    # Одна проводка на поступление (матрица): Дт деньги / Кт 1200 и, сверх дебиторки, Кт 2020.
-    entry = treasury.receive_to_account(
-        amount=amount, operation_type="CUST_PAYMENT" if receivable_part > 0 else "CUST_ADVANCE",
-        idempotency_key=f"receipt:{idempotency_key}", description=f"Поступление от заказчика №{number}",
-        credit_line=credits[0], extra_credit_lines=credits[1:], source_type=SOURCE_RECEIPT, source_id=receipt.pk,
-        **common)
-    payment_entry = entry if receivable_part > 0 else None
-    advance_entry = entry if advance_part > 0 else None
+    src = {"source_type": SOURCE_RECEIPT, "source_id": receipt.pk}
+    if currency == BASE or len(credits) == 1:
+        # Одна проводка на поступление (матрица): Дт деньги / Кт 1200 и, сверх дебиторки, Кт 2020.
+        entry = treasury.receive_to_account(
+            amount=amount, operation_type="CUST_PAYMENT" if receivable_part > 0 else "CUST_ADVANCE",
+            idempotency_key=f"receipt:{idempotency_key}", description=f"Поступление от заказчика №{number}",
+            credit_line=credits[0], extra_credit_lines=credits[1:], **src, **common)
+        payment_entry = entry if receivable_part > 0 else None
+        advance_entry = entry if advance_part > 0 else None
+    else:
+        # Валютное поступление сверх дебиторки — пока двумя проводками (курсовая разница при оплате в валюте
+        # ждёт доработки казначейства).
+        payment_entry = treasury.receive_to_account(
+            amount=receivable_part, operation_type="CUST_PAYMENT", idempotency_key=f"receipt:{idempotency_key}:pay",
+            description=f"Оплата принятых работ, поступление №{number}", credit_line=credits[0], **src, **common)
+        advance_entry = treasury.receive_to_account(
+            amount=advance_part, operation_type="CUST_ADVANCE", idempotency_key=f"receipt:{idempotency_key}:adv",
+            description=f"Аванс заказчика, поступление №{number}", credit_line=credits[1], **src, **common)
     receipt = CustomerReceipt.objects.create(
         pk=receipt.pk, number=number, customer_id=project.customer_id, project=project, contract=contract,
         stage=stage, kind=kind, method=METHOD[account.kind], money_account_id=account.pk,

@@ -74,11 +74,21 @@ def _share(base_total, part, whole) -> Decimal:
 
 
 def _locked(loan_id) -> Loan:
-    """Первая блокировка любой команды займа (документ-владелец), затем — денежный счёт в казначействе."""
+    """Блокировка строки займа; в денежных командах ей предшествует блокировка счёта."""
     loan = Loan.objects.select_for_update().filter(pk=loan_id).first()
     if loan is None:
         raise not_found()
     return loan
+
+
+def _locked_with_account(loan_id, account_id):
+    """Канон §1.5: денежный счёт блокируется раньше строки займа («прочие»)."""
+    loan = Loan.objects.filter(pk=loan_id).first()
+    if loan is None:
+        raise not_found()
+    account = _account(loan, account_id)
+    treasury.lock_accounts(loan.company_id, [account.pk])
+    return _locked(loan_id), account
 
 
 def _account(loan, account_id):
@@ -162,7 +172,7 @@ def set_schedule(loan_id, lines: list[dict]):
 def draw_down(loan_id, data: dict, idempotency_key: str):
     """Получение займа: Дт деньги / Кт 2040 (LOAN_RECEIVE). Не доход."""
     _require_ceo()
-    loan = _locked(loan_id)
+    loan, account = _locked_with_account(loan_id, data["money_account_id"])
     found = LoanOperation.objects.filter(batch_key=idempotency_key, kind="DRAWDOWN").first()
     if found:
         return loan, found, False
@@ -172,7 +182,6 @@ def draw_down(loan_id, data: dict, idempotency_key: str):
     received_on = _date(data.get("received_on"), "received_on")
     if received_on < loan.issued_at:
         raise err("invalid_date", "Дата получения раньше даты договора")
-    account = _account(loan, data["money_account_id"])
     rate = _rate(loan.currency, received_on, data.get("fx_rate"))
     base = _to_base(amount, rate)
     foreign = loan.currency != BASE
@@ -235,7 +244,7 @@ def repay(loan_id, data: dict, idempotency_key: str):
     """Платёж по займу с явным делением: основной долг Дт 2040 / Кт деньги (LOAN_PRINCIPAL_PAY, не расход)
     и проценты Дт 2041 / Кт деньги (LOAN_INTEREST_PAY). Уплатить можно только начисленные проценты."""
     _require_ceo()
-    loan = _locked(loan_id)
+    loan, account = _locked_with_account(loan_id, data["money_account_id"])
     done = list(LoanOperation.objects.filter(batch_key=idempotency_key,
                                              kind__in=("PRINCIPAL_PAYMENT", "INTEREST_PAYMENT")))
     if done:
@@ -249,7 +258,6 @@ def repay(loan_id, data: dict, idempotency_key: str):
     if interest > loan.interest_due:
         raise err("exceeds_accrued_interest", "Уплата больше начисленных процентов: сначала начислите проценты")
     paid_on = _date(data.get("paid_on"), "paid_on")
-    account = _account(loan, data["money_account_id"])
     uid, ops = current_user_id(), []
     foreign = loan.currency != BASE
 

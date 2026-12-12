@@ -479,8 +479,9 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
         per_project = defaultdict(lambda: ZERO)
         for ln in lines:
             weights = [(p.project_id, p.amount) for p in ln.projects.all()]
-            for pid, part in _split(ln.accrued + ln.bonus, weights):
-                per_project[pid] += part
+            for amount in (ln.accrued, ln.bonus):  # то же деление, что в проводках начисления и премии
+                for pid, part in _split(amount, weights):
+                    per_project[pid] += part
         overrun = False
         for pid in sorted(per_project):  # единый порядок блокировки бюджетов
             check = project_services.check_budget(pid, "LABOR", per_project[pid])
@@ -598,6 +599,7 @@ def pay_out(sheet_id, data: dict, idempotency_key: str):
     items = data["lines"]
     if not items or len({i["employee_id"] for i in items}) != len(items):
         raise err("invalid_lines", "Строки выплаты: по одной на сотрудника")
+    treasury.lock_accounts(company_id, [account.pk])  # канон §1.5: денежный счёт — до строк ведомости
     by_emp = {ln.employee_id: ln for ln in sheet.lines.select_for_update()}
     payouts = []
     for item in sorted(items, key=lambda i: str(i["employee_id"])):
@@ -635,9 +637,11 @@ def give_advance(data: dict, idempotency_key: str):
     found = PayrollAdvance.objects.filter(idempotency_key=idempotency_key).first()
     if found:
         return found, False
-    emp = Employee.objects.select_for_update().filter(pk=data["employee_id"]).first()
+    emp = Employee.objects.filter(pk=data["employee_id"]).first()
     if emp is None:
         raise err("unknown_employee", "Сотрудник не найден")
+    if not emp.is_active:
+        raise err("employee_inactive", "Сотрудник неактивен: аванс не выдаётся")
     if _is_director(emp):
         raise err("director_salary_separate", "Расчёты с генеральным директором ведутся отдельно")
     amount = _money(data["amount"])
@@ -645,6 +649,8 @@ def give_advance(data: dict, idempotency_key: str):
     account = treasury_selectors.get_account(company_id, uid, data["money_account_id"])
     if account.currency != "TJS":
         raise err("currency_mismatch", "Аванс по зарплате выдаётся в сомони")
+    treasury.lock_accounts(company_id, [account.pk])  # канон §1.5: денежный счёт — до строки сотрудника
+    emp = Employee.objects.select_for_update().get(pk=emp.pk)
     adv = PayrollAdvance(company_id=company_id, employee=emp)  # идентификатор нужен проводке как source_id
     paid_on = data.get("paid_on") or business_today()
     if paid_on > business_today():

@@ -165,7 +165,9 @@ def delete_file(user, stored: StoredFile) -> None:
     """Удалить можно только незакреплённый файл: загрузивший или CEO. Закреплённый — неудаляем."""
     if not access.can_view_file(user, stored) or not (user.role == "CEO" or stored.uploaded_by_id == user.pk):
         raise _not_found()
-    if stored.is_locked or (stored.document_id and stored.document.verification_status == VerificationStatus.VERIFIED):
+    # D-24: файл зарегистрированного документа не удаляется ни до, ни после проверки — иначе расход
+    # признавался бы по документу без скана. Удалить можно только ещё не привязанную к документу загрузку.
+    if stored.is_locked or stored.document_id:
         raise DomainError("document_locked", "Документ привязан к проведённой операции и не удаляется", status=409)
     key = stored.storage_key
     audit.record("document.file_deleted", object_type="stored_file", object_id=stored.pk,

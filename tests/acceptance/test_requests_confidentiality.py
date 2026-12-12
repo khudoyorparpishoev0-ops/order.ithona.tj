@@ -265,11 +265,6 @@ def test_one_document_cannot_be_allocated_beyond_its_amount(flow):
               {"source_document_id": src, "amount": "0.01"}, expect=(409, 422))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AUDIT_FINDINGS D-24: скан зарегистрированного документа удаляется до проверки, "
-    "после чего расход признаётся по документу без файла",
-)
 def test_scan_of_registered_document_cannot_vanish_before_verification(flow):
     """ТЗ §14, RBAC «Документы: удалить — никто»: расход нельзя признать по документу, скан которого удалён."""
     rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]

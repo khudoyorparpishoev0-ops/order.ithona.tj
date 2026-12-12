@@ -127,6 +127,17 @@ def test_verification_requires_receipt_date_and_locks_document(ctx, users):
     assert err.value.code == "document_locked"
 
 
+
+def test_file_of_registered_unverified_document_is_not_deletable(ctx, users):
+    """D-24: скан зарегистрированного, но не проверенного документа удалить нельзя."""
+    stored = services.upload(ctx, name="n.pdf", content=PDF).file
+    _doc(ctx, files=(stored,))
+    with pytest.raises(DomainError) as err:
+        services.delete_file(ctx, StoredFile.objects.get(pk=stored.pk))
+    assert err.value.code == "document_locked"
+    assert StoredFile.objects.filter(pk=stored.pk).exists()
+
+
 @pytest.mark.parametrize("sql", [
     "UPDATE documents_document SET total_amount = 1 WHERE id = %s",
     "UPDATE documents_document SET verification_status = 'REGISTERED' WHERE id = %s",

@@ -92,8 +92,8 @@ def test_parallel_issues_and_payments_share_one_approved_amount(company, users, 
     assert 500 not in codes and set(codes) <= {201, 409, 422}, out
     spent = office - flow.account_balance("office")
     assert spent == D("100.00") * codes.count(201), out
-    # предел «выдано + оплачено ≤ утверждено» здесь не проверяется: он нарушается и последовательно —
-    # находка D-22, тест test_accountable_flow.py::test_issue_plus_cash_payment_cannot_exceed_approved
+    # D-22 исправлена: «выдано под отчёт + оплачено из кассы ≤ утверждено» и при параллельных командах
+    assert spent <= D("300.00"), out
     issued = [c for c, _ in out[:4]].count(201)
     assert issued <= 3 and flow.bal("1040") == D("100.00") * issued, out
     assert flow.bal("1040") + flow.bal("1210", request_id=rid) == spent

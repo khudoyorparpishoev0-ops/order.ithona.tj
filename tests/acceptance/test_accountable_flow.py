@@ -169,11 +169,6 @@ def test_direct_treasury_confirmation_keeps_accountable_in_sync(flow):
     assert _mine(flow)["balance"] == D("400.00")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AUDIT_FINDINGS D-22: оплата из кассы не учитывает уже выданное под отчёт по той же заявке — "
-    "из кассы уходит вдвое больше утверждённого без решения директора",
-)
 def test_issue_plus_cash_payment_cannot_exceed_approved(flow):
     """ТЗ §13: превышение утверждённой суммы требует разрешения директора. Утверждено 300: всё выдано под отчёт,
     после этого кассир не должен без разрешения оплатить из кассы ещё 300 по той же заявке."""

@@ -12,7 +12,6 @@ from .flow import Flow
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-26: возврат после оплаты сверх лимита завышает резерв")
 def test_refund_after_over_limit_payment_does_not_restore_reserve(company, users, api_client_for):
     flow = Flow(company, users, api_client_for)
     rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]

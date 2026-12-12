@@ -340,6 +340,15 @@ def _fund_spent(req) -> Decimal:
     return direct - back + (_fund_outflow(req) if _fund_outflow else ZERO)
 
 
+def _accountable_outstanding(req) -> Decimal:
+    """Выдано под отчёт по заявке, не возвращено и ещё не израсходовано на оплаты из подотчёта."""
+    if not _fund_outflow:
+        return ZERO
+    spent = sum((p.amount for p in selectors.active_payments(request=req) if p.source_kind == "ACCOUNTABLE"), ZERO)
+    back = sum((r.amount for r in selectors.active_refunds(request=req) if r.target_kind == "ACCOUNTABLE"), ZERO)
+    return max(ZERO, _fund_outflow(req) - spent + back)
+
+
 def _mirror_reserve(req, kind, payment, refund_row, entry_id):
     company_id, uid = current_company_id(), current_user_id()
     if kind == "PAYMENT" and payment.source_kind in FUND_KINDS:
@@ -740,7 +749,12 @@ def pay(request_id, *, money_account_id, amount, idempotency_key, paid_on=None, 
         raise err("invalid_date", "Дата оплаты не может быть в будущем")
     sid = _supplier_id(req, supplier_id)
     warnings = ["paid_without_document"]
-    over = req.paid_net + amount > req.approved_amount
+    committed = req.paid_net
+    if account.kind != "ACCOUNTABLE":
+        # D-22: выданное под отчёт по этой заявке и ещё не израсходованное (не возвращённое) уже покинуло
+        # фонд в счёт утверждённой суммы — прямая оплата из кассы/банка его учитывает.
+        committed += _accountable_outstanding(req)
+    over = committed + amount > req.approved_amount
     if over:
         # Оплата сверх утверждённого отклоняется; фактически произведённая вне платформы — регистрируется
         # с предупреждением (ТЗ п. 13): реальные операции не скрываются.
@@ -828,8 +842,15 @@ def refund(request_id, *, money_account_id, amount, idempotency_key, received_on
         target_kind=account.kind, must_return_to_cash=to_accountable, received_by_id=uid, received_on=received_on,
         comment=comment, entry=entry, idempotency_key=idempotency_key)
     if not to_accountable:
-        treasury.restore_reservation(company_id=company_id, actor_id=uid, payment_request_id=req.pk, amount=amount,
-                                     reason=f"Возврат поставщика по заявке №{req.number}", entry_id=entry.pk)
+        # D-26: резерв = неоплаченная утверждённая сумма. Возврат восстанавливает резерв только на ту часть,
+        # на которую отток по заявке опустился ниже утверждённой суммы (после оплаты сверх лимита — меньше).
+        spent_after = _fund_spent(req)
+        restore = (max(ZERO, req.approved_amount - spent_after)
+                   - max(ZERO, req.approved_amount - (spent_after + amount)))
+        if restore > 0:
+            treasury.restore_reservation(company_id=company_id, actor_id=uid, payment_request_id=req.pk,
+                                         amount=restore, reason=f"Возврат поставщика по заявке №{req.number}",
+                                         entry_id=entry.pk)
     req.refunded_total += amount
     req.paid_base -= base
     req.prepaid_base -= base

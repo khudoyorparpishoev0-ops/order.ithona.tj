@@ -100,9 +100,8 @@ def _run(flow, ops):
     # резерв не отрицателен и не больше неоплаченной утверждённой суммы
     for rid in reqs:
         tt = flow.totals(rid)
-        # точная граница max(утверждено − оплачено, 0) нарушается после возврата при оплате сверх лимита —
-        # находка D-26, закреплена отдельным строгим тестом test_reserve_after_overpayment.py
-        assert 0 <= flow.reserved(rid) <= tt["approved"], log
+        # D-26 исправлена: резерв не превышает неоплаченную утверждённую сумму и после возврата
+        assert 0 <= flow.reserved(rid) <= max(tt["approved"] - tt["paid"], D("0")), f"{log}\n{tt}"
     return log
 
 

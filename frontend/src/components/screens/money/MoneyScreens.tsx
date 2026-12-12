@@ -81,7 +81,7 @@ function AccountsTable({ accounts, selected, onJournal }: { accounts: Account[];
 }
 
 // GET /treasury/summary — только директор.
-interface FundRow { currency: string; balance_total: string; in_transit: string; accountable: string; reserved_funded: string; reserved_future_funding: string; free: string }
+interface FundRow { currency: string; balance_total: string; balance_on_accounts?: string; balance_with_transit?: string; in_transit: string; accountable: string; reserved_funded: string; reserved_future_funding: string; free: string }
 
 /** Сводка по валютам: общий остаток, резервы, свободные средства. Все числа считает сервер. */
 export function FundSummary() {
@@ -95,7 +95,7 @@ export function FundSummary() {
             {data.results.map((r) => (
               <dl key={r.currency} className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-border p-3 text-sm" data-testid={`fund-${r.currency}`}>
                 <dt className="col-span-2 font-semibold text-text">{r.currency}</dt>
-                {([["total", r.balance_total], ["reservedFunded", r.reserved_funded], ["free", r.free], ["inTransit", r.in_transit], ["accountable", r.accountable], ["reservedFuture", r.reserved_future_funding]] as const).map(([key, value]) => (
+                {([["total", r.balance_on_accounts ?? r.balance_total], ...(r.balance_with_transit === undefined ? [] : [["withTransit", r.balance_with_transit] as const]), ["reservedFunded", r.reserved_funded], ["free", r.free], ["inTransit", r.in_transit], ["accountable", r.accountable], ["reservedFuture", r.reserved_future_funding]] as const).map(([key, value]) => (
                   <div key={key} className="contents">
                     <dt className="text-text-secondary">{t(`moneyCeo.summary.${key}`)}</dt>
                     <dd className="text-right" data-testid={`fund-${r.currency}-${key}`}><Money value={value} currency={r.currency} /></dd>

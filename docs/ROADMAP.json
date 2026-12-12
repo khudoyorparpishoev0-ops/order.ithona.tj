@@ -961,15 +961,17 @@
     "R-01",
     "A1-06"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "21.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "backend: 499 passed; нет сторно признанного расхода",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 548 passed, 1 skipped (прогон координатора); сторно возврата поставщика через корректировки ещё закрыто",
+   "commits": [
+    "e6d2c57"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1110,14 +1112,14 @@
     "A3-02",
     "R-01"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "17.12",
    "planned_end": "20.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "сервис бюджетного контроля с тестами; расчёт занятости подключится с модулем заявок",
+   "verified": true,
+   "tests": "backend: 518 passed, 1 skipped (прогон координатора)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1245,16 +1247,17 @@
     "R-01",
     "R-03"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "18.12",
    "planned_end": "22.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "e2e-real 35 passed; ждёт серверной привязки документов",
+   "verified": true,
+   "tests": "unit 89, e2e mock 47, e2e-real 46 passed (прогон координатора из общей ветки; первый прогон под нагрузкой дал 21 таймаут, повтор чистый)",
    "commits": [
-    "ffaa31b"
+    "ffaa31b",
+    "86e07e3"
    ],
    "blocked_reason": "",
    "kind": "code"
@@ -1268,7 +1271,7 @@
     "A4-03",
     "A4-04"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "21.12",
    "planned_end": "24.12",
    "actual_start": "",
@@ -1289,15 +1292,17 @@
     "A3-02b",
     "A3-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "19.12",
    "planned_end": "23.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "e2e-real 46 passed (прогон координатора): проекты, бюджеты, поступления, приёмка",
+   "commits": [
+    "bd47a72"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1457,15 +1462,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "backend: 538 passed под ролью приложения (прогон координатора)",
+   "commits": [
+    "d3c193b"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

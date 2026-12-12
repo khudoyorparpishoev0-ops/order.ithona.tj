@@ -289,7 +289,7 @@ function DocumentsPanel({ r, canVerify, onChanged, version }: { r: Req; canVerif
       { key: "sum", header: t("req.doc.amount"), numeric: true, cell: (d) => <Money value={d.amount} currency={d.currency} /> },
       { key: "fact", header: t("req.doc.receivedOn"), cell: (d) => (d.fact_date ?? d.received_on ? formatDate((d.fact_date ?? d.received_on) as string, locale) : "—") },
       { key: "st", header: t("req.status"), cell: (d) => <span data-testid={`doc-status-${d.number || d.id}`} data-status={d.verification_status}><Badge tone={d.verification_status === "VERIFIED" ? "success" : d.verification_status === "PENDING_VERIFICATION" ? "pending" : "danger"}>{t(`req.doc.status.${d.verification_status}`)}</Badge></span> },
-      { key: "file", header: t("req.doc.file"), cell: (d) => (d.document_id ? <a className="text-accent underline" href={`/api/v1/documents/files/${enc(d.document_id)}/content`}>{t("req.doc.download")}</a> : "—") },
+      { key: "file", header: t("req.doc.file"), cell: (d) => (d.files?.length ? <span className="flex flex-col">{d.files.map((f) => <a key={f.id} className="text-accent underline" data-testid={`doc-file-${d.number}`} title={f.name} href={`/api/v1/documents/files/${enc(f.id)}/content`}>{t("req.doc.download")}</a>)}</span> : "—") },
       { key: "act", header: "", cell: (d) => (canVerify && d.verification_status === "PENDING_VERIFICATION" ? <Button variant="secondary" data-testid={`check-${d.number || d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>{t("reqOps.check")}</Button> : null) },
     ],
     [t, locale, canVerify, open],
@@ -354,6 +354,7 @@ export function RequestCard({ id }: { id: string }) {
         return (
           <div className="flex flex-col gap-4" data-testid="request-card" data-number={r.number}>
             <PageTitle aside={<StatusBadges r={r} />}>{t("req.cardTitle", { number: r.number })}</PageTitle>
+            <p className="text-sm print:hidden"><a className="underline" data-testid="request-print" href={`/api/v1/payment-requests/${encodeURIComponent(r.id)}/print`} target="_blank" rel="noopener noreferrer">{t("req.print")}</a></p>
             <Card>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                 <dt className="text-text-secondary">{t("req.purpose")}</dt><dd className="text-text">{r.purpose}</dd>
@@ -463,7 +464,7 @@ export function RequestCard({ id }: { id: string }) {
               <CommandForm
                 title={t("req.doc.add")} testId="document-form" submitLabel={t("req.doc.register")} successText={t("req.doc.registered")}
                 fields={[
-                  { name: "file", label: t("req.doc.file"), type: "file", hint: t("req.doc.fileHint") },
+                  { name: "file", label: t("req.doc.file"), type: "file", required: true, hint: t("req.doc.fileHint") },
                   { name: "doc_type", label: t("req.doc.type"), type: "select", options: DOC_TYPES.map((d) => ({ value: d, label: t(`req.doc.types.${d}`) })), initial: "WAYBILL" },
                   { name: "number", label: t("req.doc.number") },
                   { name: "document_date", label: t("req.doc.date"), type: "date", required: true },

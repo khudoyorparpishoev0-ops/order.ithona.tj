@@ -1,4 +1,5 @@
 "use client";
+import { BudgetOverruns } from "./cards/DetailCards";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
@@ -348,6 +349,7 @@ export function ProjectBudget({ id }: { id: string }) {
           );
         }}
       </Loaded>
+      <BudgetOverruns projectId={id} currency={BASE_CURRENCY} />
     </div>
   );
 }

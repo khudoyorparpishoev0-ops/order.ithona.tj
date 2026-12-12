@@ -42,6 +42,8 @@ class DocConfirmation(models.TextChoices):
 
 class JournalEntry(CompanyScopedModel):
     number = models.BigIntegerField()
+    # Строки проводки записаны и «запечатаны»: после этого БД не принимает новых строк (триггер, D-15).
+    lines_sealed = models.BooleanField(default=False)
     fiscal_year = models.PositiveIntegerField()
     entry_date = models.DateField()
     fact_date = models.DateField(null=True, blank=True)
@@ -205,3 +207,30 @@ class OpeningSource(CompanyScopedModel):
 
     def __str__(self):
         return f"{self.company_id}: {self.mode}"
+
+
+class HistoryActualBalance(CompanyScopedModel):
+    """Фактический остаток статьи на дату сверки истории (31.12.2026), введённый директором: касса, банк,
+    подотчёт, дебиторка, кредиторка. Сам по себе учёт не меняет — расхождение закрывает только явная проводка
+    HISTORY_RECONCILIATION, утверждённая директором (канон §9.3). Сумма — в естественном знаке счёта."""
+
+    as_of = models.DateField()
+    account_code = models.CharField(max_length=8)
+    currency = models.CharField(max_length=3, default="TJS")
+    money_account_id = models.UUIDField(null=True, blank=True)
+    counterparty_id = models.UUIDField(null=True, blank=True)
+    employee_id = models.UUIDField(null=True, blank=True)
+    amount = MoneyField()
+    note = models.TextField(blank=True)
+    entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+    is_confidential = models.BooleanField(default=True)  # сверка истории существует только для директора
+
+    class Meta:
+        db_table = "ledger_history_actual_balance"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "as_of", "account_code", "currency", "money_account_id", "counterparty_id",
+                        "employee_id"],
+                nulls_distinct=False, name="ledger_history_actual_unique"),
+        ]

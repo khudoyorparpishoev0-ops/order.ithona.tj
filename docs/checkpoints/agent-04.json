@@ -2,10 +2,15 @@
   "agent": "AGENT-04",
   "branch": "agent/04-frontend",
   "updated": "2026-12-11",
-  "current_task": "нет — A4-04/A4-05a выполнено",
-  "last_completed": "A4-04/A4-05a: заявки (P-040, P-041, P-043, P-044, P-049), подотчёт (P-055…P-057, P-060), поступления и приёмка (P-077, P-079, только CEO), панели ролей (P-010…P-014) на настоящих API; загрузка файла в documents перед регистрацией документа; чтение признака смены пароля в одном месте (requires_credential_change); закрыт обход маршрута через шаблон с параметром; API_SPECIFICATION v0.6 §31",
+  "current_task": "нет (директива выполнена)",
+  "last_completed": "экраны корректировок, периодов, финансовых правил, курсов валют; карточки поставщика/заказчика/пользователя/поступления; разрешение превышения бюджета; печатная форма; документы заявки на file_ids; e2e-real расширен",
   "remaining": [
-    "P-042 правка заявки, P-045 печатная форма, P-046 карточка оплаты, P-047/P-048 документы, P-078 карточка поступления, возврат заказчику, дополнительное утверждение превышения, экран настроек компании (/settings/company), закрытие периодов (/periods/close-check, /periods/close), новые поля /treasury/summary (in_transit, balance_with_transit), обмен валют на настоящем backend, подотчёт в e2e-real (выдача → подтверждение → оплата → возврат)"
+    "правка черновика заявки (P-042: по карте только CEO — нужен ответ координатора)",
+    "карточки оплаты и документа (нет API одного ресурса)",
+    "выбор этапа в поступлении и приёмке",
+    "reopen / request-additional-approval / decline-additional / submit-for-verification, фильтры awaiting и overdue",
+    "экраны /history/* и переоценки валют",
+    "P-045 как отдельная страница"
   ],
   "changed_files": [
     "docs/UI_PAGE_MAP.md",
@@ -16,12 +21,12 @@
     "docs/checkpoints/agent-04.json",
     "frontend/**"
   ],
-  "commits": {
-    "design_track": "8b94cee",
-    "frontend_scaffold": "b75c997",
-    "api_v0_3": "81d23e3",
-    "account_screens": "см. git log -1 ветки agent/04-frontend"
-  },
+  "commits": [
+    "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
+    "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
+    "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px",
+    "8337ca2 A4-04/A4-05a: requires_credential_change, сценарий заявок в e2e-real, API_SPECIFICATION v0.6, контрольная точка"
+  ],
   "counts": {
     "pages": 130,
     "modals": 46,
@@ -30,13 +35,12 @@
     "T3": 8
   },
   "test_results": {
-    "build": "next build 15.5.29 — ✓ Compiled successfully",
-    "lint": "✔ No ESLint warnings or errors",
-    "typecheck": "tsc --noEmit — без ошибок",
-    "unit": "vitest: Test Files 8 passed (8), Tests 81 passed (81)",
-    "e2e": "playwright против mock-API: 39 passed",
-    "e2e_real": "scripts/e2e-real.sh против Django+PostgreSQL (БД fin_e2e_a04): e2e-real: 27 passed, 0 failed",
-    "npm_audit_prod": "зависимости не менялись"
+    "typecheck": "tsc=0",
+    "lint": "eslint=0",
+    "unit": "Test Files 8 passed (8); Tests 89 passed (89)",
+    "build": "Compiled successfully",
+    "e2e_mock": "47 passed",
+    "e2e_real": "e2e-real: 46 passed, 0 failed (после слияния bca3ff9)"
   },
   "known_issues": [
     "Таджикские названия — рабочий перевод, глоссарий не утверждён",
@@ -51,7 +55,7 @@
   "dependencies": [
     "AGENT-03: серверная привязка файла документа к заявке (documents.access)"
   ],
-  "next_action": "ждать директиву координатора",
+  "next_action": "подключить новые команды заявок по docs/REQUESTS_IMPLEMENTATION_NOTES.md п. 11.2",
   "tests": {
     "typecheck": "tsc --noEmit: 0 ошибок",
     "lint": "No ESLint warnings or errors",
@@ -60,8 +64,5 @@
     "e2e_mock": "43 passed",
     "e2e_real": "35 passed, 0 failed"
   },
-  "errors": [
-    "Подотчёт на настоящем backend проверен только на пустом состоянии; выдача/возврат покрыты лишь формами",
-    "Поступления/приёмка: один сценарий (аванс наличными → приёмка с автозачётом)"
-  ]
+  "errors": []
 }

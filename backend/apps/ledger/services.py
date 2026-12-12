@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from apps.audit import services as audit
@@ -163,6 +163,17 @@ def is_period_closed(company_id, on_date, money_account_ids=()) -> bool:
     ).exists()
 
 
+# Номера конфиденциальных проводок идут отдельным рядом (от CONFIDENTIAL_NUMBER_BASE): по номерам своих операций
+# сотрудник не может вычислить, сколько скрытых операций директора было между ними (D-10, команда директора п. 5).
+CONFIDENTIAL_NUMBER_BASE = 1_000_000_000
+
+
+def _next_entry_number(company_id, year: int, confidential: bool) -> int:
+    if confidential:
+        return CONFIDENTIAL_NUMBER_BASE + next_number("journal_entry_confidential", year, company_id)
+    return next_number("journal_entry", year, company_id)
+
+
 def _existing(company_id, idempotency_key):
     return JournalEntry.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).first()
 
@@ -218,14 +229,17 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
             raise UnbalancedEntry("Одновалютная проводка не сбалансирована в валюте")
     if is_historical and entry_date.year != HISTORICAL_YEAR:
         raise LedgerError("Историческая проводка должна относиться к 2026 году")
-    if is_historical:
-        _ensure_historical_allowed(company_id)
     if adjustment_id is not None:
         hooks.validate_adjustment(company_id, adjustment_id)
+    if is_historical:
+        _ensure_historical_allowed(company_id, sanctioned=adjustment_id is not None or _reversal_of is not None)
     money_ids = {ln.money_account_id for ln in norm if ln.money_account_id}
     # День кассы закрывает сверка фактического остатка; строка с amount = 0 (переоценка) его не меняет.
     day_scope = {ln.money_account_id for ln in norm if ln.money_account_id and ln.amount != 0}
-    if not _year_closing.get() and is_period_closed(company_id, entry_date, day_scope):
+    # Замена источника остатков (канон §9.3) проводит историю 2026 и сторно временных остатков датами 2026 года
+    # даже в закрытые сверкой дни: иначе на 01.01.2027 были бы активны оба источника. Остатки статей при этом
+    # обязаны совпасть до и после замены (контроль в switch_opening_source), операции 2027 не затрагиваются.
+    if not _year_closing.get() and not _switching.get() and is_period_closed(company_id, entry_date, day_scope):
         raise PeriodClosed("Период закрыт")
 
     # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем запись
@@ -237,7 +251,7 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     try:
         with transaction.atomic():
             entry = JournalEntry.unscoped.create(
-                company_id=company_id, number=next_number("journal_entry", entry_date.year, company_id),
+                company_id=company_id, number=_next_entry_number(company_id, entry_date.year, confidential),
                 fiscal_year=entry_date.year, entry_date=entry_date, fact_date=fact_date,
                 operation_type=operation_type, status=EntryStatus.POSTED, reversal_of=_reversal_of,
                 source_type=source_type, source_id=source_id, idempotency_key=idempotency_key,
@@ -260,6 +274,9 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
         )
         for i, ln in enumerate(norm, start=1)
     ])
+    # Проводка «запечатывается»: после этого БД отклоняет любые новые строки к ней (D-15).
+    JournalEntry.unscoped.filter(company_id=company_id, pk=entry.pk).update(lines_sealed=True)
+    entry.lines_sealed = True
     # Отложенный триггер баланса проверяется немедленно, а не в конце внешней транзакции.
     with connection.cursor() as cur:
         cur.execute("SET CONSTRAINTS ledger_entry_line_balance, ledger_journal_entry_balance IMMEDIATE")
@@ -525,12 +542,24 @@ def _opening_source(company_id, default_mode) -> OpeningSource:
     return source
 
 
-def _ensure_historical_allowed(company_id):
-    """Историческая проводка допустима, только если источник остатков — историческая цепочка (или идёт замена)."""
+_history_channel: contextvars.ContextVar[bool] = contextvars.ContextVar("ledger_history_channel", default=False)
+
+
+def _ensure_historical_allowed(company_id, sanctioned=False):
+    """Историческая проводка допустима только через утверждённые директором каналы.
+
+    До замены — только сама замена (`switch_opening_source`). После замены (в том числе между заменой и закрытием
+    2026 года) — только проводка сверки (`approve_history_reconciliation`), закрытие года, сторно и проводка по
+    утверждённой корректировке. Прямой вызов `post_entry(is_historical=True)` в обход этих каналов отклоняется:
+    иначе в утверждённую историческую цепочку можно было бы дописать операции без решения директора.
+    """
     if _switching.get():
         return
     if _opening_source(company_id, OpeningMode.HISTORICAL).mode != OpeningMode.HISTORICAL:
         raise OpeningSourceConflict("Источник остатков — временная проводка: история проводится только заменой")
+    if not (sanctioned or _history_channel.get() or _year_closing.get()):
+        raise OpeningSourceConflict("История после замены источника проводится только утверждённой сверкой, "
+                                    "корректировкой или закрытием года")
 
 
 def _active_provisional(company_id):
@@ -623,13 +652,13 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
                     fact_date=e.get("fact_date"), doc_confirmation=e.get("doc_confirmation", "UNCONFIRMED"),
                     source_type=e.get("source_type", ""), source_id=e.get("source_id"),
                 )
+        reversed_ids = []
+        for entry in _active_provisional(company_id).order_by("entry_date", "number"):
+            reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
+                          idempotency_key=f"opening-switch:{entry.pk}", entry_date=entry.entry_date, reason=reason)
+            reversed_ids.append(str(entry.pk))
     finally:
         _switching.reset(token)
-    reversed_ids = []
-    for entry in _active_provisional(company_id).order_by("entry_date", "number"):
-        reverse_entry(company_id=company_id, actor_id=actor_id, entry_id=entry.pk, adjustment_id=None,
-                      idempotency_key=f"opening-switch:{entry.pk}", entry_date=entry.entry_date, reason=reason)
-        reversed_ids.append(str(entry.pk))
     after = balance_sheet_snapshot(company_id)
     if after != before:
         diff = [{"account": k[0], "currency": k[1], "before": [str(x) for x in before.get(k, ("0.00", "0.00"))],
@@ -688,16 +717,20 @@ def approve_history_reconciliation(*, company_id, actor_id, items: Sequence[Line
         raise OpeningSourceConflict("Сверка истории утверждается после замены временных остатков исторической "
                                     "цепочкой; до замены расхождения входят в пакет замены")
     entries = []
-    for i, line in enumerate(items, start=1):
-        norm = _normalize(line)
-        if norm.account == OPENING_EQUITY:
-            raise InvalidLine("Счёт 3090 — корреспондирующий, в расхождениях не указывается")
-        counter = Line(OPENING_EQUITY, Side.CREDIT if norm.side == Side.DEBIT else Side.DEBIT, norm.amount_base)
-        entries.append(post_entry(
-            company_id=company_id, actor_id=actor_id, approved_by_id=actor_id, operation_type="HISTORY_RECONCILIATION",
-            entry_date=entry_date, lines=[line, counter], idempotency_key=f"hist-recon:{idempotency_key}:{i}",
-            description=reason, is_historical=True, doc_confirmation="UNCONFIRMED",
-            source_type="history_reconciliation"))
+    token = _history_channel.set(True)
+    try:
+        for i, line in enumerate(items, start=1):
+            norm = _normalize(line)
+            if norm.account == OPENING_EQUITY:
+                raise InvalidLine("Счёт 3090 — корреспондирующий, в расхождениях не указывается")
+            counter = Line(OPENING_EQUITY, Side.CREDIT if norm.side == Side.DEBIT else Side.DEBIT, norm.amount_base)
+            entries.append(post_entry(
+                company_id=company_id, actor_id=actor_id, approved_by_id=actor_id,
+                operation_type="HISTORY_RECONCILIATION", entry_date=entry_date, lines=[line, counter],
+                idempotency_key=f"hist-recon:{idempotency_key}:{i}", description=reason, is_historical=True,
+                doc_confirmation="UNCONFIRMED", source_type="history_reconciliation"))
+    finally:
+        _history_channel.reset(token)
     audit.record("ledger.history_reconciliation_approved", company_id=company_id, actor_id=actor_id,
                  object_type="opening_source", object_id=str(source.pk),
                  data={"reason": reason, "entries": [str(e.pk) for e in entries]})
@@ -739,3 +772,104 @@ def opening_source_state(company_id) -> dict:
     else:
         ok = provisional == 0 and historical == 0
     return {"mode": mode, "provisional_entries": provisional, "historical_entries": historical, "invariant_ok": ok}
+
+
+# ---------------------------------------------------------------- сверка истории на 31.12.2026 (чтение и ввод факта)
+
+HISTORY_RECON_DATE = dt.date(HISTORICAL_YEAR, 12, 31)
+RECON_ANALYTICS = ("money_account_id", "counterparty_id", "employee_id")
+
+
+def _calculated_balance(company_id, account, currency, as_of, analytics: dict) -> Decimal:
+    """Расчётный остаток статьи по книге на дату, в валюте статьи и в естественном знаке счёта."""
+    qs = EntryLine.unscoped.filter(company_id=company_id, account_code=account.code, currency=currency,
+                                   entry_date__lte=as_of, **analytics)
+    sums = qs.aggregate(d=Sum("amount", filter=Q(side=Side.DEBIT)), c=Sum("amount", filter=Q(side=Side.CREDIT)))
+    balance = (sums["d"] or Decimal("0.00")) - (sums["c"] or Decimal("0.00"))
+    return balance if account.type in ("ASSET", "EXPENSE") else -balance
+
+
+@transaction.atomic
+def set_history_actuals(*, company_id, actor_id, items: Sequence[dict], as_of: dt.date | None = None) -> list:
+    """Ввод фактических остатков для сверки истории. Учёт не меняется: это данные для сравнения с расчётом."""
+    from .models import HistoryActualBalance
+
+    _require_ceo()
+    as_of = as_of or HISTORY_RECON_DATE
+    codes = {str(i["account"]) for i in items}
+    accounts = {a.code: a for a in Account.unscoped.filter(company_id=company_id, code__in=codes)}
+    saved = []
+    for item in items:
+        account = accounts.get(str(item["account"]))
+        if account is None or account.type not in ("ASSET", "LIABILITY"):
+            raise InvalidLine("Сверяются только статьи активов и обязательств")
+        key = {"as_of": as_of, "account_code": account.code,
+               "currency": str(item.get("currency") or BASE_CURRENCY).upper(),
+               **{f: item.get(f) or None for f in RECON_ANALYTICS}}
+        row = HistoryActualBalance.unscoped.select_for_update().filter(company_id=company_id, **key).first()
+        if row is None:
+            row = HistoryActualBalance(company_id=company_id, **key)
+        row.amount = money(item["amount"])
+        row.note = item.get("note") or ""
+        row.entered_by_id = actor_id
+        row.save()
+        saved.append(row)
+    audit.record("ledger.history_actuals_entered", company_id=company_id, actor_id=actor_id,
+                 object_type="history_reconciliation", object_id=str(as_of), data={"items": len(saved)})
+    return saved
+
+
+def history_reconciliation(company_id, as_of: dt.date | None = None) -> dict:
+    """Сверка истории: по каждой введённой статье — расчётный остаток по книге, фактический и расхождение."""
+    from .models import HistoryActualBalance
+
+    _require_ceo()
+    as_of = as_of or HISTORY_RECON_DATE
+    rows = list(HistoryActualBalance.unscoped.filter(company_id=company_id, as_of=as_of)
+                .order_by("account_code", "currency", "money_account_id", "counterparty_id", "employee_id"))
+    accounts = {a.code: a for a in Account.unscoped.filter(company_id=company_id,
+                                                           code__in={r.account_code for r in rows})}
+    items = []
+    for r in rows:
+        analytics = {f: getattr(r, f) for f in RECON_ANALYTICS if getattr(r, f)}
+        calculated = _calculated_balance(company_id, accounts[r.account_code], r.currency, as_of, analytics)
+        items.append({"id": str(r.pk), "account": r.account_code, "currency": r.currency,
+                      **{f: (str(getattr(r, f)) if getattr(r, f) else None) for f in RECON_ANALYTICS},
+                      "calculated": calculated, "actual": r.amount, "difference": r.amount - calculated,
+                      "note": r.note})
+    approved = JournalEntry.unscoped.filter(company_id=company_id, operation_type="HISTORY_RECONCILIATION",
+                                            status=EntryStatus.POSTED, reversal_of__isnull=True).count()
+    return {"as_of": as_of, "items": items, "open_differences": sum(1 for i in items if i["difference"]),
+            "reconciliation_entries": approved, "mode": opening_source_state(company_id)["mode"]}
+
+
+def history_summary(company_id) -> dict:
+    """Сводка исторического учёта 2026: источник остатков, число проводок по признаку документального
+    подтверждения, пакеты импорта, закрыт ли год."""
+    _require_ceo()
+    state = opening_source_state(company_id)
+    hist = JournalEntry.unscoped.filter(company_id=company_id, is_historical=True, status=EntryStatus.POSTED,
+                                        reversal_of__isnull=True)
+    by_doc = {r["doc_confirmation"]: r["n"] for r in hist.values("doc_confirmation").annotate(n=Count("id"))}
+    year = FiscalPeriod.unscoped.filter(company_id=company_id, period_type=PeriodType.YEAR,
+                                        start_date=dt.date(HISTORICAL_YEAR, 1, 1)).first()
+    return {**state, "year": HISTORICAL_YEAR,
+            "confirmed_entries": by_doc.get("CONFIRMED", 0), "unconfirmed_entries": by_doc.get("UNCONFIRMED", 0),
+            "not_applicable_entries": by_doc.get("NOT_APPLICABLE", 0),
+            "import_batches": hist.exclude(import_batch_id__isnull=True).values("import_batch_id").distinct().count(),
+            "reconciliation_entries": hist.filter(operation_type="HISTORY_RECONCILIATION").count(),
+            "year_closed": bool(year and year.status == PeriodStatus.CLOSED)}
+
+
+def provisional_balances(company_id) -> list[dict]:
+    """Действующие временные начальные остатки (OPENING_PROVISIONAL) по объектам учёта."""
+    _require_ceo()
+    out = []
+    for entry in _active_provisional(company_id).order_by("entry_date", "number"):
+        for ln in EntryLine.unscoped.filter(company_id=company_id, entry=entry).exclude(
+                account_code=OPENING_EQUITY).order_by("line_no"):
+            out.append({"entry_id": str(entry.pk), "number": entry.number, "date": entry.entry_date,
+                        "scope_id": entry.source_id and str(entry.source_id), "account": ln.account_code,
+                        "side": ln.side, "currency": ln.currency, "amount": ln.amount, "amount_base": ln.amount_base,
+                        **{f: (str(getattr(ln, f)) if getattr(ln, f) else None) for f in RECON_ANALYTICS}})
+    return out

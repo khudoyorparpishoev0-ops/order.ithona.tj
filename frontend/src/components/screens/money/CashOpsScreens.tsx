@@ -17,6 +17,7 @@ import { businessToday, formatDate } from "@/lib/format";
 import { useServerForm } from "@/lib/hooks/useServerForm";
 import { parseAmountInput, subtractMoney, toCents } from "@/lib/money";
 import { CommandError, Loaded, PageTitle } from "../common";
+import { ReconAdjustmentRequest } from "../control/ControlScreens";
 import { accountOption, BASE_CURRENCY, LIST_LIMIT, SYSTEM_KINDS, useAccounts, useAppLocale, type Account } from "./shared";
 
 const PREVIEW_ROWS = [["opening", "opening"], ["received", "received"], ["issued", "issued"], ["paid", "paid"], ["returned", "returned"], ["fx_in", "fxIn"], ["fx_out", "fxOut"], ["other_out", "otherOut"], ["calculated", "calculated"]] as const;
@@ -141,6 +142,8 @@ export function ReconciliationHistoryScreen() {
   const t = useTranslations();
   const locale = useAppLocale();
   const { accounts } = useAccounts();
+  const [adjust, setAdjust] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const columns = useMemo<Column<Reconciliation>[]>(() => {
     const cur = (r: Reconciliation) => byId.get(r.money_account_id)?.currency ?? "";
@@ -152,11 +155,14 @@ export function ReconciliationHistoryScreen() {
       { key: "diff", header: t("recon.difference"), numeric: true, cell: (r) => <Money value={r.difference} currency={cur(r)} colored /> },
       { key: "status", header: t("recon.statusLabel"), cell: (r) => <ReconStatus status={r.status} /> },
       { key: "exp", header: t("recon.explanation"), cell: (r) => r.explanation || "—" },
+      { key: "adj", header: "", cell: (r) => (r.status === "DISCREPANCY" ? <Button variant="secondary" data-testid={`recon-adjust-${r.date}`} onClick={() => setAdjust(r.id)}>{t("recon.requestAdjustment")}</Button> : null) },
     ];
   }, [t, locale, byId]);
   return (
     <div className="flex flex-col gap-4" data-testid="reconciliation-history">
       <PageTitle>{t("recon.historyTitle")}</PageTitle>
+      {adjust ? <ReconAdjustmentRequest key={adjust} reconciliationId={adjust} onDone={() => { setAdjust(null); setRequested(true); }} /> : null}
+      {requested ? <p role="status" className="text-sm text-success" data-testid="recon-adjust-done">{t("adj.requested")}</p> : null}
       <DataList<Reconciliation> path="/cash-reconciliations" caption={t("recon.historyTitle")} columns={columns} rowKey={(r) => r.id} pageSize={LIST_LIMIT} />
     </div>
   );

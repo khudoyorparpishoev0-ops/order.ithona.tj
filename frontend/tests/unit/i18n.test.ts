@@ -80,6 +80,21 @@ describe("словарь по ролям", () => {
     expect(text("ACCOUNTANT")).not.toContain("Сверка кассы");
     for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) for (const closed of ["Передачи денег", "Сверка кассы", "Обмен валют", "Офисная касса"]) expect(text(role), `${role}: ${closed}`).not.toContain(closed);
   });
+  it("контроль и карточки: разделы директора не попадают другим ролям ни в одной локали", () => {
+    const ceoOnly = ["adjCeo", "periods", "settings", "cardsCeo"];
+    for (const tree of [ru, en, tg] as Tree[]) {
+      for (const role of ["CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER", null] as const) {
+        const got = messagesForRole(tree, role);
+        for (const ns of ceoOnly) expect(got, `${role}: ${ns}`).not.toHaveProperty(ns);
+      }
+      expect(messagesForRole(tree, "CASHIER")).toHaveProperty("adj");
+      expect(messagesForRole(tree, "CASHIER")).not.toHaveProperty("cards");
+      expect(messagesForRole(tree, "ACCOUNTANT")).toHaveProperty("adj");
+      expect(messagesForRole(tree, "ACCOUNTANT")).toHaveProperty("cards");
+      for (const role of ["CHIEF_ENGINEER", "REQUESTER", null] as const) for (const ns of ["adj", "cards"]) expect(messagesForRole(tree, role), `${role}: ${ns}`).not.toHaveProperty(ns);
+      for (const ns of ceoOnly) expect(tree, ns).toHaveProperty(ns);
+    }
+  });
   it("директор получает словарь целиком; общие разделы есть у всех", () => {
     expect(messagesForRole(ru as Tree, "CEO")).toEqual(ru);
     expect(text(null)).toContain("Неверный адрес или пароль.");

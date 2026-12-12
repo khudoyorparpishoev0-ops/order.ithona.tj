@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { AdjustmentCard, AdjustmentsScreen, FinanceSettingsScreen, PeriodsScreen, FxRatesScreen } from "./control/ControlScreens";
+import { CounterpartyCard, ReceiptCard, UserCard } from "./cards/DetailCards";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
 import { UsersScreen } from "./UsersScreen";
@@ -37,6 +39,7 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-029": () => <ReconciliationScreen />,
   "P-030": () => <ReconciliationHistoryScreen />,
   "P-031": () => <FxScreen />,
+  "P-032": () => <FxRatesScreen />,
   "P-034": () => <ReservationsScreen />,
   "P-035": () => <AccountDirectoryScreen kinds={CREATABLE_KINDS} />,
   "P-036": () => <OpeningBalancesScreen />,
@@ -48,6 +51,8 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-055": () => <AccountableScreen />,
   "P-056": () => <MyAccountableScreen />,
   "P-057": (id) => <EmployeeAccountableScreen id={id} />,
+  "P-058": () => <AdjustmentsScreen />,
+  "P-059": (id) => <AdjustmentCard id={id} />,
   "P-060": () => <IssueScreen />,
   "P-065": () => <ProjectsList />,
   "P-066": (id) => <ProjectCard id={id} />,
@@ -56,8 +61,14 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-069": () => <BudgetsControl />,
   "P-070": () => <ProjectNew />,
   "P-075": () => <CounterpartyScreen kind="customers" />,
+  "P-076": (id) => <CounterpartyCard kind="customers" id={id} />,
   "P-077": () => <ReceiptsScreen />,
+  "P-078": (id) => <ReceiptCard id={id} />,
   "P-079": () => <ReceivablesScreen />,
   "P-085": () => <CounterpartyScreen kind="suppliers" />,
+  "P-086": (id) => <CounterpartyCard kind="suppliers" id={id} />,
+  "P-140": () => <PeriodsScreen />,
+  "P-182": () => <FinanceSettingsScreen />,
   "P-183": () => <UsersScreen />,
+  "P-184": (id) => <UserCard id={id} />,
 };

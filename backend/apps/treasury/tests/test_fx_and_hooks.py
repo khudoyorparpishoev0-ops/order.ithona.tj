@@ -339,6 +339,8 @@ def test_fx_rates_and_revaluations_api(company, ceo, users, acc, api_client_for)
     assert sync.status_code == 503 and sync.json()["error"]["code"] == "fx_source_not_configured"
     prev = c.get(f"/api/v1/fx-revaluations/preview?date={TODAY}").json()["results"]
     assert [(p["account"], p["delta"]) for p in prev] == [("1010", "50.00")]
+    stale_rate = post(api_client_for("CEO", fresh_mfa=False), "fx-rates", {**body, "date": str(TODAY)})
+    assert stale_rate.status_code == 403 and stale_rate.json()["error"]["code"] == "mfa_step_up_required"
     stale = post(api_client_for("CEO", fresh_mfa=False), "fx-revaluations", {"date": str(TODAY)})
     assert stale.status_code == 403 and stale.json()["error"]["code"] == "mfa_step_up_required"
     k = str(uuid.uuid4())
@@ -381,3 +383,41 @@ def test_idempotent_replay_header_on_money_commands(company, ceo, users, acc, ap
     retried = post(c, f"transfers/{t['id']}/send", k=k)
     assert retried.status_code == 200 and "Idempotent-Replay" not in retried
     assert bal(acc.home) == D("1501.00")
+
+
+def test_backdated_revaluation_strict_for_manual_and_self_correcting_on_close(company, ceo, users, acc):
+    """Переоценка задним числом при выбывшей валюте: вручную запрещена; при закрытии месяца поправка, попавшая
+    на счёт без валюты, снимается следующей переоценкой, а суммарный курсовой результат остаётся верным."""
+    from apps.treasury.exceptions import FxRevaluationBackdated
+    from apps.treasury.models import RevaluationTrigger
+
+    prev_end = TODAY.replace(day=1) - dt.timedelta(days=1)
+    with as_user(ceo):
+        services.set_opening_balance(company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.home_usd.pk,
+                                     amount=D("100.00"), entry_date=prev_end, idempotency_key=key(),
+                                     fx_rate=D("10.00"))  # 100 USD = 1000 TJS
+    fund(ceo, acc.home, "0.01")
+    rate(ceo, "10.90", on=prev_end)
+    rate(ceo, "11.00")
+    with as_user(ceo):  # валюта полностью продана уже в текущем месяце: реализовано 1100 − 1000 = 100
+        x = services.exchange_currency(company_id=company.pk, actor_id=ceo.pk, from_account_id=acc.home_usd.pk,
+                                       to_account_id=acc.home.pk, amount_from=D("100.00"), amount_to=D("1100.00"),
+                                       idempotency_key=key())
+    assert x.realized_difference == D("100.00")
+    with pytest.raises(FxRevaluationBackdated):
+        revalue(ceo, as_of=prev_end)
+    assert not JournalEntry.unscoped.filter(company=company, operation_type__startswith="FX_REVAL").exists()
+
+    closing = revalue(ceo, as_of=prev_end, trigger=RevaluationTrigger.PERIOD_CLOSE)[0]  # закрытие прошлого месяца
+    assert closing.gain_total == D("90.00")
+    assert (bal(acc.home_usd), bal(acc.home_usd, base=True)) == (D("0.00"), D("90.00"))  # стоимость без валюты
+    nxt = revalue(ceo)[0]  # следующая переоценка снимает остаток стоимости
+    assert nxt.loss_total == D("90.00")
+    assert (bal(acc.home_usd), bal(acc.home_usd, base=True)) == (D("0.00"), D("0.00"))
+    with as_user(ceo):
+        total = (ledger_selectors.account_balance(company.pk, "4030").amount_base
+                 + ledger_selectors.account_balance(company.pk, "4031").amount_base
+                 - ledger_selectors.account_balance(company.pk, "6050").amount_base
+                 - ledger_selectors.account_balance(company.pk, "6051").amount_base)
+        assert total == D("100.00")  # продано за 1100 то, что стоило 1000
+        assert tb_balanced(company)

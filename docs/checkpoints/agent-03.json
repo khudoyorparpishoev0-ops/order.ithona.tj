@@ -2,21 +2,8 @@
   "agent": "AGENT-03",
   "branch": "agent/03-business-finance",
   "updated": "2026-12-11",
-  "last_completed": [
-    "A3-01 counterparties",
-    "A3-05a expenses",
-    "A3-02 projects/contracts/budgets",
-    "A3-02b budget control",
-    "R-01 requests (approval, reservation, payments, refunds, occupancy provider)",
-    "R-02 accountable (issue, confirm, pay from accountable, return to cashier)",
-    "R-03 document closure (registration, verification -> expense recognition, auto offset, close with accountant limit)",
-    "A3-03 receivables (customer receipts via 1005/bank, work acceptance with auto offset, customer refund)",
-    "R-03b reversal of payment/refund/recognition under approved adjustment (own service; adjustments hook pending)",
-    "reopen / request-additional-approval / submit-for-verification",
-    "receivables overdue by stage due dates; customer refund in foreign currency",
-    "audit coverage of all request/accountable commands"
-  ],
-  "current_task": "нет (пакет 3 сдан; ждёт хук сторно от AGENT-02)",
+  "last_completed": "Обработчик сторно заявок подключён к adjustments; POST /payment-requests/{id}/corrections; documents.selectors; аудит close_refused",
+  "current_task": "Пакет 4: подключение сторно операций заявки к /adjustments — полный прогон",
   "changed_paths": [
     "backend/apps/requests/",
     "backend/apps/accountable/",
@@ -51,12 +38,13 @@
     "уведомления CEO (модуля notifications нет) — пишутся события аудита",
     "модули T2: payables, loans, payroll, recurring, director, catalog"
   ],
-  "next_action": "git fetch origin agent/02-financial-core; при появлении register_reversal_handler — шаги п. 11.1 заметок",
+  "next_action": "После добавления source_type/source_id в treasury.receive_to_account (AGENT-02) передать их в services.refund и открыть сторно возврата поставщика через /adjustments",
   "last_completed_task": "Пакет 3: возврат заказчику через pay_out_from_account (в т.ч. валюта); подотчёт на слушателе передач; сторно оплаты/возврата/признания по корректировке; reopen, request-additional-approval, decline-additional, submit-for-verification; просрочка дебиторки по срокам этапов; аудит всех команд",
   "remaining_tasks": [
     "Подключить before_entry_reversal/after_entry_reversal к хуку AGENT-02 и снять общую защиту",
     "Перейти на documents.selectors после поставки AGENT-01",
     "Модули T2"
   ],
-  "test_results": "см. итоговый отчёт агента (дословный вывод полного прогона на итоговом коммите)"
+  "test_results": "см. итоговый отчёт агента (дословный вывод полного прогона на итоговом коммите)",
+  "updated_at": "2026-12-11T23:10:18.269613+00:00"
 }

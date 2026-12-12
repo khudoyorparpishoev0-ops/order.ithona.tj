@@ -181,6 +181,18 @@ class DocumentRejectView(APIView):
         return Response({"document": s.allocation_out(alloc), "request": s.request_out(req)})
 
 
+class CorrectionsView(APIView):
+    """Запрос корректировки операции заявки. Утверждает и проводит директор в разделе корректировок."""
+    permission_classes = [method_roles({"POST": PAYERS})]
+
+    def post(self, request, pk):
+        key = idempotency_key(request)
+        data = _valid(s.CorrectionIn, request)
+        adj = services.request_correction(pk, kind=data["kind"], operation_id=data["operation_id"],
+                                          reason=data["reason"], idempotency_key=key)
+        return Response({"adjustment_id": str(adj.pk), "number": adj.number, "status": adj.status}, status=201)
+
+
 class RecognitionsView(APIView):
     permission_classes = [roles_or_404(*PAYERS)]
 

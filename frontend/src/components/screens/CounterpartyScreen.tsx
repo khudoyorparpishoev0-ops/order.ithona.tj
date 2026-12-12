@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
@@ -63,7 +64,7 @@ export function CounterpartyScreen({ kind }: { kind: "suppliers" | "customers" }
 
   const columns = useMemo<Column<Row>[]>(
     () => [
-      { key: "name", header: t("dir.name"), cell: (r) => <span data-testid={`row-${r.name}`}>{r.name}</span> },
+      { key: "name", header: t("dir.name"), cell: (r) => <Link className="underline" data-testid={`row-${r.name}`} href={`/${kind}/${r.id}`}>{r.name}</Link> },
       { key: "tax", header: t("dir.taxId"), cell: (r) => <span className="num">{r.tax_id || "—"}</span> },
       { key: "contact", header: t("dir.contact"), cell: (r) => r.contact_person || "—" },
       { key: "phone", header: t("dir.phone"), cell: (r) => <span className="num">{r.phone || "—"}</span> },

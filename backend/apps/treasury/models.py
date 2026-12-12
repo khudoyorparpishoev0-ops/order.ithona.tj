@@ -98,8 +98,10 @@ class TransferKind(models.TextChoices):
 class Transfer(CompanyScopedModel):
     number = models.BigIntegerField()
     kind = models.CharField(max_length=16, choices=TransferKind.choices, default=TransferKind.REGULAR)
-    from_account = models.ForeignKey(MoneyAccount, on_delete=models.PROTECT, related_name="+")
-    # Пусто, пока получатель — директор и он ещё не выбрал счёт зачисления (to_ceo).
+    # D-17: счёт конфиденциальной стороны (1005 / домашняя касса) в строке передачи не хранится — он лежит
+    # в TransferHiddenSide, видимой только CEO. Читать стороны нужно через source_account_id / target_account_id.
+    from_account = models.ForeignKey(MoneyAccount, null=True, on_delete=models.PROTECT, related_name="+")
+    # Пусто также, пока получатель — директор и он ещё не выбрал счёт зачисления (to_ceo).
     to_account = models.ForeignKey(MoneyAccount, null=True, on_delete=models.PROTECT, related_name="+")
     to_ceo = models.BooleanField(default=False)
     from_confidential = models.BooleanField(default=False)
@@ -143,6 +145,63 @@ class Transfer(CompanyScopedModel):
 
     def __str__(self):
         return f"transfer {self.number} {self.status}"
+
+    def _hidden_side(self):
+        if not hasattr(self, "_hidden_cache"):
+            self._hidden_cache = (TransferHiddenSide.unscoped.filter(transfer_id=self.pk).first()
+                                  if (self.from_confidential or self.to_confidential) else None)
+        return self._hidden_cache
+
+    @property
+    def source_account_id(self):
+        """Счёт-отправитель с учётом скрытой стороны. Для роли, отличной от CEO, скрытая сторона — None."""
+        if self.from_account_id is not None:
+            return self.from_account_id
+        hidden = self._hidden_side()
+        return hidden.from_account_id if hidden else None
+
+    @property
+    def target_account_id(self):
+        if self.to_account_id is not None:
+            return self.to_account_id
+        hidden = self._hidden_side()
+        return hidden.to_account_id if hidden else None
+
+    def set_sides(self, src, dst):
+        """Записывает стороны: открытые — в строку передачи, конфиденциальные — в скрытую таблицу (только CEO)."""
+        self.from_account = None if (src is not None and src.is_confidential) else src
+        self.to_account = None if (dst is not None and dst.is_confidential) else dst
+        self.from_confidential = bool(src is not None and src.is_confidential)
+        if dst is not None:
+            self.to_confidential = bool(dst.is_confidential)
+        self._pending_hidden = (src.pk if self.from_confidential else None,
+                                dst.pk if (dst is not None and dst.is_confidential) else None)
+
+    def save_hidden_side(self):
+        """Вызывается после сохранения передачи; выполняется только в контексте CEO (политика БД)."""
+        src_id, dst_id = getattr(self, "_pending_hidden", (None, None))
+        if src_id is None and dst_id is None:
+            return
+        row = TransferHiddenSide.unscoped.filter(transfer_id=self.pk).first()
+        if row is None:
+            row = TransferHiddenSide(company_id=self.company_id, transfer_id=self.pk)
+        if src_id is not None:
+            row.from_account_id = src_id
+        if dst_id is not None:
+            row.to_account_id = dst_id
+        row.save()
+        self._hidden_cache = row
+
+
+class TransferHiddenSide(CompanyScopedModel):
+    """Счета конфиденциальной стороны передачи. RLS: строки существуют только для CEO (D-17)."""
+
+    transfer = models.OneToOneField(Transfer, on_delete=models.PROTECT, related_name="+")
+    from_account = models.ForeignKey(MoneyAccount, null=True, on_delete=models.PROTECT, related_name="+")
+    to_account = models.ForeignKey(MoneyAccount, null=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "treasury_transfer_hidden_side"
 
 
 class FundingMode(models.TextChoices):

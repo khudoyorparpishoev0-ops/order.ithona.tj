@@ -1,23 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { allocate } from "@/components/screens/requests/ReceivableScreens";
+import { buildAllocations } from "@/components/screens/requests/ReceivableScreens";
 
-// Решение директора №82: распределение только явным выбором, сумма частей = поступлению, не больше долга.
-describe("allocate", () => {
-  it("без выбора — отказ", () => expect(allocate("", 1000n, 500n, null)).toEqual({ ok: false, code: "mode_required" }));
-  it("всё в погашение — не больше долга", () => {
-    expect(allocate("RECEIVABLE", 500n, 500n, null)).toEqual({ ok: true, to_receivable: 500n, to_advance: 0n });
-    expect(allocate("RECEIVABLE", 600n, 500n, null)).toEqual({ ok: false, code: "exceeds_receivable" });
+// Решение директора №82: распределение только явным вводом директора, сумма строк = поступлению, не больше долга.
+const C = [{ contract_id: "c1", receivable: "300.00" }, { contract_id: "c2", receivable: "100.00" }];
+describe("buildAllocations", () => {
+  it("без ввода — allocation_required (автоматики нет)", () => expect(buildAllocations(1000n, C, {})).toEqual({ ok: false, code: "allocation_required" }));
+  it("всё в погашение по договору", () =>
+    expect(buildAllocations(30000n, C, { c1: { receivable: "300", advance: "" } })).toEqual({ ok: true, lines: [{ target: "RECEIVABLE", contract_id: "c1", amount: "300.00" }] }));
+  it("всё в аванс", () =>
+    expect(buildAllocations(50000n, C, { c2: { receivable: "", advance: "500" } })).toEqual({ ok: true, lines: [{ target: "ADVANCE", contract_id: "c2", amount: "500.00" }] }));
+  it("частично по двум договорам", () => {
+    const r = buildAllocations(50000n, C, { c1: { receivable: "300", advance: "" }, c2: { receivable: "100", advance: "100" } });
+    expect(r).toEqual({ ok: true, lines: [{ target: "RECEIVABLE", contract_id: "c1", amount: "300.00" }, { target: "RECEIVABLE", contract_id: "c2", amount: "100.00" }, { target: "ADVANCE", contract_id: "c2", amount: "100.00" }] });
   });
-  it("всё как аванс", () => expect(allocate("ADVANCE", 600n, 500n, null)).toEqual({ ok: true, to_receivable: 0n, to_advance: 600n }));
-  it("частично: части в сумме дают поступление", () => {
-    const r = allocate("SPLIT", 1000n, 700n, 300n);
-    expect(r).toEqual({ ok: true, to_receivable: 300n, to_advance: 700n });
-    if (r.ok) expect(r.to_receivable + r.to_advance).toBe(1000n);
-  });
-  it("частично: граничные значения", () => {
-    expect(allocate("SPLIT", 1000n, 700n, 0n)).toEqual({ ok: false, code: "split_invalid" });
-    expect(allocate("SPLIT", 1000n, 2000n, 1000n)).toEqual({ ok: false, code: "split_invalid" });
-    expect(allocate("SPLIT", 1000n, 200n, 300n)).toEqual({ ok: false, code: "exceeds_receivable" });
-    expect(allocate("SPLIT", 1000n, 700n, null)).toEqual({ ok: false, code: "split_invalid" });
-  });
+  it("сумма ≠ поступлению", () => expect(buildAllocations(50000n, C, { c1: { receivable: "300", advance: "" } })).toEqual({ ok: false, code: "allocation_sum_mismatch" }));
+  it("погашение больше долга по договору", () => expect(buildAllocations(20000n, C, { c2: { receivable: "200", advance: "" } })).toEqual({ ok: false, code: "allocation_exceeds_receivable" }));
+  it("неверная сумма", () => expect(buildAllocations(100n, C, { c1: { receivable: "abc", advance: "" } })).toEqual({ ok: false, code: "invalid_amount" }));
 });

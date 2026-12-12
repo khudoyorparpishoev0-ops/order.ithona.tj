@@ -3,9 +3,8 @@
   "branch": "agent/04-frontend",
   "updated": "2026-12-12",
   "current_task": "нет (пакет завершён)",
-  "last_completed": "Комплект Claude Designer v1.1 (решения №82–84, пересчёт карты: 131 страница, 59 окон); M-071 распределение поступления на имитации; профили устройств Playwright",
+  "last_completed": "M-071 переведено на настоящий контракт AGENT-03: allocations[] + allocation-summary; e2e-real со сценариями №82",
   "remaining": [
-    "M-071: подключить к настоящему API, когда AGENT-03 реализует allocation в POST /customer-receipts (сейчас сервер поле игнорирует)",
     "P-101/M-072, P-105/M-073/M-074 (T2): страниц зарплаты во frontend нет, досрочный выпуск T2 не согласован",
     "Применение утверждённого дизайна (ждёт директора)"
   ],
@@ -41,9 +40,9 @@
     "frontend_build": "ok",
     "lint": "No ESLint warnings or errors",
     "tsc": "ok",
-    "vitest": "Tests 106 passed (106)",
-    "playwright_mock": "64 passed (61 desktop + 3 mobile профиля)",
-    "e2e_real": "e2e-real: 60 passed, 0 failed",
+    "vitest": "Tests 108 passed (108)",
+    "playwright_mock": "64 passed (1.7m)",
+    "e2e_real": "e2e-real: 61 passed, 0 failed",
     "backend_reports_notifications": "48 passed",
     "backend_strict_a04s": "48 passed"
   },
@@ -59,10 +58,8 @@
     "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
     "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
   ],
-  "dependencies": [
-    "AGENT-03: контракт allocation {to_receivable, to_advance} в POST /customer-receipts и API_SPECIFICATION"
-  ],
-  "next_action": "После API AGENT-03 — убрать пометку имитации, шаг e2e-real с распределением в погашение",
+  "dependencies": [],
+  "next_action": "Ждать утверждения дизайна; экраны №83–84 — после согласования досрочного выпуска страниц зарплаты (T2)",
   "tests": {
     "typecheck": "tsc --noEmit: 0 ошибок",
     "lint": "No ESLint warnings or errors",

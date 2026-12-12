@@ -1,51 +1,59 @@
 {
- "agent": "AGENT-05",
- "updated": "2026-12-12",
- "branch": "agent/05-ai-audit-qa",
- "current_task": null,
- "last_completed": "Независимая приёмка ledger и treasury (AGENT-02): инварианты книги и касс, конкурентность, конфиденциальность 1005/1010, матрица RBAC для identity и treasury; находки D-09…D-18",
- "remaining": [
-  "A5-03: матрица RBAC для requests/accountable/documents/receivables по мере сдачи",
-  "Занятость бюджета №28 и резерв на настоящих заявках",
-  "Снять xfail после исправления D-06, D-09…D-17",
-  "Прогон под отдельным соединением fin_app",
-  "A5-10: production-контур копий",
-  "A5-09a e2e"
- ],
- "changed_files": [
-  "tests/**",
-  "docs/TEST_RESULTS.md",
-  "docs/TEST_PLAN.md",
-  "docs/AUDIT_FINDINGS.md",
-  "docs/checkpoints/agent-05.json"
- ],
- "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
- "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
- "errors_found": [
-  "D-02 identity_user и core_company без RLS",
-  "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
-  "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
-  "D-05 шаг 2FA не реализован",
-  "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
-  "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
-  "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
-  "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)",
-  "D-01 исправлен",
-  "D-09 403 вместо 404 на маршрутах только CEO (AGENT-01, AGENT-02)",
-  "D-10 сквозные номера выдают число скрытых операций (AGENT-02)",
-  "D-11 POST /transfers: 403 на чужой счёт против 404 в GET",
-  "D-12 CEO фиксирует сверку офисной кассы (нужно решение)",
-  "D-13 пустой список вместо 404 для закрытых разделов",
-  "D-14 TRUNCATE журнальных таблиц владельцем (AGENT-01)",
-  "D-15 дописывание строк и ложная пометка REVERSED прямым SQL (AGENT-02)",
-  "D-16 лишняя привилегия DELETE у fin_app на финансовых таблицах",
-  "D-17 id конфиденциального счёта в строке передачи на уровне БД",
-  "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
- ],
- "dependencies": [
-  "requests, accountable, documents, receivables (AGENT-03)",
-  "adjustments (AGENT-02)",
-  "шаг 2FA и резервный контур (AGENT-01)"
- ],
- "next_action": "После сдачи requests/accountable: страж матрицы укажет новые маршруты — заполнить, проверить №28 и резерв на заявках; после исправлений владельцев снять соответствующие xfail"
+  "agent": "AGENT-05",
+  "updated": "2026-12-12",
+  "branch": "agent/05-ai-audit-qa",
+  "current_task": null,
+  "last_completed": "повторная независимая приёмка: D-19/22/24/26, payroll/loans/recurring, №82–84, конфиденциальность всех каналов, мобильные e2e",
+  "remaining": [
+    "полный ../tests после исправлений",
+    "PDF-экспорт после установки pypdf",
+    "WebKit-прогон на реальном Safari"
+  ],
+  "changed_files": [
+    "tests/**",
+    "docs/TEST_RESULTS.md",
+    "docs/TEST_PLAN.md",
+    "docs/AUDIT_FINDINGS.md",
+    "docs/checkpoints/agent-05.json"
+  ],
+  "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
+  "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
+  "errors_found": [
+    "D-02 identity_user и core_company без RLS",
+    "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
+    "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
+    "D-05 шаг 2FA не реализован",
+    "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
+    "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
+    "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
+    "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)",
+    "D-01 исправлен",
+    "D-09 403 вместо 404 на маршрутах только CEO (AGENT-01, AGENT-02)",
+    "D-10 сквозные номера выдают число скрытых операций (AGENT-02)",
+    "D-11 POST /transfers: 403 на чужой счёт против 404 в GET",
+    "D-12 CEO фиксирует сверку офисной кассы (нужно решение)",
+    "D-13 пустой список вместо 404 для закрытых разделов",
+    "D-14 TRUNCATE журнальных таблиц владельцем (AGENT-01)",
+    "D-15 дописывание строк и ложная пометка REVERSED прямым SQL (AGENT-02)",
+    "D-16 лишняя привилегия DELETE у fin_app на финансовых таблицах",
+    "D-17 id конфиденциального счёта в строке передачи на уровне БД",
+    "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
+  ],
+  "dependencies": [
+    "ORCHESTRATOR: add pypdf",
+    "AGENT-02/03: fix D-28"
+  ],
+  "next_action": "после исправления D-28 и установки pypdf — полный ../tests во всех режимах",
+  "tests": {
+    "backend_normal": "737 passed, 3 skipped",
+    "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",
+    "rbac": "101 passed",
+    "concurrency_backup": "19 passed",
+    "decisions_82_84": "10 passed",
+    "mobile": "14 passed, 0 failed"
+  },
+  "errors": [
+    "D-28 open, blocks pilot",
+    "pypdf missing: 2 PDF export tests red"
+  ]
 }

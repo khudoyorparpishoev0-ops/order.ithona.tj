@@ -218,7 +218,8 @@ CELERY_TASK_ACKS_LATE = True
 def discover_beat_schedule() -> dict:
     """Расписание celery-beat собирается из apps/<module>/schedule.py (BEAT_SCHEDULE) — общий файл не правят.
 
-    Задача модуля сама открывает служебный контекст (rls.SYSTEM_ROLE); список компаний — core.selectors.system_company_ids().
+    Задача модуля сама открывает служебный контекст (rls.SYSTEM_ROLE);
+    список компаний — core.selectors.system_company_ids().
     """
     import importlib
 

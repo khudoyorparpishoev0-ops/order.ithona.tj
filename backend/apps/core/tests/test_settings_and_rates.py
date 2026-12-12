@@ -7,6 +7,7 @@ from apps.audit.models import AuditEvent
 from apps.core import selectors
 from apps.core.api_errors import DomainError
 from apps.core.models import CompanySettings, FxRate
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/settings/company"
@@ -20,7 +21,8 @@ def _rate(company, value, day, currency="USD"):
 def test_get_rate_takes_latest_rate_not_after_date(company, other_company):
     _rate(company, "10.90000000", dt.date(2027, 1, 5))
     _rate(company, "10.95000000", dt.date(2027, 1, 10))
-    _rate(other_company, "99.00000000", dt.date(2027, 1, 7))
+    with as_owner():
+        _rate(other_company, "99.00000000", dt.date(2027, 1, 7))
     assert selectors.get_rate(company.pk, "USD", dt.date(2027, 1, 9)) == Decimal("10.90000000")
     assert selectors.get_rate(company.pk, "USD", dt.date(2027, 1, 10)) == Decimal("10.95000000")
     assert selectors.get_rate(company.pk, "USD", dt.date(2027, 2, 1)) == Decimal("10.95000000")

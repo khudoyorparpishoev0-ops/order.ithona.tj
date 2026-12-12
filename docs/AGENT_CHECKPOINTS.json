@@ -1,43 +1,47 @@
 {
- "generated": "2026-12-12T01:00:48+00:00",
- "integration_head": "31d63ed",
+ "generated": "2026-12-12T01:27:57+00:00",
+ "integration_head": "3468a1c",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "d101fd2",
-   "head_subject": "A1: bootstrap_company, audit/login/currency/backup-status API, verify_restore, strict-mode tests of own modules",
-   "ahead_of_integration": "1",
+   "head": "d5f9c23",
+   "head_subject": "A1: docs for package 6 (strict-mode list, new CEO routes), checkpoint",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
     "updated": "2026-12-12",
     "current_task": "нет (ожидание поручения координатора)",
-    "last_completed_task": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
+    "last_completed_task": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
     "remaining_tasks": [
-     "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
-     "Запуск compose/nginx 1.27/CI на сервере",
-     "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
-     "Команда развёртывания: создание компании и первого CEO"
+     "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+     "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+     "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+     "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
     ],
     "changed_files": [
      "backend/conftest.py",
-     "backend/apps/core/tests/test_db_protection.py",
-     ".github/workflows/ci.yml",
-     "infra/security/secret_scan.allow",
+     "backend/apps/core/management/commands/bootstrap_company.py",
+     "backend/apps/core/backups.py",
+     "backend/apps/core/api/{urls,views}.py",
+     "backend/apps/identity/api/{urls,views}.py",
+     "backend/apps/audit/api/*",
+     "backend/apps/documents/management/commands/verify_restore.py",
+     "тесты core/identity/audit/documents",
      "docs/DEPLOYMENT_GUIDE.md",
-     "docs/USER_GUIDE_CEO.md",
-     "docs/SECURITY_POLICY.md",
-     "docs/FOUNDATION_INTERFACES.md"
+     "docs/BACKUP_RESTORE_GUIDE.md",
+     "docs/RBAC_MATRIX.md",
+     "docs/FOUNDATION_INTERFACES.md",
+     "docs/SECURITY_POLICY.md"
     ],
-    "last_commit": "см. git log ветки agent/01-architecture-security",
+    "last_commit": "d101fd2 + коммит документов (см. git log ветки)",
     "test_results": {
-     "normal": "537 passed, 2 skipped in 445.45s",
-     "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
-     "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
-     "ruff": "All checks passed!",
-     "makemigrations_check": "No changes detected",
-     "secret_scan": "SECRET_SCAN_OK",
-     "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
+     "normal": "563 passed, 2 skipped in 567.67s",
+     "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+     "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+     "ruff": "All checks passed",
+     "makemigrations --check": "No changes detected",
+     "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
     },
     "notes_for_other_agents": [
      "Голый client.force_login доступа не даёт: используйте conftest.client_for / api_client_for (регистрируют сессию и ставят свежий второй фактор); параметр fresh_mfa=False — для проверки step-up",
@@ -75,32 +79,31 @@
      "AGENT-03: события request.updated/withdrawn",
      "AGENT-05: обновить 9 ожиданий, матрица маршрутов"
     ],
-    "next_action": "По поручению координатора: привести свои тесты (core, identity, audit, documents) к строгому режиму",
+    "next_action": "По поручению координатора",
     "updated_at": "2026-12-12",
-    "last_completed": "Пакет 5: строгий режим тестов под fin_app (A1-04), DEPLOYMENT_GUIDE, USER_GUIDE_CEO (безопасность, восстановление доступа), проверка секретов",
+    "last_completed": "Пакет 6: bootstrap_company; строгий режим для core/identity/audit/documents + пометка db_owner; verify_restore и цикл копия→восстановление→сверка с документами, цепочкой аудита и якорем; API чтения журнала аудита, истории входов, валют, состояния копий",
     "remaining": [
-     "A1-04: 43 теста строгого режима — владельцам вынести подготовку чужой компании и действия владельца в as_owner()/фикстуры; 3 теста core_fx_rate разобрать",
-     "Запуск compose/nginx 1.27/CI на сервере",
-     "Внешнее хранилище копий, расписание, WAL — ждут решения по серверу",
-     "Команда развёртывания: создание компании и первого CEO"
+     "Строгий режим: 18 тестов ledger/counterparties/expenses/projects/requests — правят владельцы по списку в FOUNDATION_INTERFACES.md",
+     "AGENT-05: добавить 5 новых маршрутов в tests/security/rbac_matrix.py",
+     "Запуск compose/nginx/CI на сервере (в среде нет Docker); команда bootstrap_company через docker compose не запускалась",
+     "GET /backups/status требует, чтобы BACKUP_DIR был смонтирован в контейнер backend только на чтение — в compose не добавлено"
     ],
     "tests": {
-     "normal": "537 passed, 2 skipped in 445.45s",
-     "TEST_AS_APP_ROLE=1": "538 passed, 1 skipped",
-     "TEST_AS_APP_ROLE=2": "43 failed, 495 passed, 1 skipped in 421.57s — группы причин в docs/SECURITY_POLICY.md §16d",
-     "ruff": "All checks passed!",
-     "makemigrations_check": "No changes detected",
-     "secret_scan": "SECRET_SCAN_OK",
-     "history_key_patterns": "0 совпадений по 7 шаблонам ключей, 132 коммита"
+     "normal": "563 passed, 2 skipped in 567.67s",
+     "TEST_AS_APP_ROLE=1": "564 passed, 1 skipped in 700.61s",
+     "TEST_AS_APP_ROLE=2": "18 failed, 546 passed, 1 skipped in 634.31s — все 18 в чужих модулях, список в docs/FOUNDATION_INTERFACES.md",
+     "ruff": "All checks passed",
+     "makemigrations --check": "No changes detected",
+     "note": "прогоны выполнены на коде коммита d101fd2; после него менялись только документы"
     },
     "errors": []
    }
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "1982512",
-   "head_subject": "Волна 6: source_type в receive_to_account, step-up на ввод курса, сверка матрицы проводок T1 с кодом",
-   "ahead_of_integration": "0",
+   "head": "e0675f4",
+   "head_subject": "ledger tests: strict app-role mode (TEST_AS_APP_ROLE=2) for cross-company and owner-only checks",
+   "ahead_of_integration": "1",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
@@ -146,8 +149,8 @@
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "1a64452",
-   "head_subject": "payroll: employees, rate history, timesheets, sheets, accrual and payout (T-23, T-24)",
+   "head": "52de00f",
+   "head_subject": "payroll: corrections via approved adjustment, Excel timesheet import, LABOR occupancy includes bonus",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
@@ -209,28 +212,34 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "62d2a91",
-   "head_subject": "A4: e2e-real — передача на проверку и корректировка признанного расхода (56 шагов)",
-   "ahead_of_integration": "1",
+   "head": "6debd1e",
+   "head_subject": "A4: экран уведомлений и колокольчик; e2e-real — перечень упавших шагов, ожидание второго фактора по состоянию вместо таймаута; документация API",
+   "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
     "updated": "2026-12-12",
     "current_task": "нет (директива выполнена)",
-    "last_completed": "правка черновика заявки (P-042), доп. согласование, повторное открытие, передача на проверку, фильтры awaiting; корректировка оплаты и признанного расхода из карточки (corrections); просрочка дебиторки и выбор этапа; экраны истории 2026 и переоценки валют; категории расходов, обязательные документы, настройки компании, журнал входов, печатная форма; блоки панели директора; тесты клавиатуры, доступных имён и 390 px",
+    "last_completed": "часть А: e2e-real — передача на проверку, корректировка признанного расхода, перечень упавших шагов, устранён источник нестабильности (ожидание диалога второго фактора по таймауту); часть Б: backend notifications (модель, RLS, слушатели, API, каркас Telegram) и reports (6 отчётов, раскрытие строк, экспорт XLSX, аудит); экран уведомлений P-900 и колокольчик",
     "remaining": [
-     "15 страниц T1 остаются заглушками — нет API (перечень и владельцы: docs/UI_PAGE_MAP.md п. 20)",
+     "14 страниц T1 остаются заглушками — нет API (перечень и владельцы: docs/UI_PAGE_MAP.md п. 20)",
      "кнопка корректировки возврата поставщика (kind=REFUND) в карточке заявки",
      "изменение правил обязательных документов (PUT) и создание категории расходов в интерфейсе",
      "утверждение проводки сверки истории и замена источника остатков в интерфейсе",
-     "e2e-real не покрывает корректировку признанного расхода (RECOGNITION) и submit-for-verification"
+     "экраны отчётов P-130/P-131/P-134 (страницы волны T2 не выпущены; backend готов)",
+     "PDF-экспорт (нужен WeasyPrint), асинхронный экспорт через Celery, платёжный календарь, остальные 11 отчётов",
+     "раскрытие строк P&L и баланса до проводок — нужен селектор строк книги у AGENT-02",
+     "настройки уведомлений, привязка Telegram, SSE-поток"
     ],
     "changed_files": [
-     "docs/UI_PAGE_MAP.md",
-     "docs/MASTER_DESIGN_PROMPT.md",
+     "backend/apps/notifications/**",
+     "backend/apps/reports/**",
+     "docs/API_SPECIFICATION.md",
      "docs/DESIGN_HANDOFF.md",
      "docs/DESIGN_SYSTEM.md",
+     "docs/MASTER_DESIGN_PROMPT.md",
      "docs/UI_ACCEPTANCE_CHECKLIST.md",
+     "docs/UI_PAGE_MAP.md",
      "docs/checkpoints/agent-04.json",
      "frontend/**"
     ],
@@ -250,10 +259,10 @@
     "test_results": {
      "typecheck": "tsc --noEmit: 0 ошибок",
      "lint": "No ESLint warnings or errors",
-     "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
+     "unit": "Test Files 8 passed (8); Tests 93 passed (93)",
      "build": "Compiled successfully",
-     "e2e_mock": "54 passed",
-     "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
+     "e2e_mock": "55 passed",
+     "e2e_real": "e2e-real: 57 passed, 0 failed (база fin_e2e_a04)"
     },
     "known_issues": [
      "Таджикские названия — рабочий перевод, глоссарий не утверждён",
@@ -277,19 +286,19 @@
     "tests": {
      "typecheck": "tsc --noEmit: 0 ошибок",
      "lint": "No ESLint warnings or errors",
-     "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
+     "unit": "Test Files 8 passed (8); Tests 93 passed (93)",
      "build": "Compiled successfully",
-     "e2e_mock": "54 passed",
-     "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
+     "e2e_mock": "55 passed",
+     "e2e_real": "e2e-real: 57 passed, 0 failed (база fin_e2e_a04)"
     },
     "errors": []
    }
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "a4db85c",
-   "head_subject": "QA: tests on new base — D-10, D-11, D-13…D-17 xfails removed, sealed raw inserts, corrections and history routes in matrix",
-   "ahead_of_integration": "7",
+   "head": "299cce4",
+   "head_subject": "Merge branch 'claude/magical-pasteur-brkj49' into agent/05-ai-audit-qa",
+   "ahead_of_integration": "2",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-12",

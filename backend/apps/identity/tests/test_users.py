@@ -3,7 +3,7 @@ import pytest
 from apps.audit.models import AuditEvent
 from apps.identity import mfa
 from apps.identity.models import Role, TOTPDevice, User, UserSession
-from conftest import TEST_PASSWORD, client_for, enroll_totp, make_user
+from conftest import TEST_PASSWORD, as_owner, client_for, enroll_totp, make_user
 
 pytestmark = pytest.mark.django_db
 NEW = {"email": "New.User@example.test", "password": "Temp-password-98765", "role": "ACCOUNTANT", "full_name": "Новый"}
@@ -122,7 +122,8 @@ def test_user_of_other_company_is_invisible(api_client_for, other_company, other
     assert str(foreign.pk) not in listed and str(other_ceo.pk) not in listed and len(listed) == 5
     assert client.get(f"/api/v1/users/{foreign.pk}").status_code == 404
     assert client.post(f"/api/v1/users/{foreign.pk}/block").status_code == 404
-    foreign.refresh_from_db()
+    with as_owner():
+        foreign.refresh_from_db()
     assert foreign.is_active
     ev = AuditEvent.objects.filter(action="security.foreign_object", company=company)
     assert ev.count() == 2 and ev.first().object_id == str(foreign.pk)

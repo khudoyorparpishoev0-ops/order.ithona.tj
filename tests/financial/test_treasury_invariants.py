@@ -14,7 +14,7 @@ from django.db import connection, connections, transaction
 from django.db.models import Sum
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from security.world import as_user, build_treasury_world, tkey
+from security.world import adjust, as_user, build_treasury_world, tkey
 
 from apps.core.context import company_context
 from apps.ledger import exceptions as lex
@@ -211,10 +211,7 @@ def test_random_operation_sequences_keep_books_consistent(db, ops):
                                                  discrepancy_resolution="").first()
                     if t is not None:
                         resolution = "RETURN" if op == "resolve_return" else "LOSS"
-                        with as_user(ceo):
-                            tr.resolve_discrepancy(company_id=cid, actor_id=ceo.pk, transfer_id=t.pk,
-                                                   resolution=resolution, adjustment_id=uuid.uuid4(),
-                                                   idempotency_key=tkey(), reason="QA: решение директора")
+                        adjust(company, ceo, "transfer", t.pk, corrected={"resolution": resolution})
                         if resolution == "LOSS":
                             exp_tjs -= t.amount - t.received_amount
         except allowed:
@@ -316,8 +313,13 @@ def test_partial_receipt_keeps_difference_in_transit_until_ceo_decides(company, 
             with pytest.raises(lex.LedgerError):
                 tr.resolve_discrepancy(company_id=cid, actor_id=ceo.pk, transfer_id=t.pk, resolution="LOSS",
                                        idempotency_key=tkey(), **bad)
-        tr.resolve_discrepancy(company_id=cid, actor_id=ceo.pk, transfer_id=t.pk, resolution="LOSS",
-                               adjustment_id=uuid.uuid4(), idempotency_key=tkey(), reason="утрата при перевозке")
+        with pytest.raises(lex.LedgerError):  # выдуманная (не утверждённая) корректировка
+            tr.resolve_discrepancy(company_id=cid, actor_id=ceo.pk, transfer_id=t.pk, resolution="LOSS",
+                                   adjustment_id=uuid.uuid4(), idempotency_key=tkey(), reason="утрата при перевозке")
+    assert bal(transit(cid)) == D("60.00")
+    done = adjust(company, ceo, "transfer", t.pk, reason="утрата при перевозке", corrected={"resolution": "LOSS"},
+                  requester=cashier)
+    assert done.status == "POSTED" and done.requested_by_id == cashier.pk and done.decided_by_id == ceo.pk
     assert bal(transit(cid)) == ZERO and money_total(cid) == total - D("60.00")
     assert ledger_sum(cid, account_code="6090") == D("60.00")
     assert_books_consistent(cid)

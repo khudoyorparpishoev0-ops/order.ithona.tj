@@ -25,6 +25,7 @@ def _as_owner(sql, params=None):
         cur.execute("ALTER TABLE audit_event ENABLE TRIGGER USER")
 
 
+@pytest.mark.db_owner("подделка журнала с отключением триггеров — действие владельца БД")
 def test_anchor_detects_tail_truncation(company, other_company, tmp_path):
     _events(company, 4)
     _events(other_company, 2)
@@ -44,6 +45,7 @@ def test_anchor_detects_tail_truncation(company, other_company, tmp_path):
         call_command("audit_anchor", "verify", "--anchor", str(path))
 
 
+@pytest.mark.db_owner("подделка журнала с отключением триггеров — действие владельца БД")
 def test_anchor_detects_rewritten_history_and_tampered_file(company, tmp_path):
     _events(company, 3)
     data = anchor.build()

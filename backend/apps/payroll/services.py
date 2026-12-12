@@ -5,6 +5,8 @@
 """
 import calendar
 import datetime as dt
+import hashlib
+import io
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -29,12 +31,15 @@ from . import selectors
 from .models import (
     Employee,
     EmployeeRate,
+    PayrollAccrualReversal,
     PayrollAdvance,
     PayrollLine,
     PayrollLineProject,
     PayrollPayout,
+    PayrollPayoutReversal,
     PayrollSheet,
     Timesheet,
+    TimesheetImport,
     TimesheetLine,
 )
 
@@ -481,7 +486,7 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
             return None
         return ledger.post_entry(
             company_id=company_id, actor_id=uid, operation_type=op, entry_date=entry_date, fact_date=end,
-            lines=entry_lines, idempotency_key=f"payroll:{sheet.pk}:{suffix}", approved_by_id=uid,
+            lines=entry_lines, idempotency_key=_entry_key(sheet, suffix), approved_by_id=uid,
             source_type="payroll_sheet", source_id=sheet.pk,
             description=f"Ведомость №{sheet.number} за {sheet.period:%m.%Y}")
 
@@ -525,6 +530,14 @@ def approve_sheet(sheet_id, *, allow_budget_overrun=False):
     _audit("payroll.sheet_approved", "payroll_sheet", sheet, accrued=sum(ln.accrued + ln.bonus for ln in lines),
            budget_overrun=sheet.budget_overrun)
     return sheet
+
+
+def _entry_key(sheet, suffix: str) -> str:
+    """Ключ проводки начисления. После отмены начисления корректировкой круг растёт — новое начисление
+    получает новый ключ, старые проводки остаются в книге сторнированными."""
+    if sheet.accrual_round:
+        return f"payroll:{sheet.pk}:r{sheet.accrual_round}:{suffix}"
+    return f"payroll:{sheet.pk}:{suffix}"
 
 
 def _paid_status(sheet, lines) -> str:
@@ -618,3 +631,290 @@ def give_advance(data: dict, idempotency_key: str):
         is_confidential=emp.is_confidential or entry.is_confidential)
     _audit("payroll.advance_given", "employee", emp, amount=amount)
     return adv, True
+
+
+# ---------------------------------------------------------------- исправление через корректировку
+
+def _entry_kind(entry):
+    """('ACCRUAL', sheet) | ('PAYOUT', payout) | ('PART', sheet) | None — чем проводка является для зарплаты."""
+    if (entry.source_type or "") != "payroll_sheet":
+        return None
+    payout = PayrollPayout.unscoped.filter(company_id=entry.company_id, entry_id=entry.pk).first()
+    if payout is not None:
+        return "PAYOUT", payout
+    sheet = PayrollSheet.unscoped.filter(company_id=entry.company_id, pk=entry.source_id).first()
+    if sheet is None:
+        return None
+    if sheet.accrual_entry_id == entry.pk:
+        return "ACCRUAL", sheet
+    return "PART", sheet
+
+
+def reversal_block_reason(entry):
+    """Запрет общего сторно (ledger.hooks.register_reversal_guard). Сторнируются только выплата и начисление
+    ведомости целиком — вместе с пересчётом ведомости обработчиком владельца."""
+    if (entry.source_type or "") == "payroll_advance":
+        return "Аванс по зарплате общим сторно не исправляется"
+    found = _entry_kind(entry)
+    if found is None:
+        return None
+    kind, obj = found
+    if kind == "PART":
+        return "Премии, удержания и зачёт аванса отменяются только вместе с начислением ведомости"
+    if kind == "PAYOUT" and PayrollPayoutReversal.unscoped.filter(payout_id=obj.pk).exists():
+        return "Выплата уже сторнирована"
+    if kind == "ACCRUAL":
+        paid = PayrollLine.unscoped.filter(sheet_id=obj.pk, paid__gt=0).exists()
+        if paid:
+            return "По ведомости есть выплаты: сначала сторнируйте выплаты"
+    return None
+
+
+def before_entry_reversal(entry, adjustment=None) -> None:
+    """Обработчик «перед сторно»: блокировка ведомости (корневой документ) до денежных счетов и проверка."""
+    found = _entry_kind(entry)
+    if found is None:
+        return
+    if adjustment is not None and getattr(adjustment, "kind", "REVERSAL") != "REVERSAL":
+        raise err("not_reversible", "Операция зарплаты исправляется сторно и повторным вводом", status=409)
+    sheet_id = found[1].sheet_id if found[0] == "PAYOUT" else found[1].pk
+    PayrollSheet.unscoped.select_for_update().filter(company_id=entry.company_id, pk=sheet_id).first()
+    reason = reversal_block_reason(entry)
+    if reason:
+        raise err("not_reversible", reason, status=409)
+
+
+def after_entry_reversal(entry, reversal, adjustment) -> None:
+    """Обработчик «после сторно», в той же транзакции: ведомость приводится в соответствие с книгой.
+
+    Выплата: уменьшается «выплачено» по строке, пересчитывается статус ведомости.
+    Начисление: сторнируются также премии, удержания и зачёт авансов; авансы снова открыты; ведомость
+    возвращается в черновик и перестаёт занимать бюджет статьи «Оплата труда». Исключение откатывает всё.
+    """
+    found = _entry_kind(entry)
+    if found is None:
+        return
+    kind, obj = found
+    uid = current_user_id() or adjustment.decided_by_id
+    reason = getattr(adjustment, "reason", "") or ""
+    if kind == "PAYOUT":
+        payout = obj
+        if PayrollPayoutReversal.unscoped.filter(payout_id=payout.pk).exists():
+            return
+        sheet = PayrollSheet.unscoped.select_for_update().get(pk=payout.sheet_id)
+        line = PayrollLine.unscoped.select_for_update().get(pk=payout.line_id)
+        if line.paid < payout.amount:
+            raise err("payroll_inconsistent", "Выплачено по строке меньше сторнируемой выплаты", status=409)
+        line.paid -= payout.amount
+        line.save(update_fields=["paid"])
+        PayrollPayoutReversal.unscoped.create(
+            company_id=sheet.company_id, payout=payout, reversal_entry=reversal, adjustment_id=adjustment.pk,
+            reason=reason, reversed_by_id=uid, is_confidential=payout.is_confidential)
+        sheet.status = _paid_status(sheet, list(PayrollLine.unscoped.filter(sheet_id=sheet.pk)))
+        sheet.save(update_fields=["status"])
+        _audit_as(sheet.company_id, uid, "payroll.payout_reversed", sheet, payout_id=str(payout.pk),
+                  amount=payout.amount, adjustment_id=str(adjustment.pk))
+        return
+    if kind != "ACCRUAL":
+        raise err("not_reversible", "Эта проводка зарплаты отдельно не сторнируется", status=409)
+    sheet = PayrollSheet.unscoped.select_for_update().get(pk=obj.pk)
+    lines = list(PayrollLine.unscoped.select_for_update().filter(sheet_id=sheet.pk))
+    if any(ln.paid > 0 for ln in lines):
+        raise err("not_reversible", "По ведомости есть выплаты: сначала сторнируйте выплаты", status=409)
+    date = reversal.entry_date
+    for name in ("bonus_entry_id", "deduction_entry_id", "offset_entry_id"):
+        entry_id = getattr(sheet, name)
+        if entry_id:
+            ledger.reverse_entry(company_id=sheet.company_id, actor_id=uid, entry_id=entry_id,
+                                 adjustment_id=adjustment.pk, entry_date=date, reason=reason,
+                                 idempotency_key=f"adj:{adjustment.pk}:payroll:{entry_id}")
+    # зачтённые авансы снова открыты (в обратном порядке зачёта)
+    for ln in lines:
+        left = ln.advance_offset
+        if left <= 0:
+            continue
+        for adv in PayrollAdvance.unscoped.select_for_update().filter(
+                company_id=sheet.company_id, employee_id=ln.employee_id, offset_total__gt=0).order_by(
+                "-paid_on", "-created_at"):
+            part = min(adv.offset_total, left)
+            adv.offset_total -= part
+            adv.save(update_fields=["offset_total"])
+            left -= part
+            if left <= 0:
+                break
+        if left > 0:
+            raise err("payroll_inconsistent", "Зачтённый аванс не найден среди авансов сотрудника", status=409)
+        ln.advance_offset = ZERO
+        ln.save(update_fields=["advance_offset"])
+    PayrollAccrualReversal.unscoped.create(
+        company_id=sheet.company_id, sheet=sheet, accrual_round=sheet.accrual_round, adjustment_id=adjustment.pk,
+        reason=reason, reversed_by_id=uid, is_confidential=sheet.is_confidential)
+    sheet.accrual_entry = sheet.bonus_entry = sheet.deduction_entry = sheet.offset_entry = None
+    sheet.accrual_round += 1
+    sheet.status, sheet.approved_by_id, sheet.approved_at = "DRAFT", None, None
+    sheet.budget_overrun = False
+    sheet.return_comment = f"Начисление отменено корректировкой: {reason}"[:2000]
+    sheet.save()
+    _audit_as(sheet.company_id, uid, "payroll.accrual_reversed", sheet, adjustment_id=str(adjustment.pk),
+              reason=reason)
+
+
+def _audit_as(company_id, actor_id, action, sheet, **data):
+    audit.record(action, company_id=company_id, actor_id=actor_id, object_type="payroll_sheet",
+                 object_id=str(sheet.pk), data={k: (f"{v:.2f}" if isinstance(v, Decimal) else v)
+                                                for k, v in data.items()})
+
+
+@transaction.atomic
+def request_correction(sheet_id, *, kind, payout_id=None, reason, idempotency_key):
+    """Запрос корректировки (сторно) выплаты или начисления ведомости. Проводит её утверждение директора —
+    одной транзакцией с пересчётом ведомости. Отмену начисления запрашивает только директор; сторно выплаты —
+    директор или тот, кто её провёл."""
+    from apps.adjustments import services as adjustments
+
+    _require("CEO", "ACCOUNTANT", "CASHIER")
+    role, uid = current_role(), current_user_id()
+    sheet = PayrollSheet.objects.filter(pk=sheet_id).first()
+    if sheet is None or (sheet.is_confidential and role != "CEO"):
+        raise not_found()
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину")
+    if kind == "PAYOUT":
+        payout = PayrollPayout.objects.filter(pk=payout_id, sheet=sheet).first()
+        if payout is None or (role != "CEO" and payout.paid_by_id != uid):
+            raise not_found()
+        entry_id = payout.entry_id
+    elif kind == "ACCRUAL":
+        if role != "CEO" or not sheet.accrual_entry_id:
+            raise not_found()
+        entry_id = sheet.accrual_entry_id
+    else:
+        raise err("invalid_kind", "Вид исправления: PAYOUT или ACCRUAL")
+    adj = adjustments.request_adjustment(
+        company_id=sheet.company_id, actor_id=uid, target_type="journal_entry", target_id=entry_id,
+        reason=reason, idempotency_key=f"payroll:{sheet.pk}:correction:{idempotency_key}")
+    _audit("payroll.correction_requested", "payroll_sheet", sheet, kind=kind, adjustment_id=str(adj.pk))
+    return adj
+
+
+# ---------------------------------------------------------------- импорт табеля из Excel
+
+IMPORT_HEADER = ("Сотрудник", "Дата", "Объект (код)", "Дни")
+IMPORT_MAX_ROWS = 5000
+
+
+def timesheet_template() -> bytes:
+    """Шаблон Excel для табеля: одна строка — сотрудник, дата, код объекта, доля дня (0 < дни ≤ 1)."""
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Табель"
+    ws.append(list(IMPORT_HEADER))
+    for col, width in zip("ABCD", (36, 14, 18, 8), strict=True):
+        ws.column_dimensions[col].width = width
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _parse_timesheet_xlsx(content: bytes, period: dt.date):
+    """Разбор файла. Возвращает (строки, ошибки); ошибки — список {row, column, message}."""
+    from openpyxl import load_workbook
+
+    try:
+        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    except Exception as exc:  # повреждённый файл или не xlsx
+        raise err("invalid_file", "Файл не читается как Excel (.xlsx)") from exc
+    ws = wb.worksheets[0]
+    rows = list(ws.iter_rows(values_only=True, max_row=IMPORT_MAX_ROWS + 2))
+    if not rows or [str(c or "").strip() for c in rows[0][:4]] != list(IMPORT_HEADER):
+        raise err("invalid_template", "Первая строка должна совпадать с шаблоном: " + ", ".join(IMPORT_HEADER))
+    if len(rows) > IMPORT_MAX_ROWS + 1:
+        raise err("too_many_rows", f"В файле больше {IMPORT_MAX_ROWS} строк")
+    employees = defaultdict(list)
+    for emp in selectors.visible_employees().filter(department="PRODUCTION", is_active=True):
+        employees[" ".join(emp.full_name.lower().split())].append(emp)
+    projects = {p["code"].strip().lower(): p["id"] for p in project_selectors.project_codes()}
+    end = _period_end(period)
+    lines, errors = [], []
+
+    def bad(row_no, column, message):
+        errors.append({"row": row_no, "column": column, "message": message})
+
+    for row_no, row in enumerate(rows[1:], start=2):
+        cells = list(row[:4]) + [None] * (4 - len(row[:4]))
+        if all(c is None or str(c).strip() == "" for c in cells):
+            continue
+        name, date, code, days = cells
+        found = employees.get(" ".join(str(name or "").lower().split()), [])
+        if len(found) != 1:
+            bad(row_no, IMPORT_HEADER[0], "Сотрудник не найден среди производственных" if not found
+                else "Несколько сотрудников с таким именем")
+        if isinstance(date, dt.datetime):
+            date = date.date()
+        elif isinstance(date, str):
+            try:
+                date = dt.datetime.strptime(date.strip(), "%d.%m.%Y").date()
+            except ValueError:
+                date = None
+        if not isinstance(date, dt.date):
+            bad(row_no, IMPORT_HEADER[1], "Дата не распознана (формат ДД.ММ.ГГГГ)")
+        elif not (period <= date <= end):
+            bad(row_no, IMPORT_HEADER[1], "Дата вне периода табеля")
+        project_id = projects.get(str(code or "").strip().lower())
+        if project_id is None:
+            bad(row_no, IMPORT_HEADER[2], "Объект с таким кодом не найден")
+        try:
+            # число из Excel приходит как float: переводим через строку и округляем до сотых (доля дня, не деньги)
+            d = Decimal(str(days).replace(",", ".")).quantize(CENT, rounding=ROUND_HALF_UP)
+            if d <= 0 or d > 1:
+                raise ValueError
+        except (ArithmeticError, ValueError, TypeError):
+            d = None
+            bad(row_no, IMPORT_HEADER[3], "Дни: число больше 0 и не больше 1")
+        if len(found) == 1 and isinstance(date, dt.date) and project_id and d is not None:
+            lines.append({"employee_id": found[0].pk, "date": date, "project_id": project_id, "days": d,
+                          "_row": row_no})
+    return lines, errors
+
+
+@transaction.atomic
+def import_timesheet(period: dt.date, content: bytes, file_name: str, idempotency_key: str):
+    """Импорт табеля из Excel. Файл с ошибками не импортируется вовсе: возвращается полный перечень строк с
+    ошибками. Повторная загрузка того же файла (по содержимому) возвращает уже созданный табель."""
+    _require("CHIEF_ENGINEER")
+    sha = hashlib.sha256(content).hexdigest()
+    done = TimesheetImport.objects.filter(file_sha256=sha).select_related("timesheet").first()
+    if done:
+        return done.timesheet, False
+    found = Timesheet.objects.filter(idempotency_key=idempotency_key).first()
+    if found:
+        return found, False
+    period = _period(period)
+    lines, errors = _parse_timesheet_xlsx(content, period)
+    if not errors and not lines:
+        raise err("empty_timesheet", "В файле нет строк табеля")
+    seen, per_day = {}, defaultdict(lambda: ZERO)
+    for ln in lines:
+        k = (ln["employee_id"], ln["date"], ln["project_id"])
+        if k in seen:
+            errors.append({"row": ln["_row"], "column": "", "message": f"Повтор строки {seen[k]}"})
+        seen.setdefault(k, ln["_row"])
+        per_day[k[:2]] += ln["days"]
+        if per_day[k[:2]] > 1:
+            errors.append({"row": ln["_row"], "column": IMPORT_HEADER[3],
+                           "message": "За один день сотруднику поставлено больше одного дня"})
+    if errors:
+        raise DomainError("import_errors", "В файле есть ошибки, табель не импортирован", status=422,
+                          details={"errors": sorted(errors, key=lambda e: e["row"])[:500], "total": len(errors)})
+    clean = [{k: v for k, v in ln.items() if k != "_row"} for ln in lines]
+    _check_timesheet_lines(period, clean)
+    ts = Timesheet.objects.create(company_id=current_company_id(), period=period, created_by_id=current_user_id(),
+                                  idempotency_key=idempotency_key)
+    _write_lines(ts, clean)
+    TimesheetImport.objects.create(company_id=ts.company_id, timesheet=ts, file_sha256=sha,
+                                   file_name=(file_name or "")[:255], rows=len(clean),
+                                   imported_by_id=current_user_id())
+    _audit("payroll.timesheet_imported", "timesheet", ts, period=period, rows=len(clean), file_sha256=sha)
+    return ts, True

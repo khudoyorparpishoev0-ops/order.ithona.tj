@@ -37,7 +37,16 @@ FINANCIAL_KEYS = {
 
 ROUTES = {(r.name, m.upper()): r for r in api_routes() for m in r.methods}
 # Только маршруты модулей AGENT-03 (их ключи — шаблоны путей); казначейство — в test_confidentiality_treasury.py
-A03 = {k: v for k, v in MATRIX.items() if k[0].startswith("api/v1/")}
+_NEW_KEYS = ("path", "body_for", "multipart", "empty", "empty_finding", "deviation")
+
+
+def _plain(v):
+    """Строки матрицы справочников и проектов; заявки/подотчёт/документы проверяются в test_rbac_matrix и acceptance."""
+    return (v.get("world") in (None, "a03") and v.get("access") and not callable(v.get("body"))
+            and not any(k in v for k in _NEW_KEYS))  # fmt: skip
+
+
+A03 = {k: v for k, v in MATRIX.items() if k[0].startswith("api/v1/") and _plain(v)}
 ID_KEYS = sorted(k for k in A03 if "obj" in A03[k])
 NON_CEO = [r for r in ROLES if r != "CEO"]
 
@@ -238,8 +247,14 @@ def test_rls_hides_foreign_rows_in_all_new_tables(users, company, other_company,
                 mine = cur.fetchone()[0]
                 cur.execute(f'SELECT count(*) FROM "{t}" WHERE company_id = %s', [company.pk])
                 assert mine == cur.fetchone()[0] > 0, t
-                cur.execute(f'UPDATE "{t}" SET company_id = company_id WHERE company_id = %s', [other_company.pk])
-                assert cur.rowcount == 0, f"{t}: чужие строки доступны на запись"
+                try:
+                    with transaction.atomic():
+                        cur.execute(
+                            f'UPDATE "{t}" SET company_id = company_id WHERE company_id = %s', [other_company.pk]
+                        )
+                        assert cur.rowcount == 0, f"{t}: чужие строки доступны на запись"
+                except DatabaseError as exc:  # таблица только для добавления: UPDATE запрещён роли приложения
+                    assert "permission denied" in str(exc), t
 
 
 def _overrun(company, ceo):

@@ -1,4 +1,6 @@
+from django.http import HttpResponse
 from rest_framework import serializers
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -105,6 +107,21 @@ def rate_out(r) -> dict:
     return {"id": str(r.pk), "valid_from": r.valid_from, "amount": money(r.amount), "created_at": r.created_at}
 
 
+class CorrectionIn(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["PAYOUT", "ACCRUAL"])
+    payout_id = serializers.UUIDField(required=False)
+    reason = serializers.CharField()
+
+
+class TimesheetImportIn(serializers.Serializer):
+    period = serializers.DateField()
+    file = serializers.FileField()
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+IMPORT_MAX_BYTES = 5 * 1024 * 1024
+
+
 def timesheet_out(ts, with_lines=True) -> dict:
     out = {"id": str(ts.pk), "period": ts.period, "status": ts.status, "created_by": str(ts.created_by_id),
            "submitted_at": ts.submitted_at, "accepted_at": ts.accepted_at, "return_comment": ts.return_comment,
@@ -130,7 +147,8 @@ def sheet_out(sheet, with_lines=True, skipped=None) -> dict:
     out = {"id": str(sheet.pk), "number": sheet.number, "period": sheet.period, "scope": sheet.scope,
            "status": sheet.status, "created_by": str(sheet.created_by_id), "submitted_at": sheet.submitted_at,
            "approved_at": sheet.approved_at, "return_comment": sheet.return_comment,
-           "budget_overrun": sheet.budget_overrun, "is_confidential": sheet.is_confidential,
+           "budget_overrun": sheet.budget_overrun, "accrual_round": sheet.accrual_round,
+           "is_confidential": sheet.is_confidential,
            "accrued_total": money(sum((ln.accrued + ln.bonus for ln in lines), services.ZERO)),
            "to_pay_total": money(sum((ln.to_pay for ln in lines), services.ZERO)),
            "paid_total": money(sum((ln.paid for ln in lines), services.ZERO)),
@@ -190,6 +208,30 @@ class TimesheetsView(APIView):
             raise serializers.ValidationError({"period": "Обязательное поле"})
         ts, created = services.create_timesheet(data, idempotency_key(request))
         return Response(timesheet_out(ts), status=201 if created else 200)
+
+
+class TimesheetImportView(APIView):
+    """Импорт табеля из Excel (multipart: period, file). Файл с ошибками не импортируется — 422 с перечнем строк."""
+    permission_classes = [roles_or_404("CHIEF_ENGINEER")]
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        key = idempotency_key(request)
+        data = _valid(TimesheetImportIn, request)
+        upload = data["file"]
+        if upload.size > IMPORT_MAX_BYTES:
+            raise services.err("file_too_large", "Файл табеля больше 5 МБ")
+        ts, created = services.import_timesheet(data["period"], upload.read(), upload.name, key)
+        return Response(timesheet_out(ts), status=201 if created else 200)
+
+
+class TimesheetTemplateView(APIView):
+    permission_classes = [roles_or_404("CHIEF_ENGINEER")]
+
+    def get(self, request):
+        resp = HttpResponse(services.timesheet_template(), content_type=XLSX)
+        resp["Content-Disposition"] = 'attachment; filename="timesheet-template.xlsx"'
+        return resp
 
 
 class TimesheetDetailView(APIView):
@@ -267,6 +309,18 @@ class PayoutsView(APIView):
                          "payouts": [{"id": str(p.pk), "employee_id": str(p.employee_id), "amount": money(p.amount),
                                       "paid_on": p.paid_on, "journal_entry_id": str(p.entry_id)} for p in payouts]},
                         status=201 if created else 200)
+
+
+class CorrectionsView(APIView):
+    """Запрос сторно выплаты или отмены начисления; проводит утверждение директора в /adjustments."""
+    permission_classes = [roles_or_404("CEO", "ACCOUNTANT", "CASHIER")]
+
+    def post(self, request, pk):
+        key = idempotency_key(request)
+        data = _valid(CorrectionIn, request)
+        adj = services.request_correction(pk, kind=data["kind"], payout_id=data.get("payout_id"),
+                                          reason=data["reason"], idempotency_key=key)
+        return Response({"adjustment_id": str(adj.pk), "number": adj.number, "status": adj.status}, status=201)
 
 
 def advance_out(a) -> dict:

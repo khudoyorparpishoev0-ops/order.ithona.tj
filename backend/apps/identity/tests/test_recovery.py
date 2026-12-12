@@ -90,6 +90,7 @@ def test_recovery_does_not_create_or_promote_accounts(recovery, users):
     assert User.objects.filter(role=Role.CEO, is_active=True).count() == 0
 
 
+@pytest.mark.db_owner("серверная команда под владельцем видит директоров всех компаний")
 def test_recovery_requires_email_when_several_companies(recovery, ceo, other_ceo):
     with pytest.raises(CommandError, match="--email"):
         call_command("recover_ceo_access")

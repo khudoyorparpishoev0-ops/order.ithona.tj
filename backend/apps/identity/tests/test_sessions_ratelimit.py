@@ -7,7 +7,7 @@ from rest_framework.throttling import SimpleRateThrottle
 
 from apps.audit.models import AuditEvent
 from apps.identity.models import LoginAttempt, Role, UserSession
-from conftest import TEST_PASSWORD, client_for
+from conftest import TEST_PASSWORD, as_owner, client_for
 
 pytestmark = pytest.mark.django_db
 LOGIN = "/api/v1/auth/login"
@@ -23,7 +23,8 @@ def test_account_lockout_after_failed_logins(anon_client, ceo):
     other_ip = APIClient(REMOTE_ADDR="203.0.113.9")
     assert other_ip.post(LOGIN, {"email": ceo.email, "password": TEST_PASSWORD}).status_code == 429
     assert LoginAttempt.objects.filter(user=ceo, success=False).count() == 5
-    assert AuditEvent.objects.filter(action="auth.login_failed").count() == 5
+    with as_owner():  # системная цепочка (без компании)
+        assert AuditEvent.objects.filter(action="auth.login_failed").count() == 5
 
 
 def test_lockout_is_uniform_for_unknown_account(anon_client):

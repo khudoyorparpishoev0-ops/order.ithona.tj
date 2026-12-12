@@ -5,6 +5,7 @@ import { CompanySettingsScreen, DocumentRequirementsScreen, ExpenseCategoriesScr
 import { CounterpartyCard, ReceiptCard, UserCard } from "./cards/DetailCards";
 import { CounterpartyScreen } from "./CounterpartyScreen";
 import { BudgetsControl, ProjectBudget, ProjectCard, ProjectContract, ProjectNew, ProjectsList } from "./ProjectScreens";
+import { NotificationsScreen } from "./NotificationsScreen";
 import { UsersScreen } from "./UsersScreen";
 import { AccountableScreen, EmployeeAccountableScreen, IssueScreen, MyAccountableScreen } from "./requests/AccountableScreens";
 import { AccountantDashboard, CashierDashboard, CeoDashboard, OwnRequestsDashboard } from "./requests/DashboardScreens";
@@ -83,4 +84,5 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-183": () => <UsersScreen />,
   "P-184": (id) => <UserCard id={id} />,
   "P-187": () => <SecurityEventsScreen />,
+  "P-900": () => <NotificationsScreen />,
 };

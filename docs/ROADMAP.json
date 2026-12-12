@@ -851,7 +851,7 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "20.12",
    "planned_end": "24.12",
    "actual_start": "",
@@ -1655,14 +1655,14 @@
     "A3-04",
     "D-06"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "6 отчётов и Excel; экранов и PDF нет",
    "commits": [],
    "blocked_reason": "",
    "kind": "code"
@@ -1675,15 +1675,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "review",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
-   "commits": [],
+   "tests": "backend 640 passed (прогон координатора); Telegram — выключенный каркас",
+   "commits": [
+    "da4b23f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },

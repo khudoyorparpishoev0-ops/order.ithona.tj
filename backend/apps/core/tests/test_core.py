@@ -13,6 +13,7 @@ from apps.core.models import CompanySettings, Currency, FxRate, Sequence
 from apps.core.numbering import next_number
 from apps.core.rls import rls_context
 from apps.core.timeutils import business_date, day_bounds_utc
+from conftest import as_owner
 
 pytestmark = pytest.mark.django_db
 
@@ -40,7 +41,8 @@ def test_settings_default_self_close_limit_is_zero(company):
 
 def test_scoped_manager_is_closed_without_context(company, other_company):
     _rate(company)
-    _rate(other_company)
+    with as_owner():
+        _rate(other_company)
     assert FxRate.objects.count() == 0
     with company_context(company.pk):
         assert FxRate.objects.count() == 1
@@ -80,6 +82,7 @@ def test_business_day_is_cut_in_dushanbe():
     assert start == dt.datetime(2027, 1, 1, 19, 0, tzinfo=dt.UTC) and end - start == dt.timedelta(days=1)
 
 
+@pytest.mark.db_owner("сравнивает вид владельца и роли приложения")
 def test_rls_hides_other_company_rows_under_app_role(company, other_company):
     _rate(company)
     _rate(other_company)

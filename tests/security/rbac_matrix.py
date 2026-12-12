@@ -693,3 +693,20 @@ MATRIX.update({
     ("api/v1/recurring-schedules/<uuid:pk>/occurrences", "GET"): _unknown("recurring-schedules/{u}/occurrences"),
     ("api/v1/recurring-occurrences/<uuid:pk>/amount", "POST"): _unknown("recurring-occurrences/{u}/amount", body={}),
 })
+
+_STAFF_ALLOW = {"CEO": ALLOW, "ACCOUNTANT": ALLOW}
+MATRIX.update({
+    # --- решения №82–84 (docs/RBAC_MATRIX.md, строки №82–84) ---
+    ("api/v1/customer-receipts/allocation-summary", "GET"): {
+        # сводка задолженности заказчика — только CEO; без customer_id CEO получает 400
+        "access": {}, "expect": {"CEO": (200, 400)}},
+    ("api/v1/payroll-settings", "GET"): {"access": _STAFF_ALLOW},
+    ("api/v1/payroll-settings", "PUT"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/employees/<uuid:pk>/accountable-debt", "GET"): _unknown("employees/{u}/accountable-debt"),
+    ("api/v1/payroll-sheets/<uuid:pk>/history", "GET"): _unknown("payroll-sheets/{u}/history"),
+    ("api/v1/payroll-sheets/<uuid:pk>/refresh", "POST"): _unknown("payroll-sheets/{u}/refresh", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/withholdings", "GET"): _unknown("payroll-sheets/{u}/withholdings"),
+    ("api/v1/payroll-sheets/<uuid:pk>/withholdings", "POST"): _unknown("payroll-sheets/{u}/withholdings", body={}),
+    ("api/v1/payroll-withholdings/<uuid:pk>/approve", "POST"): _unknown("payroll-withholdings/{u}/approve", body={}),
+    ("api/v1/payroll-withholdings/<uuid:pk>/reject", "POST"): _unknown("payroll-withholdings/{u}/reject", body={}),
+})

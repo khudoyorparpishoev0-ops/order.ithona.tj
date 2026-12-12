@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { AdjustmentCard, AdjustmentsScreen, FinanceSettingsScreen, PeriodsScreen, FxRatesScreen } from "./control/ControlScreens";
+import { AuditScreen, BackupsScreen, CurrenciesScreen, PayablesScreen } from "./control/AdminScreens";
+import { AccountsTurnoverScreen, JournalEntryCard, JournalScreen } from "./control/LedgerScreens";
+import { ReportsCatalogue, ReportView } from "./reports/ReportScreens";
 import { HistoryReconciliationScreen, OpeningSourceScreen, RevaluationScreen } from "./control/HistoryScreens";
 import { CompanySettingsScreen, DocumentRequirementsScreen, ExpenseCategoriesScreen, RequestPrint, SecurityEventsScreen, SettingsIndexScreen } from "./control/RefScreens";
 import { CounterpartyCard, ReceiptCard, UserCard } from "./cards/DetailCards";
@@ -74,8 +77,15 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-079": () => <ReceivablesScreen />,
   "P-085": () => <CounterpartyScreen kind="suppliers" />,
   "P-086": (id) => <CounterpartyCard kind="suppliers" id={id} />,
+  "P-089": () => <PayablesScreen />,
   "P-110": () => <ExpenseCategoriesScreen />,
+  "P-130": () => <ReportsCatalogue />,
+  "P-131": (id) => <ReportView code={id} />,
+  "P-134": () => <ReportView code="expense-recognition" />,
   "P-140": () => <PeriodsScreen />,
+  "P-143": () => <JournalScreen />,
+  "P-144": (id) => <JournalEntryCard id={id} />,
+  "P-145": () => <AccountsTurnoverScreen />,
   "P-163": () => <HistoryReconciliationScreen />,
   "P-164": () => <OpeningSourceScreen />,
   "P-180": () => <SettingsIndexScreen />,
@@ -83,6 +93,9 @@ export const SCREENS: Record<string, (id: string) => ReactNode> = {
   "P-182": () => <FinanceSettingsScreen />,
   "P-183": () => <UsersScreen />,
   "P-184": (id) => <UserCard id={id} />,
+  "P-185": () => <CurrenciesScreen />,
+  "P-186": () => <AuditScreen />,
   "P-187": () => <SecurityEventsScreen />,
+  "P-188": () => <BackupsScreen />,
   "P-900": () => <NotificationsScreen />,
 };

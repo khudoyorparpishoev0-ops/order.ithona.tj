@@ -23,6 +23,21 @@ const REQUESTS = [];
 const HISTORY_ACTUALS = new Map();
 const REVALUATIONS = [];
 const CATEGORIES = [{ id: "cat-1", code: "OFFICE", name: "Канцелярия", kind: "ADMINISTRATIVE", budget_item: "", is_capital_asset: false, is_active: true, sort_order: 1 }, { id: "cat-2", code: "RENT", name: "Аренда", kind: "ADMINISTRATIVE", budget_item: "", is_capital_asset: false, is_active: true, sort_order: 2 }];
+// Отчёты: коды, названия и роли — как в backend/apps/reports/policies.py; цифры учебные.
+const moneyCol = (key, title) => ({ key, title, type: "money" });
+const REPORTS = [
+  { code: "cash-flow", title: "Движение денежных средств (Cash Flow, прямой метод)", roles: ["CEO"], confidential: true, uses_period: true, notes: ["BASE_CURRENCY"], columns: [moneyCol("office_cash", "Офисная касса"), moneyCol("total", "Итого")], rows: [{ key: "opening", label: "Остаток на начало", kind: "SECTION", cells: { office_cash: "2000.00", total: "2000.00" }, drill: false }, { key: "out:REQ_PAYMENT_CASH", label: "Оплата по заявкам", kind: "LINE", cells: { office_cash: "-500.00", total: "-500.00" }, drill: true }, { key: "closing", label: "Остаток на конец", kind: "TOTAL", cells: { office_cash: "1500.00", total: "1500.00" }, drill: false }] },
+  { code: "pnl", title: "Управленческий отчёт о прибылях и убытках", roles: ["CEO"], confidential: true, uses_period: true, notes: ["BASE_CURRENCY", "YEAR_CLOSE"], columns: [moneyCol("amount", "Сумма, TJS")], rows: [{ key: "result", label: "Финансовый результат", kind: "TOTAL", cells: { amount: "0.00" }, drill: false }] },
+  { code: "balance-sheet", title: "Управленческий баланс", roles: ["CEO"], confidential: true, uses_period: true, notes: ["BASE_CURRENCY"], columns: [moneyCol("end", "На конец периода")], rows: [{ key: "assets", label: "Активы", kind: "TOTAL", cells: { end: "2000.00" }, drill: false }] },
+  { code: "cash-accounts", title: "Отчёт по кассам", roles: ["CEO", "CASHIER"], confidential: true, uses_period: true, notes: ["OPERATION_CURRENCY"], columns: [{ key: "currency", title: "Валюта", type: "text" }, moneyCol("opening", "Остаток на начало"), moneyCol("closing", "Остаток на конец")], rows: [{ key: "acc-office", label: "Офисная касса", kind: "LINE", cells: { currency: "TJS", opening: "2000.00", closing: "1500.00" }, drill: true }] },
+  { code: "accountable", title: "Отчёт по подотчётным средствам", roles: ["CEO", "CASHIER", "ACCOUNTANT"], confidential: false, uses_period: false, notes: ["SNAPSHOT_NOW"], columns: [{ key: "currency", title: "Валюта", type: "text" }, moneyCol("balance", "Остаток на руках")], rows: [] },
+  { code: "expense-recognition", title: "Расходы: признано и оплачено", roles: ["CEO", "ACCOUNTANT"], confidential: true, uses_period: false, notes: ["SNAPSHOT_NOW"], columns: [{ key: "currency", title: "Валюта", type: "text" }, moneyCol("approved", "Утверждено"), moneyCol("paid", "Оплачено"), moneyCol("expense_recognized", "Расход признан")], rows: [{ key: "req-7", label: "Заявка № 7", kind: "LINE", cells: { currency: "TJS", approved: "900.00", paid: "500.00", expense_recognized: "0.00" }, drill: true }] },
+];
+const EXPORTS = [];
+const AUDIT_EVENTS = [
+  { id: "ev-2", seq: 2, created_at: "2027-01-09T09:31:00+05:00", actor_id: "u-1", actor_role: "CEO", action: "reports.exported", object_type: "report", object_id: "pnl", data: { format: "XLSX", rows: 12, token: "***" }, ip: "192.0.2.10" },
+  { id: "ev-1", seq: 1, created_at: "2027-01-09T09:30:00+05:00", actor_id: "u-2", actor_role: "CASHIER", action: "request.paid", object_type: "payment_request", object_id: "00000000-0000-7000-8000-000000000007", data: { amount: "500.00" }, ip: "192.0.2.11" },
+];
 /** Счётчик обращений за CSRF-токеном — тесты проверяют, что клиент получает токен сам. */
 let csrfCalls = 0;
 /** token -> { username, verified } */
@@ -395,6 +410,69 @@ const server = createServer(async (req, res) => {
       n.read_at ??= new Date().toISOString();
       return send(res, 200, view(n), setCookies);
     }
+  }
+  // ---- отчёты (форма — backend/apps/reports). Закрытый роли отчёт не существует: 404 с тем же телом, что неизвестный.
+  if (tpath.startsWith("/reports")) {
+    const mine = REPORTS.filter((r) => r.roles.includes(role));
+    if (req.method === "GET" && tpath === "/reports") return send(res, 200, { results: mine.map((r) => ({ code: r.code, title: r.title, confidential: r.confidential, uses_period: r.uses_period, export_formats: ["XLSX", "PDF"] })) }, setCookies);
+    const m = /^\/reports\/([a-z-]+)(\/drilldown|\/exports)?$/.exec(tpath);
+    const rep = m && mine.find((r) => r.code === m[1]);
+    if (!rep) return fail(res, 404, "not_found", "Не найдено", setCookies);
+    const q = url.searchParams;
+    const params = rep.uses_period ? { date_from: q.get("date_from") ?? "2027-01-01", date_to: q.get("date_to") ?? "2027-01-31" } : {};
+    if (req.method === "GET" && !m[2]) {
+      if (rep.uses_period && params.date_from > params.date_to) return fail(res, 400, "validation_error", "Неверный период", setCookies);
+      const broken = q.get("date_from") === "2026-01-01"; // учебный период «не сверено»
+      return send(res, 200, { code: rep.code, title: rep.title, confidential: rep.confidential, params, columns: rep.columns, rows: rep.rows, control: { reconciled: !broken, checks: [{ name: "Остаток", report: "1500.00", ledger: broken ? "1400.00" : "1500.00", ok: !broken }] }, notes: rep.notes, generated_at: "2027-01-10T10:00:00+05:00" }, setCookies);
+    }
+    if (req.method === "GET" && m[2] === "/drilldown") {
+      const row = rep.rows.find((r) => r.key === q.get("line") && r.drill);
+      if (!row) return fail(res, 404, "not_found", "Не найдено", setCookies);
+      return send(res, 200, { code: rep.code, line: row.key, operations: [{ date: "2027-01-09", number: "ПР-0007", operation_type: "REQ_PAYMENT_CASH", side: "CREDIT", amount: "500.00", currency: "TJS", amount_base: "500.00", description: "Оплата по заявке № 7", status: "POSTED", payment_request_id: "00000000-0000-7000-8000-000000000007" }] }, setCookies);
+    }
+    if (req.method === "POST" && m[2] === "/exports") {
+      const b = await readJson(req);
+      const fmt = String(b.format ?? "XLSX").toUpperCase();
+      if (!["XLSX", "PDF"].includes(fmt)) return fail(res, 400, "format_not_supported", "Формат экспорта не поддерживается", setCookies);
+      if (rep.confidential) {
+        if (!session.fresh) return fail(res, 403, "mfa_step_up_required", "Требуется повторное подтверждение вторым фактором", setCookies);
+        session.fresh = false;
+      }
+      if (b.params?.date_from === "2026-01-01") return fail(res, 409, "report_not_reconciled", "Отчёт не сверен с главной книгой и не экспортируется", setCookies);
+      EXPORTS.push({ role, code: rep.code, format: fmt });
+      res.writeHead(200, { "Content-Type": fmt === "PDF" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${rep.code}_${b.params?.date_from ?? "now"}.${fmt.toLowerCase()}"`, "Cache-Control": "no-store", ...(setCookies.length ? { "Set-Cookie": setCookies } : {}) });
+      return res.end(fmt === "PDF" ? "%PDF-1.7 mock" : "PK mock");
+    }
+    return fail(res, 404, "not_found", "Не найдено", setCookies);
+  }
+  // ---- разделы директора на API чтения: главная книга, аудит, валюты, резервные копии, кредиторка, история входов.
+  if (role === "CEO" && req.method === "GET") {
+    const entry = { id: "00000000-0000-7000-8000-0000000000e1", number: "ПР-0007", fiscal_year: 2027, date: "2027-01-09", fact_date: null, posted_at: "2027-01-09T09:30:00+05:00", operation_type: "REQ_PAYMENT_CASH", status: "POSTED", description: "Оплата по заявке № 7", source_type: "payment", source_id: null, reversal_of_id: null, reversed_by_id: null, adjustment_id: null, created_by_id: "u-2", approved_by_id: null, is_confidential: false, is_historical: false, doc_confirmation: "NOT_APPLICABLE" };
+    if (tpath === "/journal-entries") {
+      const st = url.searchParams.get("status");
+      const acct = url.searchParams.get("account");
+      const rows = (!st || st === entry.status) && (!acct || ["1020", "1210"].includes(acct)) && Number(url.searchParams.get("offset") ?? 0) === 0 ? [entry] : [];
+      return send(res, 200, { results: rows, limit: 50, offset: 0 }, setCookies);
+    }
+    if (tpath === `/journal-entries/${entry.id}`) {
+      const line = (n, account, side) => ({ line_no: n, account, side, currency: "TJS", amount: "500.00", fx_rate: "1.00000000", fx_rate_source: "CARRYING", fx_rate_date: "2027-01-09", amount_base: "500.00", budget_item: null, money_account_id: null, employee_id: null, counterparty_id: null, project_id: null, expense_category_id: null, payment_request_id: "00000000-0000-7000-8000-000000000007", loan_id: null });
+      return send(res, 200, { ...entry, lines: [line(1, "1210", "DEBIT"), line(2, "1020", "CREDIT")], total_debit_base: "500.00", total_credit_base: "500.00" }, setCookies);
+    }
+    if (tpath === "/trial-balance") {
+      if (!url.searchParams.get("date_from") || !url.searchParams.get("date_to")) return fail(res, 400, "validation_error", "Укажите период", setCookies);
+      return send(res, 200, { date_from: url.searchParams.get("date_from"), date_to: url.searchParams.get("date_to"), results: [{ code: "1020", name: "Офисная касса", type: "ASSET", is_confidential: false, opening: "2000.00", debit: "0.00", credit: "500.00", closing: "1500.00" }, { code: "1210", name: "Авансы, выданные поставщикам", type: "ASSET", is_confidential: false, opening: "0.00", debit: "500.00", credit: "0.00", closing: "500.00" }], total_debit: "500.00", total_credit: "500.00" }, setCookies);
+    }
+    if (tpath === "/audit/events") {
+      const action = url.searchParams.get("action") ?? "";
+      const rows = AUDIT_EVENTS.filter((e) => e.action.startsWith(action));
+      return send(res, 200, { count: rows.length, limit: 50, offset: 0, results: rows }, setCookies);
+    }
+    if (tpath === "/audit/integrity") return send(res, 200, { ok: true, checked: AUDIT_EVENTS.length, broken_seq: null, checked_at: "2027-01-10T10:00:00+05:00" }, setCookies);
+    if (tpath === "/currencies") return send(res, 200, { results: [{ code: "EUR", name: "Евро", is_active: false, is_base: false }, { code: "TJS", name: "Сомони", is_active: true, is_base: true }, { code: "USD", name: "Доллар США", is_active: true, is_base: false }] }, setCookies);
+    if (tpath === "/backups/status") return send(res, 200, { configured: true, count: 3, latest: { name: "backup-20270110-030000", created_at: "2027-01-10T03:00:00+05:00", age_hours: 7, database: "fin", documents_count: 12, files: [{ name: "db.dump.enc", size: 1048576 }], verified: url.searchParams.get("verify") === "1" ? true : null, problems: [] } }, setCookies);
+    if (tpath === "/payables") return send(res, 200, { results: url.searchParams.get("overdue") === "true" ? [] : [{ supplier_id: "00000000-0000-7000-8000-0000000000a1", supplier_name: "Демо Поставщик", totals: [{ currency: "TJS", invoiced: "900.00", paid: "500.00", advances: "0.00", debt: "400.00", overdue: "0.00", debt_not_due: "400.00", debt_due_date_undefined: "0.00", advances_base: "0.00", debt_base: "400.00" }] }] }, setCookies);
+    const la = /^\/users\/([^/]+)\/login-attempts$/.exec(tpath);
+    if (la) return send(res, 200, { results: [{ id: "la-9", user: la[1], email: "cashier@demo.test", stage: "MFA", success: true, reason: "", ip: "192.0.2.11", user_agent: "Firefox", created_at: "2027-01-09T08:00:00+05:00" }] }, setCookies);
   }
   if (req.method === "GET" && tpath === "/adjustments" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [], limit: 200, offset: 0 }, setCookies);
   if (req.method === "GET" && tpath === "/fx-rates" && ["CEO", "CASHIER", "ACCOUNTANT"].includes(role)) return send(res, 200, { results: [{ id: "fx-1", currency: "USD", rate: "10.90000000", date: "2027-01-09", source: "MANUAL", created_at: "2027-01-09T09:00:00+05:00" }], limit: 200, offset: 0 }, setCookies);

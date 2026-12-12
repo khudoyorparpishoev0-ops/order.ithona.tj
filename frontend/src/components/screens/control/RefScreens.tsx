@@ -152,7 +152,7 @@ export function SecurityEventsScreen() {
   );
 }
 
-const SETTINGS_LINKS = [["/settings/company", "refCeo.links.company"], ["/settings/finance", "refCeo.links.finance"], ["/settings/users", "refCeo.links.users"], ["/settings/expense-categories", "refCeo.links.categories"], ["/settings/document-requirements", "refCeo.links.documents"], ["/fx/rates", "refCeo.links.rates"], ["/periods", "refCeo.links.periods"], ["/audit/security", "refCeo.links.security"]] as const;
+const SETTINGS_LINKS = [["/settings/company", "refCeo.links.company"], ["/settings/finance", "refCeo.links.finance"], ["/settings/users", "refCeo.links.users"], ["/settings/expense-categories", "refCeo.links.categories"], ["/settings/document-requirements", "refCeo.links.documents"], ["/fx/rates", "refCeo.links.rates"], ["/periods", "refCeo.links.periods"], ["/audit/security", "refCeo.links.security"], ["/audit", "refCeo.links.audit"], ["/settings/currencies", "refCeo.links.currencies"], ["/settings/backups", "refCeo.links.backups"], ["/ledger/accounts", "refCeo.links.ledgerAccounts"]] as const;
 
 /** P-180 «Настройки» (директор): оглавление разделов настроек, которые уже работают. */
 export function SettingsIndexScreen() {

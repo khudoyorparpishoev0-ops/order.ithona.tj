@@ -59,7 +59,7 @@ test.describe("телефон 390px", () => {
     await page.getByTestId("more").click();
     const drawer = page.getByTestId("drawer");
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link")).toHaveCount(8);
+    await expect(drawer.getByRole("link")).toHaveCount(9);
     await drawer.getByRole("link", { name: "Мой подотчёт" }).click();
     await expect(page).toHaveURL(/\/accountable\/me$/);
     await expect(drawer).toBeHidden();

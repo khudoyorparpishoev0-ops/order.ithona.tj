@@ -1336,6 +1336,149 @@ await step("справочники директора: категории рас
   await ceo.getByTestId("login-attempts").waitFor();
   expect((await ceo.getByTestId("login-attempts").innerText()).includes("Отказ"), "в журнале входов нет неудачных попыток, хотя они были в начале прогона");
 });
+await step("исправление возврата поставщика из карточки заявки: кассир запрашивает корректировку своего возврата 10,00 с причиной; до решения ничего не меняется; директор утверждает — возврат сторнирован, «Возвращено» 0,00, касса −10,00", async () => {
+  const c = cashier.page;
+  const api = `/payment-requests/${otherId}`;
+  const start = await (await ceo.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(start.is_closed === false && start.totals.refunded === "10.00", `заявка перед шагом: закрыта=${start.is_closed}, возвращено=${start.totals.refunded}`);
+  const before = await officeBalance();
+  await c.goto(`${BASE}/requests/${otherId}`);
+  await c.getByTestId("correct-refund-10.00").click();
+  const form = c.getByTestId("correct-refund-10.00-form");
+  const sent = c.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`${api}/corrections`));
+  await form.getByLabel("Причина").fill("Возврат зарегистрирован ошибочно");
+  await form.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  expect((await sent).postDataJSON().kind === "REFUND", "вид корректировки не REFUND");
+  await stepUpIfAsked(c, cashier.secret);
+  const link = c.getByTestId("correct-refund-10.00-link");
+  await link.waitFor();
+  const adjPath = await link.getAttribute("href");
+  expect((await officeBalance()) === before, "касса изменилась до решения директора");
+  const pending = await (await c.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(pending.totals.refunded === "10.00", `до решения возвращено: ${pending.totals.refunded}`);
+  await ceo.goto(`${BASE}${adjPath}`);
+  const approve = ceo.getByTestId("adj-approve-form");
+  await approve.waitFor();
+  const comment = approve.getByLabel("Комментарий");
+  if (await comment.count()) await comment.fill("Подтверждаю");
+  await approve.getByRole("button").click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await ceo.locator('[data-testid="adj-status"][data-status="POSTED"]').waitFor();
+  const after = await (await ceo.request.get(`${BASE}/api/v1${api}`)).json();
+  expect(after.totals.refunded === "0.00" && after.totals.paid === "30.00", `после сторно: возвращено ${after.totals.refunded}, оплачено ${after.totals.paid}`);
+  const now = await officeBalance();
+  expect(Number(now.replace(".", "")) === Number(before.replace(".", "")) - 1000, `касса после сторно возврата: ${before} → ${now}`);
+  await c.goto(`${BASE}/requests/${otherId}`);
+  await c.getByTestId("refund-reversed").waitFor();
+  expect((await c.getByTestId("correct-refund-10.00").count()) === 0, "по сторнированному возврату снова предлагается корректировка");
+  expect((await metric(c, "refunded")) === "0.00", `показатель «Возвращено»: ${await metric(c, "refunded")}`);
+});
+await step("отчёты: директор видит шесть отчётов, раскрывает строку до операций, выгружает Excel и PDF конфиденциального отчёта с кодом подтверждения (экспорт в аудите); кассир и бухгалтер видят только свои, PDF закрытого отчёта — 404", async () => {
+  const { readFile } = await import("node:fs/promises");
+  await ceo.goto(`${BASE}/reports`);
+  await ceo.locator('[data-testid="reports-list"][data-count="6"]').waitFor();
+  await ceo.getByTestId("report-link-cash-flow").click();
+  await ceo.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  expect((await ceo.getByTestId("report-not-reconciled").count()) === 0, "отчёт помечен несверенным");
+  await ceo.getByLabel("Период").selectOption("year");
+  await ceo.locator('[data-testid="report-period"][data-from$="-01-01"][data-to$="-12-31"]').waitFor();
+  await ceo.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  const drill = ceo.locator('[data-testid^="report-drill-open-"]').first();
+  expect((await drill.count()) === 1, "в отчёте о движении денег нет ни одной раскрываемой строки");
+  await drill.click();
+  await ceo.getByTestId("report-drill-rows").waitFor();
+  expect(Number(await ceo.getByTestId("report-drill-rows").getAttribute("data-count")) > 0, "раскрытие строки не показало операций");
+  await ceo.getByTestId("report-drill-close").click();
+  for (const [format, magic] of [["XLSX", "PK"], ["PDF", "%PDF-"]]) {
+    const download = ceo.waitForEvent("download");
+    await ceo.getByTestId(`report-export-${format}`).click();
+    await stepUpIfAsked(ceo, ceoSecret);
+    const file = await download;
+    expect(new RegExp(`^cash-flow_.*\\.${format.toLowerCase()}$`).test(file.suggestedFilename()), `имя файла: ${file.suggestedFilename()}`);
+    const bytes = await readFile(await file.path());
+    expect(bytes.length > 500 && bytes.subarray(0, magic.length).toString("latin1") === magic, `${format}: размер ${bytes.length}, начало ${bytes.subarray(0, 5).toString("latin1")}`);
+    await ceo.getByTestId("report-export-done").waitFor();
+  }
+  const events = (await (await ceo.request.get(`${BASE}/api/v1/audit/events?action=reports.exported&object_id=cash-flow`)).json()).results;
+  expect(["XLSX", "PDF"].every((f) => events.some((e) => e.data.format === f && e.actor_role === "CEO")), `экспорт в аудите: ${JSON.stringify(events.map((e) => e.data.format))}`);
+  // Отчёт без периода (P-134) открывается директору и бухгалтеру.
+  await ceo.goto(`${BASE}/reports/expense-recognition`);
+  await ceo.locator('[data-testid="module-page"][data-page-id="P-134"]').waitFor();
+  await ceo.getByTestId("report-snapshot").waitFor();
+  await ceo.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+
+  const c = cashier.page;
+  await c.goto(`${BASE}/reports`);
+  await c.locator('[data-testid="reports-list"][data-count="2"]').waitFor();
+  expect((await c.getByTestId("report-link-pnl").count()) === 0 && (await c.getByTestId("report-link-cash-accounts").count()) === 1, "каталог кассира");
+  const html = await c.content();
+  expect(!/Cash Flow|прибылях и убытках|Управленческий баланс|Журнал проводок|Журнал аудита/.test(html), "в странице кассира есть названия разделов директора");
+  await c.goto(`${BASE}/reports/pnl`);
+  await c.getByTestId("report-missing").waitFor();
+  const headers = { "X-CSRFToken": await csrfOf(c), Referer: `${BASE}/` };
+  for (const code of ["pnl", "cash-flow", "balance-sheet", "expense-recognition", "no-such-report"]) {
+    for (const format of ["PDF", "XLSX"]) {
+      const res = await c.request.post(`${BASE}/api/v1/reports/${code}/exports`, { data: { format }, headers });
+      expect(res.status() === 404 && !(await res.body()).subarray(0, 4).toString("latin1").startsWith("%PDF"), `кассир, ${code} ${format}: ${res.status()}`);
+    }
+  }
+  await c.goto(`${BASE}/reports/cash-accounts`);
+  await c.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  await c.goto(`${BASE}/reports/expense-recognition`);
+  await c.getByTestId("not-found").waitFor();
+  const a = accountant.page;
+  await a.goto(`${BASE}/reports`);
+  await a.locator('[data-testid="reports-list"][data-count="2"]').waitFor();
+  await a.getByTestId("report-link-expense-recognition").click();
+  await a.locator('[data-testid="module-page"][data-page-id="P-134"]').waitFor();
+  await a.locator('[data-testid="report-table"][data-reconciled="1"]').waitFor();
+  await requester.page.goto(`${BASE}/reports`);
+  await requester.page.getByTestId("not-found").waitFor();
+});
+await step("разделы директора на API чтения: журнал проводок и карточка проводки (дебет = кредит), обороты счетов, журнал аудита с проверкой цепочки, валюты, резервные копии, кредиторка, история входов пользователя; кассиру всё это не существует", async () => {
+  await ceo.goto(`${BASE}/ledger`);
+  await ceo.getByTestId("journal-rows").waitFor();
+  await ceo.getByLabel("Счёт").fill("1020");
+  await ceo.getByTestId("journal-apply").click();
+  await ceo.getByTestId("journal-rows").waitFor();
+  await ceo.getByTestId("journal-entry-link").first().click();
+  await ceo.locator('[data-testid="entry-balance"][data-ok="1"]').waitFor();
+  expect(Number(await ceo.getByTestId("entry-lines").getAttribute("data-count")) >= 2, "в проводке меньше двух строк");
+  expect((await ceo.getByTestId("entry-card").getByRole("button").count()) === 0, "на карточке проводки есть команды");
+  await ceo.goto(`${BASE}/ledger/accounts`);
+  await ceo.locator('[data-testid="turnover-totals"][data-ok="1"]').waitFor();
+  expect((await ceo.getByTestId("account-1020").count()) === 1, "в оборотах нет счёта 1020");
+  await ceo.goto(`${BASE}/audit`);
+  await ceo.getByTestId("audit-rows").waitFor();
+  await ceo.getByRole("textbox", { name: "Действие", exact: true }).fill("reports.exported");
+  await ceo.getByTestId("audit-apply").click();
+  await ceo.locator('[data-testid="audit-action"][data-action="reports.exported"]').first().waitFor();
+  await ceo.getByTestId("audit-verify").click();
+  await ceo.locator('[data-testid="audit-integrity"][data-ok="1"]').waitFor();
+  await ceo.goto(`${BASE}/settings/currencies`);
+  await ceo.locator('[data-testid="currency-TJS"][data-base="1"][data-active="1"]').waitFor();
+  await ceo.locator('[data-testid="currency-USD"][data-active="1"]').waitFor();
+  await ceo.goto(`${BASE}/settings/backups`);
+  await ceo.getByTestId("backup-state").waitFor();
+  await ceo.goto(`${BASE}/payables`);
+  await ceo.getByTestId("payables-screen").waitFor();
+  await ceo.locator('[data-testid="payables-rows"], [data-testid="payables-empty"]').first().waitFor();
+  const users = (await (await ceo.request.get(`${BASE}/api/v1/users`)).json()).results;
+  const cashierId = users.find((u) => u.email === USERS.cashier).id;
+  await ceo.goto(`${BASE}/settings/users/${cashierId}`);
+  await ceo.getByTestId("user-logins").waitFor();
+  expect(Number(await ceo.getByTestId("user-logins").getAttribute("data-count")) >= 2, "в истории входов кассира меньше двух записей");
+  const c = cashier.page;
+  for (const path of ["/ledger", "/ledger/accounts", "/audit", "/settings/currencies", "/settings/backups", "/payables"]) {
+    await c.goto(`${BASE}${path}`);
+    await c.getByTestId("not-found").waitFor();
+  }
+  for (const api of ["/journal-entries", "/trial-balance?date_from=2027-01-01&date_to=2027-01-31", "/chart-of-accounts", "/audit/events", "/audit/integrity", "/currencies", "/backups/status", `/users/${cashierId}/login-attempts`]) {
+    const res = await c.request.get(`${BASE}/api/v1${api}`);
+    expect(res.status() === 404 || res.status() === 403, `кассир, ${api}: ${res.status()}`);
+  }
+  expect((await c.request.get(`${BASE}/api/v1/payables`)).status() === 404, "кассиру доступна кредиторка");
+});
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);
   await ceo.getByTestId(`reset2fa-${USERS.cashier}`).click();

@@ -105,21 +105,63 @@ export function isCsrfFailure(err: ApiError): boolean {
   return err.code === "csrf_failed" || err.code === "http_403" || (err.code === "permission_denied" && /^CSRF Failed/i.test(err.message));
 }
 
-export async function apiFetch<T>(path: string, req: ApiRequest = {}): Promise<T> {
+/** Общий порядок запроса: один повтор при устаревшем CSRF-токене и один — после подтверждения второго фактора. */
+async function withRetries<T>(path: string, req: ApiRequest, read: (res: Response) => Promise<T>): Promise<T> {
   try {
-    return await readResult<T>(await send(path, req, false));
+    return await read(await send(path, req, false));
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     // Токен мог устареть (новая сессия после входа): один повтор со свежим токеном.
     // Ключ идемпотентности тот же, поэтому повтор не создаёт вторую операцию.
     if (isCsrfFailure(err) && UNSAFE.has(req.method ?? "GET")) {
-      return readResult<T>(await send(path, req, true));
+      return read(await send(path, req, true));
     }
     if (err.kind === "step_up_required" && !req.noStepUp && stepUpHandler) {
-      if (await stepUpHandler()) return readResult<T>(await send(path, req, false));
+      if (await stepUpHandler()) return read(await send(path, req, false));
     }
     throw err;
   }
+}
+
+export async function apiFetch<T>(path: string, req: ApiRequest = {}): Promise<T> {
+  return withRetries<T>(path, req, readResult);
+}
+
+/** Имя файла из заголовка Content-Disposition; только безопасные символы, иначе запасное имя. */
+export function fileNameFrom(header: string | null, fallback: string): string {
+  const name = /filename="?([^";]+)"?/i.exec(header ?? "")?.[1]?.trim() ?? "";
+  return /^[\w.-]{1,120}$/.test(name) ? name : fallback;
+}
+
+async function readFile(res: Response): Promise<{ blob: Blob; filename: string | null }> {
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    throw parseApiError(res.status, body, res.headers);
+  }
+  return { blob: await res.blob(), filename: res.headers.get("Content-Disposition") };
+}
+
+/**
+ * Файл от сервера (экспорт отчёта). Права, свежий второй фактор и запись в аудит — на сервере; клиент лишь
+ * сохраняет полученный файл. Ссылка на содержимое живёт в памяти вкладки и сразу освобождается.
+ */
+export async function apiDownload(path: string, req: ApiRequest, fallbackName: string): Promise<string> {
+  const { blob, filename } = await withRetries(path, req, readFile);
+  const name = fileNameFrom(filename, fallbackName);
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(href);
+  return name;
 }
 
 export { ApiError };

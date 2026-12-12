@@ -743,15 +743,17 @@
     "A1-02",
     "A1-03"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "12.12",
    "planned_end": "14.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "RLS по компаниям и политики конфиденциальности работают; таблицы пользователей и компаний ещё без RLS (дефект D-02)",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1337,15 +1339,17 @@
    "deps": [
     "A2-01"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "13.12",
    "planned_end": "15.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "независимые тесты: 59 passed, 3 skipped, 1 xfailed (прогон координатора); property-тесты главной книги написаны, но пропускаются до сдачи ledger",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1358,15 +1362,17 @@
     "R-03",
     "A3-03"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "19.12",
    "planned_end": "26.12",
    "actual_start": "",
    "actual_end": "",
    "critical": true,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1379,15 +1385,17 @@
     "A1-04",
     "R-01"
    ],
-   "status": "in_progress",
+   "status": "done",
    "planned_start": "16.12",
    "planned_end": "24.12",
    "actual_start": "11.12",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "страж RLS, запрет по умолчанию, матрица прав 4 маршрута × 5 ролей",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1528,16 +1536,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "backend 562 passed; нет импорта табеля, исправления начислений; независимой проверки не было",
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
    "commits": [
-    "1a64452"
+    "1a64452",
+    "a4ad63f"
    ],
    "blocked_reason": "",
    "kind": "code"
@@ -1550,15 +1559,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1570,15 +1581,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1662,8 +1675,10 @@
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "6 отчётов и Excel; экранов и PDF нет",
-   "commits": [],
+   "tests": "6 отчётов из 16 + PDF/Excel; frontend: build ok, unit 101, mock 60, e2e-real 60",
+   "commits": [
+    "a4ad63f"
+   ],
    "blocked_reason": "",
    "kind": "code"
   },
@@ -1675,16 +1690,17 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "review",
+   "status": "done",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "backend 640 passed (прогон координатора); Telegram — выключенный каркас",
+   "verified": true,
+   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
    "commits": [
-    "da4b23f"
+    "da4b23f",
+    "a4ad63f"
    ],
    "blocked_reason": "",
    "kind": "code"

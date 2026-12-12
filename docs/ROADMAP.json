@@ -743,7 +743,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "infra"
    ]
@@ -769,7 +769,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -793,7 +793,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ]
@@ -846,7 +846,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ]
@@ -870,7 +870,7 @@
    "commits": [
     "d08e047"
    ],
-   "blocked_reason": "",
+   "blocked_reason": "ClamAV проверен в CI (containers: EICAR отклонён, прогон 49023652520); ждёт независимого принятия AGENT-05",
    "kind": "code",
    "accepted": false,
    "areas": [
@@ -898,10 +898,39 @@
    ],
    "blocked_reason": "",
    "kind": "code",
+   "accepted": true,
+   "areas": [
+    "infra",
+    "backup"
+   ]
+  },
+  {
+   "id": "A1-07b",
+   "title": "WAL-архив и восстановление на момент времени (pgBackRest/WAL-G), замер RTO на объёме, близком к промышленному",
+   "track": "A1",
+   "wave": "T2",
+   "deps": [
+    "A1-01"
+   ],
+   "status": "planned",
+   "planned_start": "16.12",
+   "planned_end": "19.12",
+   "actual_start": "",
+   "actual_end": "",
+   "critical": false,
+   "verified": false,
+   "tests": "",
+   "commits": [
+    "13b5539"
+   ],
+   "blocked_reason": "нужен сервер (вопрос №9) и утверждение RPO/RTO (вопрос №17)",
+   "kind": "code",
    "accepted": false,
    "areas": [
+    "backup",
     "infra"
-   ]
+   ],
+   "commit": ""
   },
   {
    "id": "A1-08",
@@ -924,7 +953,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ]
@@ -1172,7 +1201,9 @@
    "blocked_reason": "",
    "kind": "code",
    "accepted": true,
-   "areas": []
+   "areas": [
+    "history"
+   ]
   },
   {
    "id": "A3-01",
@@ -1193,7 +1224,7 @@
    "commits": [],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1215,7 +1246,7 @@
    "commits": [],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1238,7 +1269,7 @@
    "commits": [],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1285,7 +1316,7 @@
    "commits": [],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1309,7 +1340,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1335,7 +1366,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1361,7 +1392,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1388,7 +1419,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1413,7 +1444,7 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1479,13 +1510,13 @@
    "actual_end": "",
    "critical": false,
    "verified": true,
-   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "tests": "принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72)",
    "commits": [
     "a4ad63f"
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1504,13 +1535,13 @@
    "actual_end": "",
    "critical": true,
    "verified": true,
-   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "tests": "принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72)",
    "commits": [
     "a4ad63f"
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {
@@ -1529,13 +1560,13 @@
    "actual_end": "",
    "critical": false,
    "verified": true,
-   "tests": "координатор 12.12: backend 708/709/709 passed (обычный/роль приложения/строгий), ../tests 1724 passed, ruff ok, миграции ok",
+   "tests": "принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72)",
    "commits": [
     "a4ad63f"
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ]
@@ -1579,15 +1610,16 @@
    "actual_end": "",
    "critical": false,
    "verified": true,
-   "tests": "учения AGENT-01 повторены координатором: RESTORE_OK, RESTORE_VERIFY_OK, FINGERPRINT_OK tables=81, подмены строки и файла обнаружены; восстановление+проверки 3,5 с на учебном объёме",
+   "tests": "принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72)",
    "commits": [
     "6c8507b"
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
-    "infra"
+    "infra",
+    "backup"
    ]
   },
   {
@@ -1912,19 +1944,21 @@
    "deps": [
     "GATE-P"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "",
    "planned_end": "",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "каркас: apps/importer 16 passed (без моделей и записи в БД)",
    "commits": [],
    "blocked_reason": "",
    "kind": "code",
    "accepted": false,
-   "areas": []
+   "areas": [
+    "history"
+   ]
   },
   {
    "id": "A5-04h",
@@ -1947,7 +1981,9 @@
    "blocked_reason": "",
    "kind": "code",
    "accepted": false,
-   "areas": []
+   "areas": [
+    "history"
+   ]
   },
   {
    "id": "A5-05",

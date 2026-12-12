@@ -184,7 +184,11 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
                source_type: str = "", source_id: UUID | None = None, approved_by_id: UUID | None = None,
                adjustment_id: UUID | None = None, is_historical: bool = False,
                doc_confirmation: str = "NOT_APPLICABLE", import_batch_id: UUID | None = None,
-               allow_negative_balance: bool = False, _reversal_of: JournalEntry | None = None) -> JournalEntry:
+               allow_negative_balance: bool = False, is_confidential: bool = False,
+               _reversal_of: JournalEntry | None = None) -> JournalEntry:
+    """`is_confidential=True` скрывает проводку целиком (строки, выборки, номер из отдельного ряда), даже если
+    её счета не конфиденциальны — например, зарплата конфиденциального сотрудника. Признак только повышает
+    скрытость: снять её с проводки по конфиденциальным счетам нельзя. Сторно наследует признак исходной."""
     if not connection.in_atomic_block:  # pragma: no cover — защитная проверка
         raise LedgerError("post_entry вызывается только внутри транзакции")
     if not idempotency_key:
@@ -246,7 +250,8 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     if money_ids:
         hooks.run_lock_hooks(company_id, money_ids)
     # Закрывающая проводка года содержит полный финансовый результат — видна только директору.
-    confidential = (any(ln.account in CONFIDENTIAL_CODES for ln in norm) or operation_type == "YEAR_CLOSE"
+    confidential = (bool(is_confidential) or any(ln.account in CONFIDENTIAL_CODES for ln in norm)
+                    or operation_type == "YEAR_CLOSE"
                     or bool(_reversal_of and _reversal_of.is_confidential))  # сторно скрытой проводки тоже скрыто
     try:
         with transaction.atomic():

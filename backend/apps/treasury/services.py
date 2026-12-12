@@ -665,7 +665,7 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
 @transaction.atomic
 def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit_line: Line, operation_type,
                        entry_date, idempotency_key, description="", source_type="", source_id=None,
-                       extra_credit_lines: list[Line] | tuple = ()):
+                       extra_credit_lines: list[Line] | tuple = (), is_confidential: bool = False):
     """Поступление на счёт: Дт денежный счёт / Кт переданная строка (аванс заказчика, возврат поставщика…).
 
     `extra_credit_lines` — дополнительные кредитовые строки той же проводки: поступление от заказчика сверх
@@ -713,7 +713,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, source_type=source_type or "",
-        source_id=source_id, lines=[debit, *credits])
+        source_id=source_id, lines=[debit, *credits], is_confidential=is_confidential)
     if not replay:
         _audit_entry("treasury.money_received", company_id, actor_id, entry, money_account_id=str(acc.pk))
     return entry
@@ -730,7 +730,7 @@ PAYOUT_OPS = frozenset({
 @transaction.atomic
 def pay_out_from_account(*, company_id, actor_id, money_account_id, amount, debit_line: Line, operation_type,
                          entry_date, idempotency_key, description="", approved_by_id=None, source_type="",
-                         source_id=None):
+                         source_id=None, is_confidential: bool = False):
     """Выплата со счёта: Дт переданная строка / Кт денежный счёт (возврат аванса заказчику Дт 2020 и т. п.).
 
     Зеркало receive_to_account. Денежная сторона — по балансовой стоимости счёта. Для валютного счёта, если
@@ -762,7 +762,7 @@ def pay_out_from_account(*, company_id, actor_id, money_account_id, amount, debi
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, approved_by_id=approved_by_id,
-        source_type=source_type, source_id=source_id, lines=lines)
+        source_type=source_type, source_id=source_id, lines=lines, is_confidential=is_confidential)
     if not replay:
         _audit_entry("treasury.money_paid_out", company_id, actor_id, entry, money_account_id=str(acc.pk))
     return entry

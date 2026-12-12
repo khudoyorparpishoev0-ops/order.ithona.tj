@@ -421,3 +421,43 @@ def test_backdated_revaluation_strict_for_manual_and_self_correcting_on_close(co
                  - ledger_selectors.account_balance(company.pk, "6051").amount_base)
         assert total == D("100.00")  # продано за 1100 то, что стоило 1000
         assert tb_balanced(company)
+
+
+def test_background_nbt_load_runs_as_system_and_is_idempotent(company, ceo, users):
+    """Фоновая задача пишет курс в контексте SYSTEM (без пользователя-CEO); повтор не дублирует запись;
+    расходящийся курс НБТ на ту же дату не перезаписывает прежний, а возвращается для разбора."""
+    from apps.treasury import tasks
+
+    values = {"v": D("10.91230000")}
+
+    class Fake(fx.NbtRateLoader):
+        def fetch(self, currency, on_date):
+            return values["v"]
+
+    assert tasks.load_nbt_rates(company_ids=[str(company.pk)], on_date=TODAY)[str(company.pk)]["status"] == \
+        "not_configured"
+    fx.set_nbt_loader(Fake())
+    try:
+        first = tasks.load_nbt_rates(company_ids=[str(company.pk)], on_date=TODAY.isoformat())[str(company.pk)]
+        again = tasks.load_nbt_rates(company_ids=[str(company.pk)], on_date=TODAY)[str(company.pk)]
+        values["v"] = D("10.95000000")
+        changed = tasks.load_nbt_rates(company_ids=[str(company.pk)], on_date=TODAY)[str(company.pk)]
+    finally:
+        fx.set_nbt_loader(fx.NbtRateLoader())
+    assert "USD" in first["created"] and "USD" in again["existing"] and "USD" in changed["mismatch"]
+    with as_user(ceo):
+        rows = list(FxRate.unscoped.filter(company_id=company.pk, currency_id="USD", rate_date=TODAY, source="NBT"))
+    assert [(r.rate, r.created_by_id) for r in rows] == [(D("10.91230000"), None)]
+
+
+def test_background_nbt_load_cannot_be_used_by_staff_context(company, users):
+    """Вне контекста SYSTEM/CEO вставка курса отклоняется самой БД (второй слой AGENT-01) — проверка, что задача
+    не обходит её, а действительно ставит роль SYSTEM: под кассиром прямая запись курса невозможна."""
+    from django.db import DatabaseError, transaction
+
+    from conftest import STRICT_APP_ROLE
+    if not STRICT_APP_ROLE:
+        pytest.skip("проверка политики БД — только в строгом режиме TEST_AS_APP_ROLE=2")
+    with as_user(users["CASHIER"]), pytest.raises(DatabaseError), transaction.atomic():
+        fx._insert_rate(company_id=company.pk, actor_id=None, currency="USD", rate=D("10.00000000"),
+                        rate_date=TODAY, source="NBT")

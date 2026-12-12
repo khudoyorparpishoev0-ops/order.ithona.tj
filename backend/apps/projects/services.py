@@ -333,6 +333,16 @@ def register_occupancy_provider(fn: Callable, permanent: bool = False) -> None:
         _base_provider = fn
 
 
+_extra_providers: list[Callable] = []
+
+
+def register_extra_occupancy_provider(fn: Callable) -> None:
+    """Дополнительный источник занятости статьи (та же сигнатура): начисленная зарплата по статье LABOR.
+    Суммируется с основным провайдером; подмена основного в тестах его не отключает."""
+    if fn not in _extra_providers:
+        _extra_providers.append(fn)
+
+
 def reset_occupancy_provider() -> None:
     global _occupancy_provider
     _occupancy_provider = _base_provider
@@ -378,6 +388,8 @@ def check_budget(project_id, budget_item, amount_base, exclude_request_id=None) 
         limit = line.amount if line else ZERO
         threshold = budget.warn_threshold_pct if budget else 100
         occupied = Decimal(_occupancy_provider(project_id, budget_item, exclude_request_id))
+        occupied += sum((Decimal(fn(project_id, budget_item, exclude_request_id)) for fn in _extra_providers),
+                        ZERO)
         total = occupied + amount_base
         overrun = max(total - limit, ZERO)
         if total > limit:

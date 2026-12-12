@@ -939,7 +939,8 @@ def approve_withholding(withholding_id, comment=""):
                           status=422, details={k: f"{max(v, ZERO):.2f}" for k, v in caps.items()})
     entry = treasury.pay_out_from_account(
         company_id=company_id, actor_id=uid, money_account_id=w.money_account_id, amount=w.amount,
-        debit_line=Line("2030", "DEBIT", w.amount, employee_id=line.employee_id), operation_type="PAYROLL_DEDUCT",
+        debit_line=Line("2030", "DEBIT", w.amount, employee_id=line.employee_id),
+        operation_type="PAYROLL_WITHHOLD_ACCOUNTABLE",
         entry_date=business_today(), idempotency_key=f"payroll:withholding:{w.pk}",
         description=f"Удержание долга по подотчёту из зарплаты, ведомость №{sheet.number}", approved_by_id=uid,
         source_type=WITHHOLDING_SOURCE, source_id=w.pk,

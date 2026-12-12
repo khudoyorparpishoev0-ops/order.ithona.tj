@@ -11,7 +11,7 @@ from apps.core.context import company_context
 from apps.core.rls import rls_context
 from apps.counterparties.models import Customer
 from apps.ledger import selectors as ledger_selectors
-from apps.ledger.models import JournalEntry
+from apps.ledger.models import EntryLine, JournalEntry
 from apps.projects import services as project_services
 from apps.projects.models import Contract, Project
 from apps.receivables import selectors, services
@@ -393,12 +393,26 @@ def test_82_validation_kind_foreign_customer_and_fx(deal):
                                   currency_id="USD")
     with as_ceo(deal):
         services.accept_work({"contract_id": uc.pk, "amount": D("100.00"), "fx_rate": "10.00000000"}, key())
-        with pytest.raises(DomainError) as e:
-            services.register_receipt({"contract_id": uc.pk, "kind": "PARTIAL", "amount": D("100.00"),
-                                       "money_account_id": usd.pk, "fx_rate": "11.00000000", "allocations": [
-                                           {"target": "RECEIVABLE", "contract_id": uc.pk, "amount": D("100.00")}]},
-                                      key())
-        assert e.value.code == "fx_receivable_payment_unsupported"
+        # R2: валютная дебиторка гасится по балансовой стоимости (курс признания 10), разница — 4030/6050
+        part, _ = services.register_receipt({"contract_id": uc.pk, "kind": "PARTIAL", "amount": D("60.00"),
+                                             "money_account_id": usd.pk, "fx_rate": "11.00000000", "allocations": [
+                                                 {"target": "RECEIVABLE", "contract_id": uc.pk,
+                                                  "amount": D("60.00")}]}, key())
+        lines = {(ln.account.code, ln.side): (ln.amount, ln.amount_base)
+                 for ln in EntryLine.unscoped.filter(entry_id=part.payment_entry_id)}
+        assert lines[("1200", "CREDIT")] == (D("60.00"), D("600.00"))
+        assert lines[("4030", "CREDIT")][1] == D("60.00") and lines[(usd_code(usd), "DEBIT")][1] == D("660.00")
+        rest, _ = services.register_receipt({"contract_id": uc.pk, "kind": "FINAL", "amount": D("60.00"),
+                                             "money_account_id": usd.pk, "fx_rate": "9.00000000", "allocations": [
+                                                 {"target": "RECEIVABLE", "contract_id": uc.pk, "amount": D("40.00")},
+                                                 {"target": "ADVANCE", "contract_id": uc.pk, "amount": D("20.00")}]},
+                                            key())
+        lines = {(ln.account.code, ln.side): ln.amount_base
+                 for ln in EntryLine.unscoped.filter(entry_id=rest.payment_entry_id)}
+        assert lines[("1200", "CREDIT")] == D("400.00") and lines[("2020", "CREDIT")] == D("180.00")
+        assert lines[("6050", "DEBIT")] == D("40.00") and lines[(usd_code(usd), "DEBIT")] == D("540.00")
+        pos = selectors.contract_position(uc.pk)
+        assert pos.receivable == D("0.00") and pos.receivable_base == D("0.00")
         adv, _ = services.register_receipt({"contract_id": uc.pk, "kind": "ADVANCE", "amount": D("100.00"),
                                             "money_account_id": usd.pk, "fx_rate": "11.00000000", "allocations": [
                                                 {"target": "ADVANCE", "contract_id": uc.pk, "amount": D("100.00")}]},
@@ -480,3 +494,7 @@ def test_82_allocations_hidden_from_non_ceo_in_db(deal):
         assert ReceiptAllocation.unscoped.count() == 1
     with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
         cur.execute("UPDATE receivables_receipt_allocation SET amount = 1")
+
+
+def usd_code(account):
+    return account.ledger_code

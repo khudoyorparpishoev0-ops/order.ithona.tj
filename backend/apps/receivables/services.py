@@ -204,11 +204,6 @@ def register_receipt(data: dict, idempotency_key: str):
                 raise err("allocation_exceeds_receivable", "Погашение больше неоплаченной части приёмки")
     if kind == ReceiptKind.ADVANCE and per_contract:
         raise err("kind_mismatch", "Вид «аванс» не может гасить задолженность — выберите вид оплаты")
-    if currency != BASE and per_contract:
-        # Оплата принятых работ в валюте требует курсовой разницы 4030/6050 при поступлении (находка R2);
-        # казначейство её пока не проводит — неверную проводку не создаём.
-        raise err("fx_receivable_payment_unsupported",
-                  "Погашение валютной задолженности пока недоступно: нужна доработка курсовой разницы")
     received_on = _date(data.get("received_on"), "received_on")
     company_id, uid = current_company_id(), current_user_id()
     try:
@@ -221,20 +216,33 @@ def register_receipt(data: dict, idempotency_key: str):
     if account.currency != currency:
         raise err("currency_mismatch", "Валюта счёта не совпадает с валютой договора")
     rate = _rate(currency, received_on, data.get("fx_rate"))
+    settle = currency != BASE and bool(per_contract)
+    # Валютная дебиторка гасится по балансовой стоимости (курс признания), разница — 4030/6050 (находка R2).
+    carrying = {}
+    if settle:
+        for cid in per_contract:
+            pos = selectors.contract_position(cid)
+            carrying[cid] = {"left": pos.receivable, "left_base": pos.receivable_base}
     credits, rows = [], []
     for x in items:
         analytics = {"counterparty_id": customer_id, "project_id": x["project"].pk}
+        fx = {} if currency == BASE else {"fx_rate": rate, "fx_rate_source": "MANUAL"}
         if x["target"] == AllocationTarget.RECEIVABLE:
-            base = x["amount"]  # только TJS (см. выше)
-            credits.append(Line("1200", "CREDIT", x["amount"], currency, amount_base=base, **analytics))
+            if currency == BASE:
+                base = x["amount"]
+            else:
+                c = carrying[str(x["contract"].pk)]
+                base = (c["left_base"] if x["amount"] == c["left"] else
+                        (c["left_base"] * x["amount"] / c["left"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                c["left"] -= x["amount"]
+                c["left_base"] -= base
+            credits.append(Line("1200", "CREDIT", x["amount"], currency, amount_base=base, **fx, **analytics))
         else:
             base = _to_base(x["amount"], rate)
             credits.append(Line("2020", "CREDIT", x["amount"], currency,
-                                amount_base=None if currency == BASE else base,
-                                fx_rate=None if currency == BASE else rate,
-                                fx_rate_source=None if currency == BASE else "MANUAL", **analytics))
+                                amount_base=None if currency == BASE else base, **fx, **analytics))
         rows.append((x, base))
-    if currency != BASE:
+    if currency != BASE and not settle:
         # Единый курс; копейка округления — на последней строке, чтобы дебет совпал с кредитами.
         total_base = _to_base(amount, rate)
         drift = total_base - sum((b for _, b in rows), ZERO)
@@ -245,17 +253,19 @@ def register_receipt(data: dict, idempotency_key: str):
     receivable_part = sum((x["amount"] for x, _ in rows if x["target"] == AllocationTarget.RECEIVABLE), ZERO)
     receivable_base = sum((b for x, b in rows if x["target"] == AllocationTarget.RECEIVABLE), ZERO)
     advance_part, advance_base = amount - receivable_part, sum((b for _, b in rows), ZERO) - receivable_base
+    receipt_base = _to_base(amount, rate) if settle else receivable_base + advance_base
     number = next_number("customer_receipt")
     receipt = CustomerReceipt(company_id=company_id)
     entry = treasury.receive_to_account(
         amount=amount, operation_type="CUST_PAYMENT" if receivable_part > 0 else "CUST_ADVANCE",
         idempotency_key=f"receipt:{idempotency_key}", description=f"Поступление от заказчика №{number}",
         credit_line=credits[0], extra_credit_lines=credits[1:], source_type=SOURCE_RECEIPT, source_id=receipt.pk,
+        settle_at_rate=settle, fx_analytics={"counterparty_id": customer_id, "project_id": project.pk},
         company_id=company_id, actor_id=uid, money_account_id=account.pk, entry_date=received_on)
     receipt = CustomerReceipt.objects.create(
         pk=receipt.pk, number=number, customer_id=customer_id, project=project, contract=contract,
         stage=stage, kind=kind, method=METHOD[account.kind], money_account_id=account.pk,
-        received_on=received_on, amount=amount, currency=currency, amount_base=receivable_base + advance_base,
+        received_on=received_on, amount=amount, currency=currency, amount_base=receipt_base,
         receivable_part=receivable_part, receivable_base=receivable_base, advance_part=advance_part,
         advance_base=advance_base, payment_entry=entry if receivable_part > 0 else None,
         advance_entry=entry if advance_part > 0 else None, comment=data.get("comment", ""),

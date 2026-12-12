@@ -2,8 +2,8 @@
  "agent": "AGENT-03",
  "branch": "agent/03-business-finance",
  "updated": "2026-12-12",
- "last_completed": "A3-08 loans; до него: A3-07 recurring, зарплата (корректировки, импорт табеля), находки второй проверки проводок, строгий режим тестов",
- "current_task": "нет (пакет 6 сдан)",
+ "last_completed": "№82 явное распределение поступления CEO + валютное погашение дебиторки с курсовой разницей (R2); №83 предварительная ведомость; №84 удержание долга по подотчёту",
+ "current_task": "нет (пакет №82/№83/№84 сдан)",
  "changed_paths": [
   "backend/apps/accountable/",
   "backend/apps/counterparties/tests/",
@@ -18,12 +18,19 @@
   "backend/apps/requests/",
   "docs/BUSINESS_FINANCE_T2_NOTES.md",
   "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
-  "docs/checkpoints/agent-03.json"
+  "docs/checkpoints/agent-03.json",
+  "backend/apps/treasury/services.py (PAYOUT_OPS +PAYROLL_WITHHOLD_ACCOUNTABLE)",
+  "tests/acceptance/test_receivables_flow.py",
+  "docs/API_SPECIFICATION.md",
+  "docs/RBAC_MATRIX.md",
+  "docs/TEST_PLAN.md",
+  "docs/BUSINESS_PROCESSES.md"
  ],
  "tests": {
-  "command": "cd backend && TEST_DB_SUFFIX=a03 /home/user/.venvs/fin/bin/pytest -q -n 4",
-  "modules": "payroll 39, recurring 13, loans 9, receivables 12 (plus requests/accountable/payables/projects/counterparties/expenses)",
-  "result": "see final agent report (verbatim pytest tail)"
+  "full_normal": "737 passed, 3 skipped, 1 warning in 955.22s",
+  "strict_my_modules": "269 passed in 312.06s",
+  "ruff": "All checks passed!",
+  "makemigrations_check": "No changes detected"
  },
  "interfaces": [
   "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
@@ -46,7 +53,7 @@
   "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
   "payroll: удержание в счёт подотчёта (нет решения директора)"
  ],
- "next_action": "после слияния agent/02 с is_confidential — прогнать test_confidential_employee_postings_never_reach_ledger_unmarked; затем A3-05b и обработчик сторно receivables",
+ "next_action": "ждать решения координатора / находок AGENT-05",
  "last_completed_task": "A3-06 payroll",
  "remaining_tasks": [
   "payroll: импорт табеля Excel",
@@ -57,5 +64,10 @@
   "director"
  ],
  "test_results": "Полный прогон backend на итоговом коде: 562 passed, 1 skipped in 515.51s; ruff: All checks passed!; makemigrations --check: No changes detected",
- "updated_at": "2026-12-12"
+ "updated_at": "2026-12-12",
+ "remaining": [
+  "AGENT-04: окно M-071 под формат allocations",
+  "AGENT-05: независимая проверка №82–№84",
+  "вопрос 96: законодательный предел удержания"
+ ]
 }

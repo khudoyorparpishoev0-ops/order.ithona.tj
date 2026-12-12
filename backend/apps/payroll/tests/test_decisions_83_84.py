@@ -174,7 +174,7 @@ def test_84_debt_shown_withholding_needs_limit_basis_document_and_ceo(env):
     line = PayrollLine.unscoped.get(pk=w.line_id)
     assert line.withheld == D("500.00") and line.to_pay == D("2500.00")
     entry = JournalEntry.unscoped.get(pk=w.entry_id)
-    assert entry.operation_type == "PAYROLL_DEDUCT"
+    assert entry.operation_type == "PAYROLL_WITHHOLD_ACCOUNTABLE"
     lines = {(ln.account.code, ln.side): ln.amount for ln in EntryLine.unscoped.filter(entry=entry)}
     assert lines == {("2030", "DEBIT"): D("500.00"), ("1100", "CREDIT"): D("500.00")}
     with as_user(env.ceo):

@@ -29,6 +29,14 @@
   body_for — тело как функция (мир, роль); multipart — загрузка файла; access {} — действие не разрешено никому;
   deviation — {роль: "D-NN"}: известное расхождение кода с матрицей, тест помечается xfail с номером находки.
 Пользователи и журнал входов — только CEO (RBAC_MATRIX.md §3.1); профиль, пароль, 2FA, свои сессии — все роли.
+Зарплата, кредиторка, книга, аудит, отчёты, уведомления (добавлено 12.12.2026, RBAC_MATRIX.md §3.1, §3.4, §3.5):
+  сотрудники и ставки — CEO всё, бухгалтер читает, главный инженер читает список без ставок; табели — создаёт и
+  изменяет главный инженер, CEO «✔», бухгалтер читает переданные; ведомости — бухгалтер и CEO; авансы по зарплате —
+  только CEO (строгий вариант); кредиторка — CEO и бухгалтер; журнал проводок, план счетов, оборотная ведомость,
+  журнал аудита, валюты, резервные копии, история входов — только CEO; отчёты — по коду (здесь cash-flow: только CEO);
+  уведомления — каждый получатель свои.
+  Строки с _UNKNOWN: объекта в мире нет (приёмка payroll/payables — отдельная задача), проверяется только то,
+  что по неизвестному идентификатору никто не получает данных; объектный доступ этими строками НЕ проверен.
 """
 
 ALLOW, DENY, PUBLIC = "allow", "deny", "public"
@@ -570,8 +578,118 @@ MATRIX: dict[tuple[str, str], dict] = {
 }
 
 
+_UNKNOWN = "00000000-0000-7000-8000-00000000dead"
+_NOBODY = {"access": {}, "expect": {r: (404,) for r in ROLES}}
+_CMD = (200, 201, 400, 409, 422)  # роль допущена, тело запроса намеренно неполное
+_ENG = {"CHIEF_ENGINEER": ALLOW}
+_SHEET_STAFF = {"CEO": _CMD, "ACCOUNTANT": _CMD}
+
+
+def _unknown(template, **extra):
+    # Несуществующий объект: 404 для всех ролей. Команда с неполным телом у допущенной роли может
+    # ответить 400 раньше поиска объекта — это не раскрывает существование (ответ одинаков для любого id).
+    # Недопущенная роль получает 404 раньше разбора тела (roles_or_404), это проверяет отдельная строка роли.
+    if "body" in extra:
+        return {"access": {}, "expect": {r: (400, 404) for r in ROLES},
+                "path": lambda w: template.format(u=_UNKNOWN), **extra}
+    return {**_NOBODY, "path": lambda w: template.format(u=_UNKNOWN), **extra}
+
+
+MATRIX.update({
+    # --- payroll ---
+    ("api/v1/employees", "GET"): {"access": {"CEO": ALLOW, "ACCOUNTANT": ALLOW, "CHIEF_ENGINEER": ALLOW}},
+    ("api/v1/employees", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/employees/<uuid:pk>", "GET"): _unknown("employees/{u}"),
+    ("api/v1/employees/<uuid:pk>", "PATCH"): _unknown("employees/{u}", body={}),
+    ("api/v1/employees/<uuid:pk>/rates", "GET"): _unknown("employees/{u}/rates"),
+    ("api/v1/employees/<uuid:pk>/rates", "POST"): _unknown("employees/{u}/rates", body={}),
+    ("api/v1/timesheets", "GET"): {"access": {"CEO": ALLOW, "ACCOUNTANT": ALLOW, "CHIEF_ENGINEER": ALLOW}},
+    # матрица: CEO «✔» по табелям; код создание и импорт директору не даёт — D-27
+    ("api/v1/timesheets", "POST"): {
+        "access": {"CEO": ALLOW}, "expect": {"CHIEF_ENGINEER": _CMD}, "body": {}, "deviation": {"CEO": "D-27"},
+    },
+    ("api/v1/timesheets/import", "POST"): {  # импорт принимает только multipart: JSON-тело даёт 415
+        "access": {"CEO": ALLOW}, "expect": {"CHIEF_ENGINEER": _CMD + (415,)}, "body": {}, "deviation": {"CEO": "D-27"},
+    },
+    ("api/v1/timesheets/import-template", "GET"): {"access": {"CEO": ALLOW, **_ENG}, "deviation": {"CEO": "D-27"}},
+    ("api/v1/timesheets/<uuid:pk>", "GET"): _unknown("timesheets/{u}"),
+    ("api/v1/timesheets/<uuid:pk>", "PATCH"): _unknown("timesheets/{u}", body={}),
+    ("api/v1/timesheets/<uuid:pk>/submit", "POST"): _unknown("timesheets/{u}/submit", body={}),
+    ("api/v1/timesheets/<uuid:pk>/return", "POST"): _unknown("timesheets/{u}/return", body={}),
+    ("api/v1/timesheets/<uuid:pk>/accept", "POST"): _unknown("timesheets/{u}/accept", body={}),
+    ("api/v1/payroll-sheets", "GET"): {"access": CEO_ACC},
+    ("api/v1/payroll-sheets", "POST"): {"access": {}, "expect": _SHEET_STAFF, "body": {}},
+    ("api/v1/payroll-sheets/<uuid:pk>", "GET"): _unknown("payroll-sheets/{u}"),
+    ("api/v1/payroll-sheets/<uuid:pk>/lines/<uuid:line_id>", "PATCH"): _unknown(
+        "payroll-sheets/{u}/lines/{u}", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/submit", "POST"): _unknown("payroll-sheets/{u}/submit", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/approve", "POST"): _unknown("payroll-sheets/{u}/approve", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/return", "POST"): _unknown("payroll-sheets/{u}/return", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/payouts", "POST"): _unknown("payroll-sheets/{u}/payouts", body={}),
+    ("api/v1/payroll-sheets/<uuid:pk>/corrections", "POST"): _unknown("payroll-sheets/{u}/corrections", body={}),
+    ("api/v1/payroll/debts", "GET"): {"access": CEO_ACC},
+    ("api/v1/salary-advances", "GET"): {"access": CEO_ONLY},
+    ("api/v1/salary-advances", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    # --- payables ---
+    ("api/v1/payables", "GET"): {"access": CEO_ACC},
+    ("api/v1/payables/invoices", "GET"): {"access": CEO_ACC},
+    ("api/v1/payables/suppliers/<uuid:pk>", "GET"): _unknown("payables/suppliers/{u}"),
+    # --- главная книга (чтение), аудит, служебное: только CEO ---
+    ("journal-entries", "GET"): {"access": CEO_ONLY},
+    ("journal-entry", "GET"): _unknown("journal-entries/{u}"),
+    ("chart-of-accounts", "GET"): {"access": CEO_ONLY},
+    ("trial-balance", "GET"): {"access": {}, "expect": {"CEO": (200, 400, 422)}},
+    ("audit-events", "GET"): {"access": CEO_ONLY},
+    ("audit-integrity", "GET"): {"access": CEO_ONLY},
+    ("backups-status", "GET"): {"access": CEO_ONLY},
+    ("currencies", "GET"): {"access": CEO_ONLY},
+    ("user-login-attempts", "GET"): {"access": CEO_ONLY, "obj": "user_requester", "world": "users"},
+    # --- уведомления: каждый видит свои ---
+    ("notifications", "GET"): {"access": ALL},
+    ("notifications-unread-count", "GET"): {"access": ALL},
+    ("notifications-read-all", "POST"): {"access": ALL, "body": {}},
+    ("notification-read", "POST"): _unknown("notifications/{u}/read", body={}),
+    # --- отчёты: каталог у каждой роли свой; Cash Flow (гриф «К») — только CEO, включая расшифровку и экспорт ---
+    ("reports", "GET"): {"access": ALL},
+    ("report", "GET"): {"access": {}, "expect": {"CEO": (200, 400, 422)}, "path": lambda w: "reports/cash-flow"},
+    ("report-drilldown", "GET"): {
+        "access": {}, "expect": {"CEO": (200, 400, 404, 422)}, "path": lambda w: "reports/cash-flow/drilldown",
+    },
+    ("report-export", "POST"): {
+        "access": {}, "expect": {"CEO": (200, 400, 403, 422)}, "path": lambda w: "reports/cash-flow/exports",
+        "body": {"format": "XLSX"},
+    },
+})
+
+
 def access_for(entry: dict, role: str) -> str:
     acc = entry["access"]
     if isinstance(acc, dict):
         return acc.get(role, DENY)
     return acc
+
+
+_ALL_ROLES_ALLOW = {r: ALLOW for r in ROLES}
+MATRIX.update({
+    # --- loans: только CEO (docs/RBAC_MATRIX.md §6c), остальным 404 как несуществующий раздел ---
+    ("api/v1/loans", "GET"): {"access": {"CEO": ALLOW}},
+    ("api/v1/loans", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/loans/<uuid:pk>", "GET"): _unknown("loans/{u}"),
+    ("api/v1/loans/<uuid:pk>/schedule", "GET"): _unknown("loans/{u}/schedule"),
+    ("api/v1/loans/<uuid:pk>/schedule", "PUT"): _unknown("loans/{u}/schedule", body={}),
+    ("api/v1/loans/<uuid:pk>/interest-preview", "GET"): _unknown("loans/{u}/interest-preview"),
+    ("api/v1/loans/<uuid:pk>/drawdowns", "POST"): _unknown("loans/{u}/drawdowns", body={}),
+    ("api/v1/loans/<uuid:pk>/interest-accruals", "POST"): _unknown("loans/{u}/interest-accruals", body={}),
+    ("api/v1/loans/<uuid:pk>/repayments", "POST"): _unknown("loans/{u}/repayments", body={}),
+    # --- recurring: список видят все роли (не-CEO — только графики, где они ответственные); команды — CEO ---
+    ("api/v1/recurring-schedules", "GET"): {"access": _ALL_ROLES_ALLOW},
+    ("api/v1/recurring-schedules", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/recurring-schedules/<uuid:pk>", "GET"): _unknown("recurring-schedules/{u}"),
+    ("api/v1/recurring-schedules/<uuid:pk>", "PATCH"): _unknown("recurring-schedules/{u}", body={}),
+    ("api/v1/recurring-schedules/<uuid:pk>/approve", "POST"): _unknown("recurring-schedules/{u}/approve", body={}),
+    ("api/v1/recurring-schedules/<uuid:pk>/suspend", "POST"): _unknown("recurring-schedules/{u}/suspend", body={}),
+    ("api/v1/recurring-schedules/<uuid:pk>/resume", "POST"): _unknown("recurring-schedules/{u}/resume", body={}),
+    ("api/v1/recurring-schedules/<uuid:pk>/terminate", "POST"): _unknown("recurring-schedules/{u}/terminate", body={}),
+    ("api/v1/recurring-schedules/<uuid:pk>/occurrences", "GET"): _unknown("recurring-schedules/{u}/occurrences"),
+    ("api/v1/recurring-occurrences/<uuid:pk>/amount", "POST"): _unknown("recurring-occurrences/{u}/amount", body={}),
+})

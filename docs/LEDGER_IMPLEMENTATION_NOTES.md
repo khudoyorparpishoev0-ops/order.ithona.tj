@@ -107,7 +107,7 @@ def has_sufficient_funds(*, company_id, currency, amount) -> bool               
 
 Как `requests` / `accountable` используют ядро:
 - **Утверждение заявки:** блокирует `payment_request` → `budget` → вызывает `has_sufficient_funds`, затем `create_reservation` (`FUNDED` или `FUTURE_FUNDING` по выбору CEO).
-- **Выдача под отчёт:** `create_transfer(kind="ADVANCE_ISSUE", to_account=ACCOUNTABLE сотрудника, payment_request_id=…)` → `send_transfer` (кассир) → `confirm_transfer` (сотрудник); при подтверждении `treasury` сам вызывает `consume_reservation`.
+- **Выдача под отчёт:** `create_transfer(kind="ADVANCE_ISSUE", to_account=ACCOUNTABLE сотрудника, payment_request_id=…)` → `send_transfer` (кассир) → `confirm_transfer` (сотрудник); резерв заявки уменьшает сам `treasury` при **отправке** (`send_transfer`, как в `ACCOUNTING_RULES.md` §3), а не при подтверждении; владельцу `consume_reservation` для выдач вызывать не нужно.
 - **Оплата:** `pay_from_account(...)` с кодом `PAY_CASHIER` / `PAY_ACCOUNTABLE` / `PAY_BANK` / `PAY_HOME` / `PAY_CEO`; для прямых оплат (не из подотчёта) `requests` вызывает `consume_reservation`.
 - **Признание расхода после проверки документа:** `ledger.services.post_entry(operation_type="EXPENSE_RECOGNIZE", entry_date=…, fact_date=received_on, lines=[Дт расход, Кт 2010])`, затем зачёт `SUP_OFFSET` (Дт 2010 / Кт 1210) — оба вызова делает `requests` в одной транзакции. Выбор `entry_date` при закрытом периоде — `ledger.selectors.posting_date_for(company_id, fact_date, today)`.
 - **Возврат в кассу:** `create_transfer(kind="ADVANCE_RETURN", …)`; при подтверждении — `restore_reservation`, если заявка открыта.
@@ -145,7 +145,7 @@ def has_sufficient_funds(*, company_id, currency, amount) -> bool               
 ## 6. `operation_type` для T1
 
 `OPENING_PROVISIONAL`, `CUST_ADVANCE`, `REVENUE_ACCEPT`, `ADVANCE_OFFSET`, `CUST_PAYMENT`, `CUST_REFUND_ADV`,
-`TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE`, `TRANSFER_REVERSE`, `TRANSFER_INSTANT`,
+`TRANSFER_SEND`, `TRANSFER_RECEIVE`, `TRANSFER_RECEIVE_PART`, `TRANSFER_DISC_RETURN`, `TRANSFER_DISC_LOSS`, `TRANSFER_DISC_EMPLOYEE` (не реализован), `TRANSFER_INSTANT`,
 `ADV_ISSUE_SEND`, `ADV_ISSUE_RECEIVE`, `ADV_ISSUE_BANK`, `ADV_ISSUE_CEO`, `ADV_RETURN_SEND`, `ADV_RETURN_RECEIVE`,
 `PAY_CASHIER`, `PAY_ACCOUNTABLE`, `PAY_BANK`, `PAY_HOME`, `PAY_CEO`, `SUP_OFFSET`,
 `EXPENSE_RECOGNIZE`, `EXPENSE_RECOGNIZE_CEO`, `PURCHASE_ON_CREDIT`, `ASSET_RECOGNIZE`, `PURCHASE_RETURN`, `SUP_REFUND_ACC`, `SUP_REFUND_CASH`,
@@ -351,3 +351,135 @@ sha256}]`, обязательный файл `db.pgc.age`). Без этого з
   действие дня); (б) настраиваемое время закрытия дня (ТЗ §16): сверка фиксирует остаток, день закрывается в
   заданное время, операции после сверки требуют повторной сверки; (в) разрешить директору переоткрыть день с
   причиной.
+
+## 11. Волна 5 (AGENT-02)
+
+### 11.1. D-17: скрытая сторона передачи
+
+- Идентификатор конфиденциального счёта (1005/1010) в строке `treasury_transfer` больше не хранится:
+  `from_account_id` / `to_account_id` для такой стороны — `NULL`. Счёт лежит в `treasury_transfer_hidden_side`
+  (RLS: политика «только CEO» на всю таблицу, DELETE запрещён триггером). Миграция `treasury/0008` переносит
+  существующие строки.
+- Читать сторону передачи нужно через `Transfer.source_account_id` / `Transfer.target_account_id`
+  (для не-CEO скрытая сторона — `None`). Сигнатуры `transfer_state(s)` и слушателей не менялись.
+- Тест: `test_d17_transfer_row_hides_confidential_account_ids_at_db_level` (прямой SQL под ролью кассира).
+
+### 11.2. События аудита
+
+После `post_entry` пишутся в хеш-цепочку: `treasury.opening_balance_set`, `treasury.money_received`,
+`treasury.money_paid_out`, `treasury.payment_made`, `treasury.cash_correction_posted`,
+`treasury.reservation_created` / `_consumed` / `_restored` / `_released`. Повтор команды с тем же ключом
+идемпотентности второго события не создаёт. Тест-перечень команд:
+`adjustments/tests/test_audit_coverage.py`.
+
+Порядок блокировок при отправке и подтверждении передачи по заявке: счета → проводка → журнал аудита → резерв
+(изменение резерва перенесено после `post_entry`). В `resolve_discrepancy` резерв по-прежнему восстанавливается
+до проводки.
+
+### 11.3. Резервная копия
+
+Требование §10.7 выполнено AGENT-01: имя настройки `BACKUP_DIR` и формат `manifest.json` (`fin-backup/1`,
+`created_at` вида `%Y%m%dT%H%M%SZ`, `database`, `files[{name, size, sha256, plain_sha256}]`, файл `db.pgc.age`)
+совпадают с тем, что читает `ledger.backup_check`. Интеграционный тест на настоящей копии `backup.sh`:
+`ledger/tests/test_backup_integration.py`.
+
+### 11.4. Закрытие 2026 и замена источника остатков
+
+Закрытие 2026 года оставлено отдельной командой: оно требует закрытия двенадцати месяцев с чек-листами
+директора (блокирующие пункты, переоценка). Включение его в транзакцию замены либо обходило бы чек-лист, либо
+делало бы замену невыполнимой при любом блокирующем пункте — это изменение правила, решать директору.
+
+Защита промежутка: после замены источника историческая проводка (`is_historical = true`) принимается только
+по утверждённым каналам — сверка истории, утверждённая директором (`approve_history_reconciliation`),
+утверждённая корректировка / сторно, закрытие года. Прямой вызов `post_entry` отклоняется
+(`OpeningSourceConflict`) и для директора. Тест: `test_no_historical_posting_bypass_between_switch_and_year_close`.
+
+### 11.5a. Состояние расхождений после волны 6
+
+- П. 1 (`TRANSFER_REVERSE`) — `ACCOUNTING_RULES.md` §2 приведён к коду: отказ получателя проводится как `TRANSFER_DISC_RETURN`.
+- П. 3 (`OPENING_BALANCE`) — расхождения нет: код операции есть в `operation_types.py` и предназначен для исторической цепочки с 01.01.2026 (модуль `importer`, T2); пилот использует `OPENING_PROVISIONAL`. Документ верен.
+- П. 4 (маршруты периодов) — в документах AGENT-02 маршрутов `/periods/{id}/…` нет; фактические `GET /periods/close-check`, `POST /periods/close`, `POST /periods/reopen` описаны в §9; контракт `API_SPECIFICATION.md` ведёт AGENT-04.
+- П. 5 (момент уменьшения резерва) — §3 этих заметок исправлен: при отправке.
+- П. 2, 6 (1110, 4040, D-12, D-18) — ждут директора, не менялись.
+
+### 11.6. Признак владельца в проводках операций заявки (волна 6)
+
+`receive_to_account(..., source_type="", source_id=None)` — новые необязательные параметры (обратно совместимо).
+
+| Операция заявки | Сервис | `source_type` проводки | Сторно через `/adjustments` |
+|---|---|---|---|
+| Прямая оплата (касса, банк, CEO) | `pay_from_account` | `payment_request` | обработчик владельца вызывается |
+| Оплата из подотчёта | `pay_from_account` (счёт `ACCOUNTABLE`) | `payment_request` | обработчик вызывается |
+| Возврат поставщика (в кассу / на подотчёт) | `receive_to_account` | было пусто → теперь задаёт вызывающий (`payment_request`); AGENT-03 должен передать `source_type="payment_request", source_id=req.pk` в `requests.services.refund` | после правки AGENT-03 — вызывается |
+| Признание расхода, зачёт аванса | `ledger.post_entry` из `requests` | `payment_request` | вызывается (зачёт отдельно не сторнируется — защита AGENT-03) |
+| Выдача под отчёт, возврат подотчёта в кассу | `send_transfer` / `confirm_transfer` | `transfer` | сторно запрещено `reversal_guard`: исправление — обратной передачей или решением расхождения |
+| Аванс/поступление заказчика | `receive_to_account` из `receivables` | пусто (можно передать `customer_receipt`) | общее сторно по корректировке, обработчика нет |
+
+`POST /fx-rates` теперь требует свежий второй фактор (403 `mfa_step_up_required`).
+
+### 11.7. Построчная сверка матрицы проводок T1: документ ↔ код ↔ тест (волна 6)
+
+Документ — `ACCOUNTING_RULES.md`; код — фактические строки `Line(...)`; тест — тот, что проверяет корреспонденцию. «=» — совпадает.
+
+| Операция (код) | Дт / Кт в документе | Дт / Кт в коде | Тест |
+|---|---|---|---|
+| `CUST_ADVANCE` | Деньги (нал. 1005, безнал 1030) / 2020 | = (`receivables.register_receipt` → `receive_to_account`) | `treasury::test_pay_and_receive`, тесты `receivables` |
+| `CUST_PAYMENT` | Деньги / 1200; превышение над 1200 — второй строкой на 2020 | Деньги / 1200; превышение — **отдельной проводкой** `CUST_ADVANCE` (Деньги / 2020) | тесты `receivables` |
+| `REVENUE_ACCEPT` | 1200 / 4010 | = | тесты `receivables` |
+| `ADVANCE_OFFSET` | 2020 / 1200 (авто при приёмке) | = (+ 6050/4030 на курсовую разницу в валюте) | тесты `receivables` |
+| `CUST_REFUND_ADV` | 2020 / Деньги | = (`pay_out_from_account`; в валюте + 4030/6050) | `test_pay_out_from_account_customer_refund`, `test_pay_out_in_foreign_currency_books_realized_difference` |
+| `TRANSFER_SEND` | 1040 / Деньги-источник | = | `test_t03_home_to_office_through_transit`, `test_t02_office_to_ceo_through_transit` |
+| `TRANSFER_RECEIVE` | Деньги-получатель / 1040 | = | те же |
+| `TRANSFER_RECEIVE_PART` | Деньги-получатель / 1040 на факт | = (только для обычной передачи; для выдачи/возврата подотчёта частичное получение идёт кодом `ADV_*_RECEIVE` на фактическую сумму) | `test_t03_discrepancy_posts_received_and_keeps_difference_in_transit` |
+| `TRANSFER_DISC_RETURN` | Деньги-источник / 1040 | = | `test_transfer_discrepancy_resolved_through_adjustment` |
+| `TRANSFER_DISC_LOSS` | 6090 / 1040 | = | `test_t03_discrepancy_loss` |
+| `TRANSFER_INSTANT` | 1010 / 1005 и обратно; 1030 / 1005, 1010 | = | `test_t02_ceo_on_hand_to_home_cash_instant`, `test_t02_instant_only_ceo_and_only_allowed_pairs` |
+| `ADV_ISSUE_SEND` | 1040 / 1020 | 1040 / счёт-источник (любой разрешённый: 1020, 1030, 1005, 1010) | `test_advance_issue_and_return_move_reservation` |
+| `ADV_ISSUE_RECEIVE` | 1100 / 1040 | = | тот же |
+| `ADV_ISSUE_BANK`, `ADV_ISSUE_CEO` | 1040 → 1100 / 1030 или 1005, 1010 → 1040 | отдельных кодов нет: те же счета под `ADV_ISSUE_SEND` / `ADV_ISSUE_RECEIVE` | тот же (источник — касса); банк и CEO как источник выдачи отдельным тестом не закреплены |
+| `ADV_RETURN_SEND` / `ADV_RETURN_RECEIVE` | 1040 / 1100; 1020 / 1040 | = | тот же |
+| `PAY_CASHIER`, `PAY_BANK`, `PAY_CEO`, `PAY_HOME`, `PAY_ACCOUNTABLE` | 1210 / 1020, 1030, 1005, 1010, 1100 | = (вид счёта проверяется по коду операции) | `test_pay_and_receive`, `requests::test_t05_payment_only_for_approved_and_debits_1210_not_expense`, `test_payment_rights_and_confidential_source` |
+| `EXPENSE_RECOGNIZE` | Расход (5010/5020/6010/6020) / 2010, после проверки документа, `fact_date` | = | `requests::test_t07_expense_recognized_only_after_verification_with_fact_date`, `test_fact_date_in_closed_period_posts_today_and_keeps_fact_date` |
+| `ASSET_RECOGNIZE` | 1500 / 2010 | = | тесты `requests` (отдельное имя теста не сверялось) |
+| `SUP_OFFSET` | 2010 / 1210 (+ 6050 / 4030 в валюте) | = | `requests::test_purchase_on_credit_then_payment_does_not_repeat_expense` |
+| `SUP_REFUND_CASH` | Деньги / 1210 | = | `requests::test_supplier_refund_within_prepaid_restores_reservation`, `treasury::test_pay_and_receive` |
+| `SUP_REFUND_ACC` | 1100 / 1210 | = | тесты `requests`/`accountable` (имя не сверялось) |
+| `FX_BUY` | Валюта (по уплаченной сумме TJS) / TJS | = | `test_t17_buy_currency_at_paid_amount` |
+| `FX_SELL` | TJS / Валюта по балансовой стоимости; 4030 или 6050 | = | `test_t18_realized_fx_difference_by_average_carrying_cost` |
+| `FX_FEE` | 6040 / Деньги | = | `test_t17_*` |
+| `FX_REVAL_GAIN` / `FX_REVAL_LOSS` | Статья / 4031; 6051 / Статья | = (по проводке на статью; авансы 1210/2020 не переоцениваются) | `test_revaluation_gain_then_loss_changes_carrying_value_only`, `test_revaluation_covers_debts_not_advances_and_is_ceo_only` |
+| `REVERSAL` | зеркально исходной | = | `test_l05_reversal_mirrors_and_marks_original`, `test_t19_reversal_by_approved_adjustment` |
+| `CORRECTION` | по правилам нужной операции, в паре со сторно | = | `test_correction_replaces_wrong_amount` |
+| `CASH_SHORTAGE` | 6090 / Деньги | = | `test_cash_shortage_only_by_approved_adjustment` |
+| `CASH_SURPLUS` | Деньги / 6090 | = (4040 не введён) | `test_cash_surplus_and_confidential_home_cash` |
+| `OPENING_PROVISIONAL` | активы / 3090; 3090 / обязательства | = | `test_t01_opening_balance_and_cache_equals_journal`, `test_opening_provisional_single_source` |
+| `HISTORY_RECONCILIATION` | статья / 3090 или 3090 / статья | = | `test_switch_reconciliation_entry_closes_difference` |
+| `YEAR_CLOSE` | 4xxx / 3020; 3020 / 5xxx, 6xxx; 3090 → 3020 | = | `test_year_close_moves_result_to_3020_and_carries_balances` |
+
+Расхождения (правила не менялись, счета во всех случаях совпадают):
+1. `CUST_PAYMENT` с превышением над сальдо 1200: документ — одна проводка с второй строкой на 2020; код — две проводки (`CUST_PAYMENT` и `CUST_ADVANCE`). Владелец — AGENT-03.
+2. `ADV_ISSUE_BANK` / `ADV_ISSUE_CEO`: коды есть в перечне, но не используются — выдача из любого источника идёт под `ADV_ISSUE_SEND`/`ADV_ISSUE_RECEIVE`. Отчёты, различающие источник выдачи, должны смотреть на счёт, а не на код.
+3. Частичное получение выдачи/возврата подотчёта проводится кодом `ADV_*_RECEIVE`, а не `TRANSFER_RECEIVE_PART`.
+4. Сторно признания расхода в `requests` восстанавливает аванс проводкой `CORRECTION` Дт 1210 / Кт 2010 (обратная `SUP_OFFSET`); в матрице документа такой строки нет. Владелец — AGENT-03.
+5. Выдача под отчёт из банка и «с рук» директора, `ASSET_RECOGNIZE`, `SUP_REFUND_ACC` — корреспонденция по коду совпадает, но именованным тестом мною не подтверждена.
+
+### 11.5. Расхождения код ↔ документы (правила не менялись)
+
+1. `TRANSFER_REVERSE` (ACCOUNTING_RULES §2): отдельного кода в коде нет. Отказ получателя = `DISCREPANCY`
+   с фактической суммой 0, возврат отправителю проводится как `TRANSFER_DISC_RETURN` (те же счета:
+   Дт источник / Кт 1040).
+2. `TRANSFER_DISC_EMPLOYEE`, `CASH_SHORTAGE_EMPLOYEE`: не реализованы. В матрице проводок корреспонденция
+   через 1100, в каноне вопрос о счёте 1110 ждёт директора.
+3. `OPENING_BALANCE` в перечне есть, код использует `OPENING_PROVISIONAL` и историческую цепочку (§9.3 канона).
+4. Маршруты периодов: `GET /periods/close-check`, `POST /periods/close` вместо `/periods/{id}/…`.
+5. Резерв уменьшается при отправке выдачи под отчёт (как в ACCOUNTING_RULES §3), а §3 этих заметок говорит
+   «при подтверждении» — верен код.
+6. Сверку офисной кассы может зафиксировать и директор (D-12); день кассы закрывается совпавшей сверкой, а не
+   по настраиваемому времени (D-18, ТЗ §16).
+7. `docs/ROADMAP.json`: A2-09 (закрытие/переоткрытие периодов) отмечена `planned`, хотя реализована и покрыта
+   тестами.
+8. Коды из перечня, которые пока не проводит ни один модуль (T2 либо ждут решения): `DIR_*`, `LOAN_*`,
+   `OWNER_LOAN_RECEIVE`, `PAYROLL_*`, `PURCHASE_RETURN`, `TAX_ACCRUE`, `EXPENSE_RECOGNIZE_CEO`, `OTHER_INCOME`.
+
+Сверка выполнена по кодам операций и перечисленным правилам; построчно каждая строка матрицы проводок с кодом
+не сопоставлялась.

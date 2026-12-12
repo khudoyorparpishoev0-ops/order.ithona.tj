@@ -55,6 +55,33 @@ function OwnAccounts() {
   );
 }
 
+interface OverdueRow { contract_id: string; number: string; currency: string; receivable: string; overdue?: string; days_overdue?: number }
+interface AdjRow { id: string; number: string; reason: string }
+interface ReconRow { id: string; date: string; status: string }
+
+/** Список с числом записей и переходом к исходным операциям; сами суммы не складываются (разные валюты считает сервер). */
+function CountList<T>({ title, path, testId, href, row, pick }: { title: string; path: string; testId: string; href: string; row: (r: T) => { key: string; node: React.ReactNode }; pick?: (r: T) => boolean }) {
+  const t = useTranslations();
+  const { state, reload } = useResource<{ results: T[] }>(path);
+  return (
+    <Card title={title}>
+      <Loaded state={state} reload={reload}>
+        {(data) => {
+          const rows = pick ? data.results.filter(pick) : data.results;
+          return (
+            <div className="flex flex-col gap-2" data-testid={testId} data-count={rows.length}>
+              {rows.length === 0 ? <p className="text-sm text-text-secondary">{t("dash.nothing")}</p> : (
+                <ul className="flex flex-col gap-1 text-sm">{rows.slice(0, 10).map((r) => { const x = row(r); return <li key={x.key} className="flex flex-wrap justify-between gap-2">{x.node}</li>; })}</ul>
+              )}
+              <Go href={href}>{t("dash.open")}</Go>
+            </div>
+          );
+        }}
+      </Loaded>
+    </Card>
+  );
+}
+
 /** Показатель, для которого ещё нет API: значение не выдумывается. */
 function Pending({ title }: { title: string }) {
   const t = useTranslations();
@@ -72,9 +99,16 @@ export function CeoDashboard() {
       <RequestQueue title={t("reqCeo.toApprove")} query="?approval_status=SUBMITTED" testId="dash-approve" />
       <RequestQueue title={t("reqOps.toVerify")} query="?is_closed=false" pick={hasPendingDocs} testId="dash-verify" />
       <RequestQueue title={t("reqOps.paidNoDocs")} query="?is_closed=false&approval_status=APPROVED" pick={paidWithoutDocs} testId="dash-nodocs" />
+      <RequestQueue title={t("dashCeo.additional")} query="?awaiting=additional_approval" testId="dash-additional" emptyText={t("dash.nothing")} />
+      <RequestQueue title={t("dashCeo.notClosed")} query="?approval_status=APPROVED&is_closed=false" testId="dash-open" emptyText={t("dash.nothing")} />
       <div className="grid gap-4 lg:grid-cols-2">
         <PendingTransfers />
         <BalancesCard />
+        <CountList<OverdueRow> title={t("dashCeo.overdue")} path="/receivables?overdue=true" testId="dash-overdue" href="/receivables" row={(c) => ({ key: c.contract_id, node: <><span>{c.number} · {t("dashCeo.days", { days: c.days_overdue ?? 0 })}</span><Money value={c.overdue ?? "0.00"} currency={c.currency} /></> })} />
+        <CountList<OverdueRow> title={t("dashCeo.receivable")} path="/receivables" testId="dash-receivable" href="/receivables" pick={(c) => !/^0+(\.0+)?$/.test(c.receivable)} row={(c) => ({ key: c.contract_id, node: <><span>{c.number}</span><Money value={c.receivable} currency={c.currency} /></> })} />
+        <CountList<Transfer> title={t("dashCeo.transferDiscrepancies")} path="/transfers?status=DISCREPANCY&limit=200" testId="dash-transfer-disc" href="/transfers" row={(r) => ({ key: r.id, node: <><span>{r.number} · {r.from.display} → {r.to.display}</span><Money value={r.amount} currency={r.currency} /></> })} />
+        <CountList<ReconRow> title={t("dashCeo.reconDiscrepancies")} path="/cash-reconciliations?limit=200" testId="dash-recon-disc" href="/reconciliation/history" pick={(r) => r.status === "DISCREPANCY"} row={(r) => ({ key: r.id, node: <span>{r.date}</span> })} />
+        <CountList<AdjRow> title={t("dashCeo.adjustments")} path="/adjustments?status=REQUESTED&limit=200" testId="dash-adjustments" href="/adjustments" row={(a) => ({ key: a.id, node: <><Link className="underline num" href={`/adjustments/${a.id}`}>{a.number}</Link><span className="text-text-secondary">{a.reason}</span></> })} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Pending title={t("dashCeo.pnl")} />

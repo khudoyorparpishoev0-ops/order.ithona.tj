@@ -14,9 +14,9 @@ from apps.core.numbering import next_number
 from apps.core.timeutils import business_today
 from apps.counterparties import selectors as counterparty_selectors
 from apps.documents import access as document_access
+from apps.documents import selectors as document_selectors
 from apps.documents import services as document_services
 from apps.documents.models import Document as StoredDocument
-from apps.documents.models import StoredFile
 from apps.expenses import selectors as expense_selectors
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger import services as ledger
@@ -812,7 +812,7 @@ def _find_duplicate(data, supplier_id, hashes=()):
     Не зависит от того, видит ли пользователь первый документ; подробности совпадения не раскрываются."""
     qs = RequestDocument.objects.all()
     if hashes and (qs.filter(file_sha256__in=hashes).exists()
-                   or StoredFile.objects.filter(sha256__in=hashes, document__isnull=False).exists()):
+                   or any(document_selectors.content_registered(h) for h in hashes)):
         return True
     number = (data.get("number") or "").strip()
     return bool(number) and qs.filter(doc_type=data["doc_type"], number__iexact=number, supplier_id=supplier_id,
@@ -1233,6 +1233,33 @@ def reverse_operation(request_id, *, kind, operation_id, adjustment_id, reason):
         entry_date=ledger_selectors.posting_date_for(req.company_id, entry.entry_date))
     saved = on_entry_reversed(entry, reversal, adjustment_id, reason)
     return saved, PaymentRequest.objects.get(pk=req.pk)
+
+
+@transaction.atomic
+def request_correction(request_id, *, kind, operation_id, reason, idempotency_key):
+    """Запрос корректировки (сторно) оплаты, возврата поставщика или признанного расхода по заявке.
+    Номер проводки не-директору не раскрывается: он находится на сервере по операции заявки. Запросить может
+    директор, а бухгалтер и кассир — только по операциям, которые провели сами (правило модуля adjustments).
+    Проводит сторно и пересчитывает заявку утверждение директора — одной транзакцией."""
+    from apps.adjustments import services as adjustments
+
+    req = selectors.get_request(request_id)
+    if req is None:
+        raise not_found()
+    model = {"PAYMENT": Payment, "REFUND": SupplierRefund, "RECOGNITION": ExpenseRecognition}.get(kind)
+    target = model and model.objects.filter(pk=operation_id, request=req).first()
+    if target is None:
+        raise not_found()
+    if not (reason or "").strip():
+        raise err("reason_required", "Укажите причину")
+    if req.is_closed:
+        raise err("request_closed", "Заявка закрыта: сначала директор должен открыть её повторно", status=409)
+    adj = adjustments.request_adjustment(
+        company_id=req.company_id, actor_id=current_user_id(), target_type="journal_entry",
+        target_id=target.entry_id, reason=reason, idempotency_key=f"request:{req.pk}:correction:{idempotency_key}")
+    audit.record("request.correction_requested", object_type="payment_request", object_id=req.pk,
+                 data={"kind": kind, "operation_id": str(target.pk), "adjustment_id": str(adj.pk), "reason": reason})
+    return adj
 
 
 # ---------------------------------------------------------------- закрытие

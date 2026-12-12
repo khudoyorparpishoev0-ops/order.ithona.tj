@@ -158,3 +158,27 @@ def test_final_no_history_only_by_ceo_decision(company, ceo, users, acc):  # noq
     with as_user(ceo), pytest.raises(OpeningSourceConflict):
         post(company, ceo, simple_lines(), entry_date=dt.date(2026, 3, 1), is_historical=True)
     assert bal(acc.office) == D("1000.00")
+
+
+def test_no_historical_posting_bypass_between_switch_and_year_close(company, ceo, users, acc):  # noqa: F811
+    """Между заменой источника и закрытием 2026 года история пополняется только утверждёнными каналами."""
+    from apps.ledger.services import approve_history_reconciliation
+
+    provisional(ceo, company, acc.office)
+    switch(ceo, company, history(acc.office))
+    before = JournalEntry.unscoped.filter(company=company, is_historical=True).count()
+    for user in (ceo, users["ACCOUNTANT"]):  # прямой вызов в обход каналов — даже директором
+        with as_user(user), pytest.raises(OpeningSourceConflict):
+            post(company, user, simple_lines(), entry_date=dt.date(2026, 3, 1), is_historical=True)
+    assert JournalEntry.unscoped.filter(company=company, is_historical=True).count() == before
+    with as_user(users["ACCOUNTANT"]), pytest.raises(LedgerError):  # сверку утверждает только директор
+        approve_history_reconciliation(
+            company_id=company.pk, actor_id=users["ACCOUNTANT"].pk, reason="сам", idempotency_key=key(),
+            items=[Line("1200", "DEBIT", D("10.00"), counterparty_id=uuid.uuid4(), project_id=uuid.uuid4())])
+    with as_user(ceo):  # утверждённый канал работает
+        entries = approve_history_reconciliation(
+            company_id=company.pk, actor_id=ceo.pk, reason="Расхождение дебиторки на 31.12.2026",
+            idempotency_key=key(),
+            items=[Line("1200", "DEBIT", D("10.00"), counterparty_id=uuid.uuid4(), project_id=uuid.uuid4())])
+    assert [e.operation_type for e in entries] == ["HISTORY_RECONCILIATION"]
+    assert opening_source_state(company.pk)["invariant_ok"] is True

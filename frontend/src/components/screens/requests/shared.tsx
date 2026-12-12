@@ -21,12 +21,15 @@ export interface Req {
   comment: string; approval_status: string; payment_status: string; document_status: string; is_closed: boolean;
   totals: Totals; has_over_limit?: boolean; funding_mode?: string; budget_overrun?: boolean; can_self_close?: boolean;
   items?: RequestItem[]; history?: HistoryEvent[]; warnings?: string[];
+  additional_approval_request?: { new_amount: string; reason: string; requested_by: string; requested_at: string } | null;
+  verification_requested_at?: string | null;
 }
-export interface Payment { id: string; amount: string; currency: string; paid_on: string; paid_by: string; over_limit: boolean; comment: string; source_kind?: string }
+export interface Payment { id: string; amount: string; currency: string; paid_on: string; paid_by: string; over_limit: boolean; comment: string; source_kind?: string; is_reversed?: boolean; journal_entry_id?: string }
 export interface DocRow {
   id: string; source_document_id: string; document_id: string | null; doc_type: string; number: string; document_date: string;
   document_amount: string; amount: string; currency: string; received_on: string | null; fact_date: string | null;
-  confirms_receipt: boolean; verification_status: string; registered_by: string; comment: string;
+  confirms_receipt: boolean; recognition_reversed?: boolean; verification_status: string; registered_by: string; comment: string;
+  files?: { id: string; name: string; size: number; mime: string }[];
 }
 export interface Lookup { id: string; name: string }
 export interface Category { id: string; name: string; kind: string; budget_item: string }

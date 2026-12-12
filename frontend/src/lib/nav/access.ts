@@ -13,6 +13,14 @@ export const RELEASED_WAVES: readonly Wave[] = ["T1"];
  * отдаёт справочник только директору и бухгалтеру; остальным доступен лишь выбор поставщика в форме заявки.
  */
 const ROLE_OVERRIDES: Record<string, readonly Role[]> = { "P-085": ["CEO", "ACCOUNTANT"], "P-086": ["CEO", "ACCOUNTANT"] };
+/**
+ * Страницы, чья волна в карте — T2, но серверная часть уже входит в T1 (замена временных остатков историей — §9.3 канона,
+ * переоценка валюты при закрытии месяца). Открыты только директору; состав и волны карты страниц не меняются.
+ */
+export const EARLY_RELEASED: readonly string[] = ["P-033", "P-163", "P-164"];
+function isReleased(pg: PageDef, released: readonly string[]): boolean {
+  return released.includes(pg.wave) || (released === RELEASED_WAVES && EARLY_RELEASED.includes(pg.id));
+}
 function allowed(pg: PageDef, role: Role): boolean {
   return (ROLE_OVERRIDES[pg.id] ?? pg.roles).includes(role);
 }
@@ -26,7 +34,7 @@ function matches(pattern: string, pathname: string): boolean {
 
 /** Страница, доступная роли по этому пути, либо null. Для вызывающего null означает «не найдено» — без различия причин. */
 export function resolvePage(pathname: string, role: Role, pages: readonly PageDef[] = PAGES, released: readonly string[] = RELEASED_WAVES): PageDef | null {
-  const candidates = pages.filter((pg) => !pg.anonymous && released.includes(pg.wave) && allowed(pg, role));
+  const candidates = pages.filter((pg) => !pg.anonymous && isReleased(pg, released) && allowed(pg, role));
   const exact = candidates.find((pg) => pg.route === pathname);
   // Адрес, совпадающий с точным маршрутом какой-либо страницы (в том числе закрытой этой роли или ещё не выпущенной),
   // не подставляется в шаблон с параметром: иначе /documents/verification открывался бы как «документ с id verification».
@@ -36,7 +44,7 @@ export function resolvePage(pathname: string, role: Role, pages: readonly PageDe
 
 // Пункты главного меню ролей (docs/UI_PAGE_MAP.md §18), только выпущенные волны.
 const MENU: Record<Role, readonly string[]> = {
-  CEO: ["P-010", "P-044", "P-020", "P-021", "P-022", "P-023", "P-024", "P-027", "P-029", "P-031", "P-034", "P-040", "P-047", "P-049", "P-055", "P-058", "P-065", "P-069", "P-075", "P-077", "P-079", "P-085", "P-140", "P-143", "P-186", "P-180"],
+  CEO: ["P-010", "P-044", "P-020", "P-021", "P-022", "P-023", "P-024", "P-027", "P-029", "P-031", "P-034", "P-040", "P-047", "P-049", "P-055", "P-058", "P-065", "P-069", "P-075", "P-077", "P-079", "P-085", "P-140", "P-164", "P-143", "P-186", "P-180"],
   CASHIER: ["P-011", "P-023", "P-027", "P-040", "P-060", "P-029", "P-031"],
   ACCOUNTANT: ["P-012", "P-040", "P-056", "P-047", "P-049", "P-027", "P-085", "P-031"],
   CHIEF_ENGINEER: ["P-013", "P-040"],
@@ -48,7 +56,7 @@ export interface MenuItem { id: string; href: string; label: string }
 export function menuFor(role: Role, locale: Locale, pages: readonly PageDef[] = PAGES, released: readonly string[] = RELEASED_WAVES): MenuItem[] {
   return MENU[role].flatMap((id) => {
     const pg = pages.find((x) => x.id === id);
-    if (!pg || !allowed(pg, role) || !released.includes(pg.wave)) return [];
+    if (!pg || !allowed(pg, role) || !isReleased(pg, released)) return [];
     return [{ id: pg.id, href: pg.route, label: pg.title[locale] }];
   });
 }

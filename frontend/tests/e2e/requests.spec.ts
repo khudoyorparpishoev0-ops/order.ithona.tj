@@ -92,6 +92,15 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("metric-paid_without_verified_documents")).toHaveAttribute("data-value", "400.00");
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "0.00");
   await expect(ceo.getByTestId("request-warnings")).toContainText("расходом она пока не является");
+  // исправление оплаты — только запросом корректировки с причиной; сама оплата не меняется
+  await ceo.getByTestId("correct-400.00").click();
+  const fix = ceo.getByTestId("correct-400.00-form");
+  const asked = ceo.waitForRequest((q) => q.method() === "POST" && q.url().endsWith("/corrections"));
+  await fix.getByLabel("Причина").fill("Ошибочная сумма");
+  await fix.getByRole("button", { name: "Создать запрос на корректировку" }).click();
+  expect((await asked).postDataJSON()).toMatchObject({ kind: "PAYMENT", reason: "Ошибочная сумма" });
+  await expect(ceo.getByTestId("correct-400.00-link")).toHaveAttribute("href", "/adjustments/60000000-0000-4000-8000-000000000001");
+  await expect(ceo.getByTestId("metric-paid")).toHaveAttribute("data-value", "400.00");
   // сверх утверждённого — отказ сервера показан в форме
   await pay.getByLabel("Оплатить со счёта").selectOption({ index: 3 });
   await pay.getByLabel("Получатель (поставщик)").selectOption({ index: 1 });
@@ -105,6 +114,7 @@ test("частичная оплата, документ, проверка и з�
   await doc.getByLabel("Сумма по этой заявке").fill("400");
   await doc.getByRole("button", { name: "Зарегистрировать документ" }).click();
   await expect(ceo.getByTestId("doc-status-Н-77")).toHaveAttribute("data-status", "PENDING_VERIFICATION");
+  await expect(ceo.getByTestId("doc-file-Н-77")).toHaveAttribute("href", /\/api\/v1\/documents\/files\/f-[0-9a-f]+\/content$/);
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "0.00");
   await ceo.getByTestId("check-Н-77").click();
   await ceo.getByTestId("verify-form").getByRole("button", { name: "Подтвердить и признать расход" }).click();
@@ -112,6 +122,13 @@ test("частичная оплата, документ, проверка и з�
   await expect(ceo.getByTestId("metric-expense_recognized")).toHaveAttribute("data-value", "400.00");
   await ceo.getByTestId("close-request").click();
   await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "true");
+  // повторное открытие — только с причиной
+  const reopen = ceo.getByTestId("reopen-form");
+  await reopen.getByRole("button", { name: "Открыть повторно" }).click();
+  await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "true");
+  await reopen.getByLabel("Причина").fill("Найден ещё один документ");
+  await reopen.getByRole("button", { name: "Открыть повторно" }).click();
+  await expect(ceo.getByTestId("request-statuses")).toHaveAttribute("data-closed", "false");
 });
 
 test("панели ролей: кассир и бухгалтер видят свои очереди; карточка заявки на 390 px без горизонтальной прокрутки", async ({ browser }) => {

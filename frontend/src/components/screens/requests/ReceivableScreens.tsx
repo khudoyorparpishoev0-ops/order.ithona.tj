@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
@@ -8,20 +9,31 @@ import { Money } from "@/components/ui/Money";
 import { Table } from "@/components/ui/Table";
 import { formatDate } from "@/lib/format";
 import { useResource } from "@/lib/hooks/useResource";
+import { toCents } from "@/lib/money";
+import { Badge } from "@/components/ui/Badge";
+import { Select } from "@/components/ui/Select";
 import { Loaded, PageTitle } from "../common";
 import { SYSTEM_KINDS, useAccounts, useAppLocale, useKindLabel } from "../money/shared";
 
 // Только директор: для остальных ролей этих адресов API, страниц и строк словаря (раздел recv) не существует.
 // receivables_report / receipt_out / acceptance_out (backend/apps/receivables/api/views.py).
-interface ContractRow { contract_id: string; project_id: string; number: string; currency: string; contract_amount: string; advances_received: string; accepted: string; advance_offset: string; paid_for_accepted_work: string; advance_balance: string; receivable: string; remaining_contract_value: string }
+interface ContractRow { contract_id: string; project_id: string; number: string; currency: string; contract_amount: string; advances_received: string; accepted: string; advance_offset: string; paid_for_accepted_work: string; advance_balance: string; receivable: string; remaining_contract_value: string; overdue?: string; receivable_not_due?: string; receivable_due_date_undefined?: string; oldest_overdue_due_date?: string | null; days_overdue?: number }
+interface StageRow { id: string; name: string; amount: string }
 interface Receipt { id: string; number: string; kind: string; method: string; received_on: string; amount: string; currency: string; contract_id: string; paid_for_accepted_work: string; advance: string; comment: string }
 interface Acceptance { id: string; number: string; accepted_on: string; amount: string; currency: string; contract_id: string; advance_offset: string; to_pay: string }
 
 const KINDS = ["ADVANCE", "PARTIAL", "STAGE", "FINAL"] as const;
 
-function useContracts(version: number) {
-  return useResource<{ results: ContractRow[] }>(`/receivables?v=${version}`);
+function useContracts(version: number, overdueOnly = false) {
+  return useResource<{ results: ContractRow[] }>(`/receivables?v=${version}${overdueOnly ? "&overdue=true" : ""}`);
 }
+
+/** Этапы выбранного договора (необязательны): срок оплаты приёмки сервер берёт из этапа; без этапа срок не определён. */
+function useStages(contractId: string) {
+  const { state } = useResource<{ stages: StageRow[] }>(contractId ? `/contracts/${encodeURIComponent(contractId)}` : null);
+  return contractId && state.phase === "ready" ? state.data.stages : [];
+}
+const positive = (v: string | undefined) => typeof v === "string" && toCents(v) > 0n;
 
 /** P-077 «Поступления»: регистрирует только директор; наличные принимаются на счёт директора, безналичные — на банк. */
 export function ReceiptsScreen() {
@@ -36,6 +48,8 @@ export function ReceiptsScreen() {
   const rows = contracts.state.phase === "ready" ? contracts.state.data.results : [];
   const numberOf = (id: string) => rows.find((c) => c.contract_id === id)?.number ?? "—";
   const targets = accounts.filter((a) => a.is_active && !SYSTEM_KINDS.includes(a.kind));
+  const [contractId, setContractId] = useState("");
+  const stages = useStages(contractId);
   return (
     <div className="flex flex-col gap-4" data-testid="receipts-screen">
       <PageTitle>{t("recv.receiptsTitle")}</PageTitle>
@@ -43,14 +57,16 @@ export function ReceiptsScreen() {
         testId="receipt-form" title={t("recv.newReceipt")} submitLabel={t("recv.register")} successText={t("recv.registered")}
         fields={[
           { name: "contract_id", label: t("recv.contract"), type: "select", required: true, options: [{ value: "", label: t("req.notSelected") }, ...rows.map((c) => ({ value: c.contract_id, label: `${c.number} · ${c.currency}` }))] },
+          ...(stages.length ? [{ name: "stage_id", label: t("recv.stage"), type: "select" as const, hint: t("recv.stageHint"), options: [{ value: "", label: t("recv.noStage") }, ...stages.map((x) => ({ value: x.id, label: x.name }))] }] : []),
           { name: "kind", label: t("recv.kind"), type: "select", initial: "ADVANCE", options: KINDS.map((k) => ({ value: k, label: t(`recv.kinds.${k}`) })) },
           { name: "money_account_id", label: t("recv.account"), type: "select", required: true, hint: t("recv.accountHint"), options: [{ value: "", label: t("req.notSelected") }, ...targets.map((a) => ({ value: a.id, label: `${a.name} · ${kindLabel(a.kind)} · ${a.currency}` }))] },
           { name: "amount", label: t("recv.amount"), type: "amount", required: true },
           { name: "received_on", label: t("recv.receivedOn"), type: "date" },
           { name: "comment", label: t("req.comment") },
         ]}
-        submit={(val, key) => apiFetch("/customer-receipts", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, kind: val.kind, money_account_id: val.money_account_id, amount: val.amount, comment: val.comment, ...(val.received_on ? { received_on: val.received_on } : {}) } })}
-        onDone={bump}
+        submit={(val, key) => apiFetch("/customer-receipts", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, kind: val.kind, money_account_id: val.money_account_id, amount: val.amount, comment: val.comment, ...(val.stage_id ? { stage_id: val.stage_id } : {}), ...(val.received_on ? { received_on: val.received_on } : {}) } })}
+        onChange={(name, value) => { if (name === "contract_id") setContractId(String(value)); }}
+        onDone={() => { setContractId(""); bump(); }}
       >
         <p className="text-sm text-text-secondary">{t("recv.advanceNotRevenue")}</p>
       </CommandForm>
@@ -61,7 +77,7 @@ export function ReceiptsScreen() {
               <Table
                 caption={t("recv.receiptsTitle")} rows={data.results} rowKey={(r) => r.id}
                 columns={[
-                  { key: "n", header: t("req.number"), cell: (r) => r.number },
+                  { key: "n", header: t("req.number"), cell: (r) => <Link className="underline num" data-testid={`receipt-link-${r.number}`} href={`/receipts/${r.id}`}>{r.number}</Link> },
                   { key: "d", header: t("recv.receivedOn"), cell: (r) => formatDate(r.received_on, locale) },
                   { key: "c", header: t("recv.contract"), cell: (r) => numberOf(r.contract_id) },
                   { key: "k", header: t("recv.kind"), cell: (r) => t(`recv.kinds.${r.kind}`) },
@@ -84,16 +100,22 @@ export function ReceivablesScreen() {
   const locale = useAppLocale();
   const [v, setV] = useState(0);
   const bump = useCallback(() => setV((n) => n + 1), []);
-  const contracts = useContracts(v);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const contracts = useContracts(v, overdueOnly);
+  const all = useContracts(v);
+  const [contractId, setContractId] = useState("");
+  const stages = useStages(contractId);
   const list = useResource<{ results: Acceptance[] }>(`/work-acceptances?v=${v}`);
-  const rows = contracts.state.phase === "ready" ? contracts.state.data.results : [];
+  const rows = all.state.phase === "ready" ? all.state.data.results : [];
   const numberOf = (id: string) => rows.find((c) => c.contract_id === id)?.number ?? "—";
   return (
     <div className="flex flex-col gap-4" data-testid="receivables-screen">
       <PageTitle>{t("recv.title")}</PageTitle>
       <p className="text-sm text-text-secondary">{t("recv.receivableHint")}</p>
+      <p className="text-sm text-text-secondary">{t("recv.overdueHint")}</p>
+      <div className="max-w-xs"><Select label={t("recv.show")} name="overdue_filter" value={overdueOnly ? "true" : ""} options={[{ value: "", label: t("recv.showAll") }, { value: "true", label: t("recv.showOverdue") }]} onChange={(e) => setOverdueOnly(e.target.value === "true")} /></div>
       <Loaded state={contracts.state} reload={contracts.reload}>
-        {(data) => data.results.length === 0 ? <p className="text-sm text-text-secondary">{t("recv.noContracts")}</p> : (
+        {(data) => data.results.length === 0 ? <p className="text-sm text-text-secondary" data-testid="receivables-empty">{t(overdueOnly ? "recv.noOverdue" : "recv.noContracts")}</p> : (
           <div data-testid="receivables-table">
             <Table
               caption={t("recv.title")} rows={data.results} rowKey={(c) => c.contract_id}
@@ -105,6 +127,9 @@ export function ReceivablesScreen() {
                 { key: "off", header: t("recv.offset"), numeric: true, cell: (c) => <Money value={c.advance_offset} currency={c.currency} /> },
                 { key: "ab", header: t("recv.advanceBalance"), numeric: true, cell: (c) => <span data-testid={`advance-${c.number}`} data-value={c.advance_balance}><Money value={c.advance_balance} currency={c.currency} /></span> },
                 { key: "due", header: t("recv.receivable"), numeric: true, cell: (c) => <span data-testid={`receivable-${c.number}`} data-value={c.receivable}><Money value={c.receivable} currency={c.currency} /></span> },
+                { key: "ovd", header: t("recv.overdue"), numeric: true, cell: (c) => (c.overdue === undefined ? "—" : <span data-testid={`overdue-${c.number}`} data-value={c.overdue} data-days={c.days_overdue ?? 0} className="flex flex-col items-end"><Money value={c.overdue} currency={c.currency} />{positive(c.overdue) ? <Badge tone="danger">{t("recv.daysOverdue", { days: c.days_overdue ?? 0 })}{c.oldest_overdue_due_date ? ` · ${formatDate(c.oldest_overdue_due_date, locale)}` : ""}</Badge> : null}</span>) },
+                { key: "nd", header: t("recv.notDue"), numeric: true, cell: (c) => (c.receivable_not_due === undefined ? "—" : <Money value={c.receivable_not_due} currency={c.currency} />) },
+                { key: "und", header: t("recv.dueUndefined"), numeric: true, cell: (c) => (c.receivable_due_date_undefined === undefined ? "—" : <span data-testid={`undefined-${c.number}`} data-value={c.receivable_due_date_undefined}><Money value={c.receivable_due_date_undefined} currency={c.currency} /></span>) },
                 { key: "rest", header: t("recv.remaining"), numeric: true, cell: (c) => <Money value={c.remaining_contract_value} currency={c.currency} /> },
               ]}
             />
@@ -115,12 +140,14 @@ export function ReceivablesScreen() {
         testId="acceptance-form" title={t("recv.newAcceptance")} submitLabel={t("recv.accept")} successText={t("recv.acceptedDone")}
         fields={[
           { name: "contract_id", label: t("recv.contract"), type: "select", required: true, options: [{ value: "", label: t("req.notSelected") }, ...rows.map((c) => ({ value: c.contract_id, label: `${c.number} · ${c.currency}` }))] },
+          ...(stages.length ? [{ name: "stage_id", label: t("recv.stage"), type: "select" as const, hint: t("recv.stageHint"), options: [{ value: "", label: t("recv.noStage") }, ...stages.map((x) => ({ value: x.id, label: x.name }))] }] : []),
           { name: "amount", label: t("recv.acceptedAmount"), type: "amount", required: true },
           { name: "accepted_on", label: t("recv.acceptedOn"), type: "date" },
           { name: "comment", label: t("req.comment") },
         ]}
-        submit={(val, key) => apiFetch("/work-acceptances", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, amount: val.amount, comment: val.comment, ...(val.accepted_on ? { accepted_on: val.accepted_on } : {}) } })}
-        onDone={bump}
+        submit={(val, key) => apiFetch("/work-acceptances", { method: "POST", idempotencyKey: key, body: { contract_id: val.contract_id, amount: val.amount, comment: val.comment, ...(val.stage_id ? { stage_id: val.stage_id } : {}), ...(val.accepted_on ? { accepted_on: val.accepted_on } : {}) } })}
+        onChange={(name, value) => { if (name === "contract_id") setContractId(String(value)); }}
+        onDone={() => { setContractId(""); bump(); }}
       >
         <p className="text-sm text-text-secondary">{t("recv.acceptanceHint")}</p>
       </CommandForm>

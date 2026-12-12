@@ -297,6 +297,7 @@ class FxRatesView(Base):
 
     def post(self, request):
         ceo_or_404()
+        step_up(request, self)  # ⚑ курс влияет на оценку валютных остатков и переоценку
         return self._create(request)
 
     @idempotent

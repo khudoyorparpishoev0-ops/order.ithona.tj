@@ -1,11 +1,15 @@
 {
   "agent": "AGENT-04",
   "branch": "agent/04-frontend",
-  "updated": "2026-12-11",
-  "current_task": "нет — A4-04/A4-05a выполнено",
-  "last_completed": "A4-04/A4-05a: заявки (P-040, P-041, P-043, P-044, P-049), подотчёт (P-055…P-057, P-060), поступления и приёмка (P-077, P-079, только CEO), панели ролей (P-010…P-014) на настоящих API; загрузка файла в documents перед регистрацией документа; чтение признака смены пароля в одном месте (requires_credential_change); закрыт обход маршрута через шаблон с параметром; API_SPECIFICATION v0.6 §31",
+  "updated": "2026-12-12",
+  "current_task": "нет (директива выполнена)",
+  "last_completed": "правка черновика заявки (P-042), доп. согласование, повторное открытие, передача на проверку, фильтры awaiting; корректировка оплаты и признанного расхода из карточки (corrections); просрочка дебиторки и выбор этапа; экраны истории 2026 и переоценки валют; категории расходов, обязательные документы, настройки компании, журнал входов, печатная форма; блоки панели директора; тесты клавиатуры, доступных имён и 390 px",
   "remaining": [
-    "P-042 правка заявки, P-045 печатная форма, P-046 карточка оплаты, P-047/P-048 документы, P-078 карточка поступления, возврат заказчику, дополнительное утверждение превышения, экран настроек компании (/settings/company), закрытие периодов (/periods/close-check, /periods/close), новые поля /treasury/summary (in_transit, balance_with_transit), обмен валют на настоящем backend, подотчёт в e2e-real (выдача → подтверждение → оплата → возврат)"
+    "15 страниц T1 остаются заглушками — нет API (перечень и владельцы: docs/UI_PAGE_MAP.md п. 20)",
+    "кнопка корректировки возврата поставщика (kind=REFUND) в карточке заявки",
+    "изменение правил обязательных документов (PUT) и создание категории расходов в интерфейсе",
+    "утверждение проводки сверки истории и замена источника остатков в интерфейсе",
+    "e2e-real не покрывает корректировку признанного расхода (RECOGNITION) и submit-for-verification"
   ],
   "changed_files": [
     "docs/UI_PAGE_MAP.md",
@@ -16,12 +20,12 @@
     "docs/checkpoints/agent-04.json",
     "frontend/**"
   ],
-  "commits": {
-    "design_track": "8b94cee",
-    "frontend_scaffold": "b75c997",
-    "api_v0_3": "81d23e3",
-    "account_screens": "см. git log -1 ветки agent/04-frontend"
-  },
+  "commits": [
+    "<итоговый коммит — см. git log ветки agent/04-frontend>",
+    "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
+    "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
+    "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
+  ],
   "counts": {
     "pages": 130,
     "modals": 46,
@@ -30,38 +34,39 @@
     "T3": 8
   },
   "test_results": {
-    "build": "next build 15.5.29 — ✓ Compiled successfully",
-    "lint": "✔ No ESLint warnings or errors",
-    "typecheck": "tsc --noEmit — без ошибок",
-    "unit": "vitest: Test Files 8 passed (8), Tests 81 passed (81)",
-    "e2e": "playwright против mock-API: 39 passed",
-    "e2e_real": "scripts/e2e-real.sh против Django+PostgreSQL (БД fin_e2e_a04): e2e-real: 27 passed, 0 failed",
-    "npm_audit_prod": "зависимости не менялись"
+    "typecheck": "tsc --noEmit: 0 ошибок",
+    "lint": "No ESLint warnings or errors",
+    "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
+    "build": "Compiled successfully",
+    "e2e_mock": "54 passed",
+    "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
   },
   "known_issues": [
     "Таджикские названия — рабочий перевод, глоссарий не утверждён",
     "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
     "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
     "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
-    "Сценарий e2e-real ждёт смены шага TOTP (код одноразовый) — прогон занимает около 2–3 минут",
     "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
     "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
-    "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей"
+    "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
+    "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
+    "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
+    "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
   ],
   "dependencies": [
-    "AGENT-03: серверная привязка файла документа к заявке (documents.access)"
+    "AGENT-01: API журнала аудита, истории входов пользователя, валют, резервных копий",
+    "AGENT-02: API чтения журнала проводок и плана счетов",
+    "AGENT-03 / AGENT-01: ресурсы оплаты и документа",
+    "AGENT-05: API мастера импорта"
   ],
-  "next_action": "ждать директиву координатора",
+  "next_action": "ждать решения координатора по EARLY_RELEASED и появления API для заглушек",
   "tests": {
     "typecheck": "tsc --noEmit: 0 ошибок",
     "lint": "No ESLint warnings or errors",
-    "unit": "Test Files 8 passed (8), Tests 88 passed (88)",
+    "unit": "Test Files 8 passed (8); Tests 92 passed (92)",
     "build": "Compiled successfully",
-    "e2e_mock": "43 passed",
-    "e2e_real": "35 passed, 0 failed"
+    "e2e_mock": "54 passed",
+    "e2e_real": "e2e-real: 54 passed, 0 failed (после слияния f0f2d0f, база fin_e2e_a04_fork)"
   },
-  "errors": [
-    "Подотчёт на настоящем backend проверен только на пустом состоянии; выдача/возврат покрыты лишь формами",
-    "Поступления/приёмка: один сценарий (аванс наличными → приёмка с автозачётом)"
-  ]
+  "errors": []
 }

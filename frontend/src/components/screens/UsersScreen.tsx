@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { mustChangePassword } from "@/lib/api/me";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
@@ -59,7 +60,7 @@ export function UsersScreen() {
   const columns = useMemo<Column<UserRow>[]>(() => {
     const act = (u: UserRow, action: string, body?: unknown) => void cmd.run(`${action}:${u.id}`, `/users/${encodeURIComponent(u.id)}/${action}`, body);
     return [
-      { key: "email", header: t("users.email"), cell: (u) => <span data-testid={`user-${u.email}`}>{u.email}</span> },
+      { key: "email", header: t("users.email"), cell: (u) => <Link className="underline" data-testid={`user-${u.email}`} href={`/settings/users/${u.id}`}>{u.email}</Link> },
       { key: "name", header: t("users.fullName"), cell: (u) => u.full_name || "—" },
       {
         key: "role", header: t("users.role"),

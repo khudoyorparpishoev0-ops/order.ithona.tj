@@ -2,7 +2,7 @@
 from rest_framework import serializers
 
 from apps.core.context import current_role
-from apps.documents.models import StoredFile
+from apps.documents import selectors as document_selectors
 from apps.expenses.models import BudgetItem, DocType
 from apps.requests import selectors, services
 from apps.requests.models import Priority
@@ -69,6 +69,12 @@ class RefundIn(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=20, decimal_places=2)
     received_on = serializers.DateField(required=False)
     comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class CorrectionIn(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=("PAYMENT", "REFUND", "RECOGNITION"))
+    operation_id = serializers.UUIDField()
+    reason = serializers.CharField()
 
 
 class DocumentIn(serializers.Serializer):
@@ -184,8 +190,8 @@ def allocation_out(a) -> dict:
             "confirms_receipt": a.confirms_receipt, "verification_status": a.status,
             "verified_by": a.verified_by_id and str(a.verified_by_id), "verified_at": a.verified_at,
             "registered_by": str(a.registered_by_id), "comment": a.comment,
-            "files": [{"id": str(f.pk), "name": f.original_name, "size": f.size, "mime": f.mime}
-                      for f in StoredFile.objects.filter(document_id=d.document_id).order_by("created_at")]}
+            "files": [{"id": str(f.id), "name": f.original_name, "size": f.size, "mime": f.mime}
+                      for f in document_selectors.files_of_document(d.document_id)]}
 
 
 def recognition_out(r) -> dict:

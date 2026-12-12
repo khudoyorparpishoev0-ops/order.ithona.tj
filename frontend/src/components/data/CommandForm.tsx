@@ -13,6 +13,8 @@ export interface Field {
   name: string;
   label: string;
   type?: "text" | "amount" | "date" | "checkbox" | "select" | "file";
+  /** Для суммы: ноль допустим (например, фактический остаток); по умолчанию сумма должна быть больше нуля. */
+  allowZero?: boolean;
   options?: readonly { value: string; label: string }[];
   required?: boolean;
   initial?: string | boolean;
@@ -29,7 +31,7 @@ function initialOf(fields: readonly Field[]): Values {
  * один ключ идемпотентности на форму, ошибки полей и формы — от сервера. Отказ сервера передаётся в onError
  * (например, чтобы показать предупреждение о бюджете и запросить явное разрешение).
  */
-export function CommandForm({ title, testId, submitLabel, successText, fields, submit, onDone, onError, children }: {
+export function CommandForm({ title, testId, submitLabel, successText, fields, submit, onDone, onError, onChange, children }: {
   title?: string;
   testId: string;
   submitLabel: string;
@@ -38,6 +40,8 @@ export function CommandForm({ title, testId, submitLabel, successText, fields, s
   submit: (values: Values, idempotencyKey: string, file: File | null) => Promise<unknown>;
   onDone?: (result: unknown) => void;
   onError?: (err: ApiError) => void;
+  /** Изменение поля (например, чтобы подгрузить зависимый список). */
+  onChange?: (name: string, value: string | boolean) => void;
   children?: ReactNode;
 }) {
   const t = useTranslations();
@@ -78,13 +82,16 @@ export function CommandForm({ title, testId, submitLabel, successText, fields, s
       } else if (f.type === "amount") {
         const raw = typeof v === "string" ? v.trim() : "";
         const parsed = raw ? parseAmountInput(raw) : null;
-        if (raw ? parsed === null || toCents(parsed) <= 0n : f.required) errors[f.name] = t("form.amountInvalid");
+        if (raw ? parsed === null || (f.allowZero ? toCents(parsed) < 0n : toCents(parsed) <= 0n) : f.required) errors[f.name] = t("form.amountInvalid");
       } else if (f.required && f.type !== "checkbox" && !(typeof v === "string" && v.trim())) errors[f.name] = t("auth.required");
     }
     setLocal(errors);
     if (Object.keys(errors).length === 0) void form.run();
   }
-  const set = (name: string, v: string | boolean) => setValues((s) => ({ ...s, [name]: v }));
+  const set = (name: string, v: string | boolean) => {
+    setValues((s) => ({ ...s, [name]: v }));
+    onChange?.(name, v);
+  };
   const body = (
     <ServerForm state={form} onSubmit={onSubmit} submitLabel={submitLabel} successText={successText} testId={testId}>
       {fields.map((f) => {

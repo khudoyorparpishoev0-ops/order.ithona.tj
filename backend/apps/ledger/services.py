@@ -229,10 +229,10 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
             raise UnbalancedEntry("Одновалютная проводка не сбалансирована в валюте")
     if is_historical and entry_date.year != HISTORICAL_YEAR:
         raise LedgerError("Историческая проводка должна относиться к 2026 году")
-    if is_historical:
-        _ensure_historical_allowed(company_id)
     if adjustment_id is not None:
         hooks.validate_adjustment(company_id, adjustment_id)
+    if is_historical:
+        _ensure_historical_allowed(company_id, sanctioned=adjustment_id is not None or _reversal_of is not None)
     money_ids = {ln.money_account_id for ln in norm if ln.money_account_id}
     # День кассы закрывает сверка фактического остатка; строка с amount = 0 (переоценка) его не меняет.
     day_scope = {ln.money_account_id for ln in norm if ln.money_account_id and ln.amount != 0}
@@ -542,12 +542,24 @@ def _opening_source(company_id, default_mode) -> OpeningSource:
     return source
 
 
-def _ensure_historical_allowed(company_id):
-    """Историческая проводка допустима, только если источник остатков — историческая цепочка (или идёт замена)."""
+_history_channel: contextvars.ContextVar[bool] = contextvars.ContextVar("ledger_history_channel", default=False)
+
+
+def _ensure_historical_allowed(company_id, sanctioned=False):
+    """Историческая проводка допустима только через утверждённые директором каналы.
+
+    До замены — только сама замена (`switch_opening_source`). После замены (в том числе между заменой и закрытием
+    2026 года) — только проводка сверки (`approve_history_reconciliation`), закрытие года, сторно и проводка по
+    утверждённой корректировке. Прямой вызов `post_entry(is_historical=True)` в обход этих каналов отклоняется:
+    иначе в утверждённую историческую цепочку можно было бы дописать операции без решения директора.
+    """
     if _switching.get():
         return
     if _opening_source(company_id, OpeningMode.HISTORICAL).mode != OpeningMode.HISTORICAL:
         raise OpeningSourceConflict("Источник остатков — временная проводка: история проводится только заменой")
+    if not (sanctioned or _history_channel.get() or _year_closing.get()):
+        raise OpeningSourceConflict("История после замены источника проводится только утверждённой сверкой, "
+                                    "корректировкой или закрытием года")
 
 
 def _active_provisional(company_id):
@@ -705,16 +717,20 @@ def approve_history_reconciliation(*, company_id, actor_id, items: Sequence[Line
         raise OpeningSourceConflict("Сверка истории утверждается после замены временных остатков исторической "
                                     "цепочкой; до замены расхождения входят в пакет замены")
     entries = []
-    for i, line in enumerate(items, start=1):
-        norm = _normalize(line)
-        if norm.account == OPENING_EQUITY:
-            raise InvalidLine("Счёт 3090 — корреспондирующий, в расхождениях не указывается")
-        counter = Line(OPENING_EQUITY, Side.CREDIT if norm.side == Side.DEBIT else Side.DEBIT, norm.amount_base)
-        entries.append(post_entry(
-            company_id=company_id, actor_id=actor_id, approved_by_id=actor_id, operation_type="HISTORY_RECONCILIATION",
-            entry_date=entry_date, lines=[line, counter], idempotency_key=f"hist-recon:{idempotency_key}:{i}",
-            description=reason, is_historical=True, doc_confirmation="UNCONFIRMED",
-            source_type="history_reconciliation"))
+    token = _history_channel.set(True)
+    try:
+        for i, line in enumerate(items, start=1):
+            norm = _normalize(line)
+            if norm.account == OPENING_EQUITY:
+                raise InvalidLine("Счёт 3090 — корреспондирующий, в расхождениях не указывается")
+            counter = Line(OPENING_EQUITY, Side.CREDIT if norm.side == Side.DEBIT else Side.DEBIT, norm.amount_base)
+            entries.append(post_entry(
+                company_id=company_id, actor_id=actor_id, approved_by_id=actor_id,
+                operation_type="HISTORY_RECONCILIATION", entry_date=entry_date, lines=[line, counter],
+                idempotency_key=f"hist-recon:{idempotency_key}:{i}", description=reason, is_historical=True,
+                doc_confirmation="UNCONFIRMED", source_type="history_reconciliation"))
+    finally:
+        _history_channel.reset(token)
     audit.record("ledger.history_reconciliation_approved", company_id=company_id, actor_id=actor_id,
                  object_type="opening_source", object_id=str(source.pk),
                  data={"reason": reason, "entries": [str(e.pk) for e in entries]})

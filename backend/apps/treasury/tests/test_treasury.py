@@ -199,7 +199,7 @@ def test_t02_office_to_ceo_through_transit(company, ceo, users, acc):
     with pytest.raises(DirectionNotAllowed):
         confirm(ceo, t, to_account_id=acc.bank.pk)
     t = confirm(ceo, t, to_account_id=acc.home.pk)
-    assert (t.status, t.to_account_id) == ("RECEIVED", acc.home.pk)
+    assert (t.status, t.to_account_id, t.target_account_id) == ("RECEIVED", None, acc.home.pk)
     assert (bal(acc.office), bal(acc.home), transit(company)) == (D("300.00"), D("700.00"), D("0.00"))
     assert total_money(company) == D("1000.00")
     with as_user(cashier):  # кассир видит получателя только как «Генеральный директор»
@@ -407,6 +407,15 @@ def test_pay_and_receive(company, ceo, users, acc):
         entry = services.receive_to_account(**a)
         assert services.receive_to_account(**a).pk == entry.pk  # идемпотентно
     assert entry.is_confidential and bal(acc.onhand) == D("900.00")  # аванс заказчика — не доход, счёт 2020
+    assert entry.source_type == "" and entry.source_id is None  # без владельца — как раньше
+    with as_user(ceo):  # возврат поставщика несёт признак заявки: при сторно вызывается обработчик владельца
+        refund = services.receive_to_account(
+            company_id=company.pk, actor_id=ceo.pk, money_account_id=acc.onhand.pk, amount=D("50.00"),
+            operation_type="SUP_REFUND_CASH", entry_date=TODAY, idempotency_key=key(),
+            credit_line=Line("1210", "CREDIT", D("50.00"), counterparty_id=cp, payment_request_id=req),
+            source_type="payment_request", source_id=req)
+    assert refund.source_type == "payment_request" and refund.source_id == req
+    assert bal(acc.onhand) == D("950.00")
     fund(ceo, acc.office, "500.00")
     with as_user(cashier):
         a = {"company_id": company.pk, "actor_id": cashier.pk, "money_account_id": acc.office.pk,
@@ -755,3 +764,37 @@ def test_d16_app_role_cannot_delete_treasury_rows(company, table):
     with connection.cursor() as cur:
         cur.execute("SELECT has_table_privilege('fin_app', %s, 'DELETE')", [table])
         assert cur.fetchone()[0] is False
+
+
+def test_d17_transfer_row_hides_confidential_account_ids_at_db_level(company, ceo, users, acc):
+    """D-17: в строке передачи нет id счёта 1005 / домашней кассы; скрытая сторона лежит в таблице «только CEO»."""
+    cashier = users["CASHIER"]
+    fund(ceo, acc.onhand, "500.00")
+    fund(ceo, acc.office, "500.00")
+    out = confirm(cashier, send(ceo, mk_transfer(ceo, acc.onhand, acc.office, "200.00")))  # 1005 → офис
+    back = confirm(ceo, send(cashier, mk_transfer(cashier, acc.office, None, "100.00", to_ceo=True)),
+                   to_account_id=acc.home.pk)  # офис → домашняя касса
+    with as_user(ceo):
+        inst = services.instant_transfer(company_id=company.pk, actor_id=ceo.pk, from_account_id=acc.onhand.pk,
+                                         to_account_id=acc.home.pk, amount=D("50.00"), purpose="x",
+                                         idempotency_key=key())
+    assert (out.from_account_id, out.source_account_id, out.to_account_id) == (None, acc.onhand.pk, acc.office.pk)
+    assert (back.to_account_id, back.target_account_id) == (None, acc.home.pk)
+    assert (inst.from_account_id, inst.to_account_id) == (None, None)
+    assert (bal(acc.onhand), bal(acc.office), bal(acc.home)) == (D("250.00"), D("600.00"), D("150.00"))
+    hidden = {str(a.pk) for a in (acc.onhand, acc.home, acc.home_usd)}
+    with rls_context(company.pk, user_id=cashier.pk, role="CASHIER"), connection.cursor() as cur:
+        cur.execute("SELECT from_account_id, to_account_id FROM treasury_transfer")
+        rows = cur.fetchall()
+        cur.execute("SELECT count(*) FROM treasury_transfer_hidden_side")
+        hidden_rows = cur.fetchone()[0]
+    assert len(rows) == 2  # кассир видит обе свои передачи, мгновенную передачу директора — нет
+    assert not {str(v) for row in rows for v in row if v is not None} & hidden
+    assert hidden_rows == 0
+    with rls_context(company.pk, user_id=ceo.pk, role="CEO"), connection.cursor() as cur:
+        cur.execute("SELECT count(*) FROM treasury_transfer_hidden_side")
+        assert cur.fetchone()[0] == 3
+    with rls_context(company.pk, user_id=cashier.pk, role="CASHIER"), pytest.raises(DatabaseError), \
+            transaction.atomic(), connection.cursor() as cur:  # и записать скрытую сторону не-CEO не может
+        cur.execute("INSERT INTO treasury_transfer_hidden_side (id, company_id, transfer_id, to_account_id) "
+                    "VALUES (gen_random_uuid(), %s, %s, %s)", [company.pk, out.pk, acc.office.pk])

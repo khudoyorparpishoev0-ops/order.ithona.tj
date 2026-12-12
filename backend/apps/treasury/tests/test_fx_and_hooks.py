@@ -339,6 +339,8 @@ def test_fx_rates_and_revaluations_api(company, ceo, users, acc, api_client_for)
     assert sync.status_code == 503 and sync.json()["error"]["code"] == "fx_source_not_configured"
     prev = c.get(f"/api/v1/fx-revaluations/preview?date={TODAY}").json()["results"]
     assert [(p["account"], p["delta"]) for p in prev] == [("1010", "50.00")]
+    stale_rate = post(api_client_for("CEO", fresh_mfa=False), "fx-rates", {**body, "date": str(TODAY)})
+    assert stale_rate.status_code == 403 and stale_rate.json()["error"]["code"] == "mfa_step_up_required"
     stale = post(api_client_for("CEO", fresh_mfa=False), "fx-revaluations", {"date": str(TODAY)})
     assert stale.status_code == 403 and stale.json()["error"]["code"] == "mfa_step_up_required"
     k = str(uuid.uuid4())

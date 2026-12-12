@@ -22,6 +22,7 @@ import { useServerForm } from "@/lib/hooks/useServerForm";
 import { lineTotal, parseAmountInput, sumMoney, toCents } from "@/lib/money";
 import { CommandError, Loaded, PageTitle } from "../common";
 import { accountOption, useAccounts, useAppLocale, useMe } from "../money/shared";
+import { AdditionalApprovalPanel, CorrectionRequest, ReopenPanel, ReturnNote, VerificationNote } from "./RequestExtras";
 import { APPROVAL_STATUSES, BUDGET_ITEMS, DOC_TYPES, Metrics, PRIORITIES, StatusBadges, useLookup, type Category, type DocRow, type Payment, type Req } from "./shared";
 
 const enc = encodeURIComponent;
@@ -92,6 +93,7 @@ export function RequestsList() {
         columns={columns}
         rowKey={(r) => r.id}
         filters={[
+          { name: "awaiting", label: t("req.awaiting.label"), type: "select", options: [{ value: "", label: t("req.all") }, { value: "additional_approval", label: t("req.awaiting.additional_approval") }, { value: "verification", label: t("req.awaiting.verification") }] },
           { name: "approval_status", label: t("req.status"), type: "select", options: [{ value: "", label: t("req.all") }, ...APPROVAL_STATUSES.map((s) => ({ value: s, label: t(`status.approval.${s}`) }))] },
           { name: "is_closed", label: t("req.closedFilter"), type: "select", options: [{ value: "", label: t("req.all") }, { value: "false", label: t("req.open") }, { value: "true", label: t("req.closed") }] },
         ]}
@@ -104,14 +106,14 @@ interface ItemDraft { name: string; manufacturer: string; model: string; quantit
 const EMPTY_ITEM: ItemDraft = { name: "", manufacturer: "", model: "", quantity: "", unit: "", price: "" };
 
 /** P-041 «Новая заявка»: черновик или сразу отправка директору. Сумму позиций считает и проверяет сервер. */
-export function RequestNew() {
+export function RequestNew({ existing }: { existing?: Req } = {}) {
   const t = useTranslations();
   const router = useRouter();
   const categories = useLookup<Category>("/expense-categories");
   const projects = useLookup("/projects/lookup");
   const suppliers = useLookup("/suppliers/lookup");
-  const [h, setH] = useState({ purpose: "", expense_category_id: "", project_id: "", budget_item: "", supplier_id: "", currency: "TJS", requested_amount: "", due_date: "", priority: "NORMAL", comment: "" });
-  const [items, setItems] = useState<ItemDraft[]>([]);
+  const [h, setH] = useState(() => ({ purpose: existing?.purpose ?? "", expense_category_id: existing?.expense_category_id ?? "", project_id: existing?.project_id ?? "", budget_item: existing?.budget_item ?? "", supplier_id: existing?.supplier_id ?? "", currency: existing?.currency ?? "TJS", requested_amount: existing?.requested_amount ?? "", due_date: existing?.due_date ?? "", priority: existing?.priority ?? "NORMAL", comment: existing?.comment ?? "" }));
+  const [items, setItems] = useState<ItemDraft[]>(() => (existing?.items ?? []).map((i) => ({ name: i.name, manufacturer: i.manufacturer, model: i.model, quantity: i.quantity.replace(/\.?0+$/, ""), unit: i.unit, price: i.price })));
   const [local, setLocal] = useState<Record<string, string>>({});
   const [andSubmit, setAndSubmit] = useState(false);
   const set = (k: keyof typeof h, v: string) => setH((s) => ({ ...s, [k]: v }));
@@ -122,14 +124,15 @@ export function RequestNew() {
   const submit = useCallback(
     async (key: string) => {
       const amount = itemsSum ?? parseAmountInput(h.requested_amount);
-      const created = await apiFetch<Req>("/payment-requests", {
-        method: "POST",
+      // Правка своей заявки (черновик или возвращённая) — PATCH; очищенные поля отправляются явным null.
+      const created = await apiFetch<Req>(existing ? `/payment-requests/${enc(existing.id)}` : "/payment-requests", {
+        method: existing ? "PATCH" : "POST",
         idempotencyKey: key,
         body: {
           purpose: h.purpose.trim(), expense_category_id: h.expense_category_id, requested_amount: amount, currency: h.currency, priority: h.priority, comment: h.comment.trim(),
-          ...(h.project_id ? { project_id: h.project_id, budget_item: h.budget_item || category?.budget_item || "" } : {}),
-          ...(h.supplier_id ? { supplier_id: h.supplier_id } : {}),
-          ...(h.due_date ? { due_date: h.due_date } : {}),
+          ...(h.project_id ? { project_id: h.project_id, budget_item: h.budget_item || category?.budget_item || "" } : existing ? { project_id: null } : {}),
+          ...(h.supplier_id ? { supplier_id: h.supplier_id } : existing ? { supplier_id: null } : {}),
+          ...(h.due_date ? { due_date: h.due_date } : existing ? { due_date: null } : {}),
           items: items.map((i) => ({ name: i.name.trim(), manufacturer: i.manufacturer.trim(), model: i.model.trim(), quantity: i.quantity.replace(",", "."), unit: i.unit.trim(), price: parseAmountInput(i.price) })),
         },
       });
@@ -137,7 +140,7 @@ export function RequestNew() {
       if (andSubmit) await apiFetch(`/payment-requests/${enc(created.id)}/submit`, { method: "POST", idempotencyKey: `${key}-submit`, body: {} });
       return created;
     },
-    [h, items, itemsSum, category, andSubmit],
+    [h, items, itemsSum, category, andSubmit, existing],
   );
   const form = useServerForm(submit, (created) => router.push(`/requests/${created.id}`));
   function validate(): boolean {
@@ -157,10 +160,10 @@ export function RequestNew() {
   const setItem = (idx: number, k: keyof ItemDraft, v: string) => setItems((rows) => rows.map((r, i) => (i === idx ? { ...r, [k]: v } : r)));
 
   return (
-    <div className="flex flex-col gap-4" data-testid="request-new-screen">
-      <PageTitle>{t("req.new")}</PageTitle>
+    <div className="flex flex-col gap-4" data-testid={existing ? "request-edit-screen" : "request-new-screen"}>
+      <PageTitle>{existing ? t("req.editTitle", { number: existing.number }) : t("req.new")}</PageTitle>
       <Card>
-        <ServerForm state={form} onSubmit={() => { if (validate()) void form.run(); }} submitLabel={t(andSubmit ? "req.saveAndSubmit" : "req.saveDraft")} testId="request-form">
+        <ServerForm state={form} onSubmit={() => { if (validate()) void form.run(); }} submitLabel={t(andSubmit ? "req.saveAndSubmit" : existing ? "req.saveChanges" : "req.saveDraft")} testId="request-form">
           <Input label={t("req.purpose")} name="purpose" value={h.purpose} onChange={(e) => set("purpose", e.target.value)} error={err("purpose")} />
           <div>
             <Select label={t("req.category")} name="expense_category_id" value={h.expense_category_id} options={opt(categories)} onChange={(e) => set("expense_category_id", e.target.value)} />
@@ -270,11 +273,14 @@ function ClosePanel({ r, isCeo, onDone }: { r: Req; isCeo: boolean; onDone: () =
   );
 }
 
-function DocumentsPanel({ r, canVerify, onChanged, version }: { r: Req; canVerify: boolean; onChanged: () => void; version: number }) {
+function DocumentsPanel({ r, canVerify, correctorId, onChanged, version }: { r: Req; canVerify: boolean; correctorId: string | null; onChanged: () => void; version: number }) {
   const t = useTranslations();
   const locale = useAppLocale();
   const path = `/payment-requests/${enc(r.id)}/documents`;
   const { state, reload } = useResource<{ results: DocRow[] }>(`${path}?v=${version}`);
+  // Признания расхода — только ролям, работающим с оплатой; correctorId «*» — директор, иначе тот, кто сам признал расход.
+  const recs = useResource<{ results: { id: string; allocation_id: string; recognized_by: string; is_reversed: boolean }[] }>(correctorId && !r.is_closed ? `/payment-requests/${enc(r.id)}/expense-recognitions?v=${version}` : null);
+  const recognitions = useMemo(() => (recs.state.phase === "ready" ? recs.state.data.results : []), [recs.state]);
   const [open, setOpen] = useState<string | null>(null);
   const verify = useCallback(
     (docId: string, result: "VERIFIED" | "DISCREPANCY") => (v: Values, key: string) =>
@@ -288,11 +294,15 @@ function DocumentsPanel({ r, canVerify, onChanged, version }: { r: Req; canVerif
       { key: "date", header: t("req.doc.date"), cell: (d) => formatDate(d.document_date, locale) },
       { key: "sum", header: t("req.doc.amount"), numeric: true, cell: (d) => <Money value={d.amount} currency={d.currency} /> },
       { key: "fact", header: t("req.doc.receivedOn"), cell: (d) => (d.fact_date ?? d.received_on ? formatDate((d.fact_date ?? d.received_on) as string, locale) : "—") },
-      { key: "st", header: t("req.status"), cell: (d) => <span data-testid={`doc-status-${d.number || d.id}`} data-status={d.verification_status}><Badge tone={d.verification_status === "VERIFIED" ? "success" : d.verification_status === "PENDING_VERIFICATION" ? "pending" : "danger"}>{t(`req.doc.status.${d.verification_status}`)}</Badge></span> },
-      { key: "file", header: t("req.doc.file"), cell: (d) => (d.document_id ? <a className="text-accent underline" href={`/api/v1/documents/files/${enc(d.document_id)}/content`}>{t("req.doc.download")}</a> : "—") },
-      { key: "act", header: "", cell: (d) => (canVerify && d.verification_status === "PENDING_VERIFICATION" ? <Button variant="secondary" data-testid={`check-${d.number || d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>{t("reqOps.check")}</Button> : null) },
+      { key: "st", header: t("req.status"), cell: (d) => <span data-testid={`doc-status-${d.number || d.id}`} data-status={d.verification_status}><Badge tone={d.verification_status === "VERIFIED" ? "success" : d.verification_status === "PENDING_VERIFICATION" ? "pending" : "danger"}>{t(`req.doc.status.${d.verification_status}`)}</Badge>{d.recognition_reversed ? <span data-testid="recognition-reversed"> <Badge tone="danger">{t("req.recognitionReversed")}</Badge></span> : null}</span> },
+      { key: "file", header: t("req.doc.file"), cell: (d) => (d.files?.length ? <span className="flex flex-col">{d.files.map((f) => <a key={f.id} className="text-accent underline" data-testid={`doc-file-${d.number}`} title={f.name} href={`/api/v1/documents/files/${enc(f.id)}/content`}>{t("req.doc.download")}</a>)}</span> : "—") },
+      { key: "act", header: "", cell: (d) => {
+        if (canVerify && d.verification_status === "PENDING_VERIFICATION") return <Button variant="secondary" data-testid={`check-${d.number || d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>{t("reqOps.check")}</Button>;
+        const rec = recognitions.find((x) => x.allocation_id === d.id && !x.is_reversed && (correctorId === "*" || x.recognized_by === correctorId));
+        return rec ? <CorrectionRequest requestId={r.id} kind="RECOGNITION" operationId={rec.id} testId={`correct-doc-${d.number || d.id}`} /> : null;
+      } },
     ],
-    [t, locale, canVerify, open],
+    [t, locale, canVerify, open, recognitions, correctorId, r.id],
   );
   const done = useCallback(() => {
     setOpen(null);
@@ -354,6 +364,7 @@ export function RequestCard({ id }: { id: string }) {
         return (
           <div className="flex flex-col gap-4" data-testid="request-card" data-number={r.number}>
             <PageTitle aside={<StatusBadges r={r} />}>{t("req.cardTitle", { number: r.number })}</PageTitle>
+            <p className="text-sm print:hidden"><a className="underline" data-testid="request-print" href={`/api/v1/payment-requests/${encodeURIComponent(r.id)}/print`} target="_blank" rel="noopener noreferrer">{t("req.print")}</a></p>
             <Card>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                 <dt className="text-text-secondary">{t("req.purpose")}</dt><dd className="text-text">{r.purpose}</dd>
@@ -375,13 +386,18 @@ export function RequestCard({ id }: { id: string }) {
             {r.budget_overrun ? <p className="text-sm text-danger" data-testid="budget-overrun">{t("reqCeo.budgetOverrun")}</p> : null}
 
             <div className="flex flex-wrap gap-2" data-testid="request-commands">
+              {me !== null && r.initiator_id === me.id && ["DRAFT", "RETURNED"].includes(r.approval_status) ? <Link href={`/requests/${r.id}/edit`} data-testid="cmd-edit" className="rounded-md border border-border-strong px-3 py-2 text-sm text-text">{t("req.cmd.edit")}</Link> : null}
               {mine && ["DRAFT", "RETURNED"].includes(r.approval_status) ? <Button data-testid="cmd-submit" busy={cmd.busy === "submit"} onClick={() => void cmd.run("submit", `${base}/submit`)}>{t("req.cmd.submit")}</Button> : null}
               {mine && r.approval_status === "SUBMITTED" ? <Button variant="secondary" data-testid="cmd-withdraw" busy={cmd.busy === "withdraw"} onClick={() => void cmd.run("withdraw", `${base}/withdraw`)}>{t("req.cmd.withdraw")}</Button> : null}
               {(mine || isCeo) && ["DRAFT", "RETURNED", "SUBMITTED"].includes(r.approval_status) ? <Button variant="ghost" data-testid="cmd-cancel" busy={cmd.busy === "cancel"} onClick={() => void cmd.run("cancel", `${base}/cancel`, { reason: "" })}>{t("req.cmd.cancel")}</Button> : null}
             </div>
             <CommandError error={cmd.error} />
 
+            <ReturnNote r={r} />
+            <VerificationNote r={r} canSubmit={mine && open} onDone={refresh} />
             {isCeo && r.approval_status === "SUBMITTED" ? <ApprovePanel r={r} onDone={withWarnings} /> : null}
+            <AdditionalApprovalPanel r={r} isCeo={isCeo} canRequest={open && !isCeo && (mine || role === "ACCOUNTANT")} onDone={withWarnings} />
+            {isCeo && r.is_closed ? <ReopenPanel r={r} onDone={withWarnings} /> : null}
 
             {r.items && r.items.length > 0 ? (
               <Card title={t("req.positions")}>
@@ -433,7 +449,7 @@ export function RequestCard({ id }: { id: string }) {
               </div>
             ) : null}
 
-            {isCeo && open ? (
+            {isCeo && open && !r.additional_approval_request ? (
               <CommandForm
                 title={t("reqCeo.additional.title")} testId="additional-form" submitLabel={t("reqCeo.additional.submit")}
                 fields={[{ name: "new_amount", label: t("reqCeo.additional.amount"), type: "amount", required: true }, { name: "comment", label: t("req.reason"), required: true }, { name: "allow_budget_overrun", label: t("reqCeo.approve.allowOverrun"), type: "checkbox" }, { name: "overrun_reason", label: t("reqCeo.approve.overrunReason") }, { name: "allow_unfunded", label: t("reqCeo.approve.allowUnfunded"), type: "checkbox" }]}
@@ -452,18 +468,19 @@ export function RequestCard({ id }: { id: string }) {
                       { key: "a", header: t("req.pay.amount"), numeric: true, cell: (p) => <span data-testid="payment-row" data-amount={p.amount}><Money value={p.amount} currency={p.currency} /></span> },
                       { key: "o", header: t("label.overLimit"), cell: (p) => (p.over_limit ? <Badge tone="danger">{t("label.overLimit")}</Badge> : "—") },
                       { key: "c", header: t("req.comment"), cell: (p) => p.comment || "—" },
+                      { key: "r", header: "", cell: (p) => (p.is_reversed ? <span data-testid="payment-reversed"><Badge tone="danger">{t("req.reversed")}</Badge></span> : !r.is_closed && (isCeo || (me !== null && p.paid_by === me.id)) ? <CorrectionRequest requestId={r.id} kind="PAYMENT" operationId={p.id} testId={`correct-${p.amount}`} /> : null) },
                     ]}
                   />
                 )}
               </Loaded>
             </Card>
 
-            <DocumentsPanel r={r} canVerify={isCeo || role === "ACCOUNTANT"} onChanged={refresh} version={version} />
+            <DocumentsPanel r={r} canVerify={isCeo || role === "ACCOUNTANT"} correctorId={isCeo ? "*" : role === "ACCOUNTANT" || role === "CASHIER" ? me?.id ?? null : null} onChanged={refresh} version={version} />
             {canDoc ? (
               <CommandForm
                 title={t("req.doc.add")} testId="document-form" submitLabel={t("req.doc.register")} successText={t("req.doc.registered")}
                 fields={[
-                  { name: "file", label: t("req.doc.file"), type: "file", hint: t("req.doc.fileHint") },
+                  { name: "file", label: t("req.doc.file"), type: "file", required: true, hint: t("req.doc.fileHint") },
                   { name: "doc_type", label: t("req.doc.type"), type: "select", options: DOC_TYPES.map((d) => ({ value: d, label: t(`req.doc.types.${d}`) })), initial: "WAYBILL" },
                   { name: "number", label: t("req.doc.number") },
                   { name: "document_date", label: t("req.doc.date"), type: "date", required: true },
@@ -531,4 +548,27 @@ export function VerificationScreen() {
 export function EmptyNote({ text }: { text: string }) {
   const t = useTranslations();
   return <EmptyState title={t("states.empty.title")} text={text} />;
+}
+
+/** P-042 «Редактирование заявки»: только инициатор и только черновик или возвращённая заявка; права проверяет сервер. */
+export function RequestEdit({ id }: { id: string }) {
+  const t = useTranslations();
+  const me = useMe();
+  const { state, reload } = useResource<Req>(`/payment-requests/${enc(id)}`);
+  return (
+    <Loaded state={state} reload={reload}>
+      {(r) => (me !== null && r.initiator_id === me.id && ["DRAFT", "RETURNED"].includes(r.approval_status) ? (
+        <div className="flex flex-col gap-3">
+          <ReturnNote r={r} />
+          <RequestNew existing={r} />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3" data-testid="request-not-editable">
+          <PageTitle>{t("req.editTitle", { number: r.number })}</PageTitle>
+          <p className="text-sm text-text-secondary">{t("req.notEditable")}</p>
+          <Link className="text-accent underline" href={`/requests/${r.id}`}>{t("req.backToCard")}</Link>
+        </div>
+      ))}
+    </Loaded>
+  );
 }

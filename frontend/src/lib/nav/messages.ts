@@ -26,6 +26,18 @@ export const RESTRICTED_MESSAGES: Record<string, readonly Role[]> = {
   acc: ["CEO", "CASHIER", "ACCOUNTANT"],
   recv: ["CEO"],
   dashCeo: ["CEO"],
+  // История 2026, переоценка валют, справочники и журнал входов — только директору.
+  hist: ["CEO"],
+  fxReval: ["CEO"],
+  refCeo: ["CEO"],
+  docReq: ["CEO", "ACCOUNTANT"],
+  // Корректировки: запрос — директору, кассиру и бухгалтеру; решения, периоды и настройки — только директору.
+  cards: ["CEO", "ACCOUNTANT"],
+  cardsCeo: ["CEO"],
+  adj: ["CEO", "CASHIER", "ACCOUNTANT"],
+  adjCeo: ["CEO"],
+  periods: ["CEO"],
+  settings: ["CEO"],
 };
 
 /** Словарь для роли; role=null — пользователь без полноценной сессии (страницы входа). */

@@ -3,6 +3,10 @@ from django.urls import path
 from . import views as v
 
 urlpatterns = [
+    path("journal-entries", v.JournalView.as_view(), name="journal-entries"),
+    path("journal-entries/<uuid:pk>", v.JournalEntryView.as_view(), name="journal-entry"),
+    path("chart-of-accounts", v.ChartOfAccountsView.as_view(), name="chart-of-accounts"),
+    path("trial-balance", v.TrialBalanceView.as_view(), name="trial-balance"),
     path("periods", v.PeriodsView.as_view(), name="periods"),
     path("periods/close-check", v.PeriodCloseCheckView.as_view(), name="period-close-check"),
     path("periods/close", v.PeriodCloseView.as_view(), name="period-close"),

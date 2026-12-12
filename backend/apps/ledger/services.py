@@ -594,11 +594,17 @@ def post_opening_provisional(*, company_id, actor_id, entry_date, lines: Sequenc
                       source_type=OPENING_SOURCE_TYPE, source_id=scope_id)
 
 
-def balance_sheet_snapshot(company_id) -> dict:
+SNAPSHOT_OBJECTS = ("money_account_id", "employee_id", "counterparty_id", "loan_id")
+
+
+def balance_sheet_snapshot(company_id, *, by_object: bool = False) -> dict:
     """Остатки активов и обязательств по всему журналу: {(счёт, валюта): (сумма в валюте, сумма в TJS)}.
-    Капитал и счета результата не входят: при замене источника меняется их структура, но не остатки статей."""
+    Капитал и счета результата не входят: при замене источника меняется их структура, но не остатки статей.
+    by_object=True — ключ дополнительно содержит объекты учёта (денежный счёт, сотрудник, контрагент, заём):
+    контроль D-21 — перенос между счетами одного вида или между контрагентами не проходит незамеченным."""
+    fields = ("account_code", "currency", *(SNAPSHOT_OBJECTS if by_object else ()))
     rows = (EntryLine.unscoped.filter(company_id=company_id, account__type__in=["ASSET", "LIABILITY"])
-            .values("account_code", "currency")
+            .values(*fields)
             .annotate(d=Sum("amount", filter=Q(side=Side.DEBIT)), c=Sum("amount", filter=Q(side=Side.CREDIT)),
                       db=Sum("amount_base", filter=Q(side=Side.DEBIT)),
                       cb=Sum("amount_base", filter=Q(side=Side.CREDIT))))
@@ -607,7 +613,8 @@ def balance_sheet_snapshot(company_id) -> dict:
     for r in rows:
         value = ((r["d"] or zero) - (r["c"] or zero), (r["db"] or zero) - (r["cb"] or zero))
         if value != (zero, zero):
-            snap[(r["account_code"], r["currency"])] = value
+            snap[tuple(r[f] if f in ("account_code", "currency") else (str(r[f]) if r[f] else "")
+                       for f in fields)] = value
     return snap
 
 
@@ -620,7 +627,8 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
 
     Одна транзакция: исторические проводки 2026 + проводки сверки HISTORY_RECONCILIATION + сторно всех действующих
     OPENING_PROVISIONAL + смена режима. Контроль: остатки каждой статьи активов и обязательств (в валюте и в TJS)
-    после замены обязаны совпасть с остатками до замены — иначе всё откатывается (`opening_source_conflict`).
+    и каждого объекта учёта (денежный счёт, сотрудник, контрагент, заём; D-21) после замены обязаны совпасть
+    с остатками до замены — иначе всё откатывается (`opening_source_conflict`).
     Операции 2027 года не затрагиваются. Каждый элемент historical_entries/reconciliation_entries — аргументы
     post_entry: operation_type, entry_date, lines, key, description, fact_date, doc_confirmation, source_type,
     source_id. Закрытие 2026 года (YEAR_CLOSE) этим каркасом не выполняется.
@@ -644,6 +652,7 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
     if not historical_entries:
         raise OpeningSourceConflict("Исторический пакет пуст")
     before = balance_sheet_snapshot(company_id)
+    before_obj = balance_sheet_snapshot(company_id, by_object=True)
     token = _switching.set(True)
     try:
         for kind, items in (("hist", historical_entries), ("recon", reconciliation_entries)):
@@ -670,6 +679,16 @@ def switch_opening_source(*, company_id, actor_id, historical_entries: Sequence[
                  "after": [str(x) for x in after.get(k, ("0.00", "0.00"))]}
                 for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)]
         raise OpeningSourceConflict("Остатки после замены не совпадают с остатками до замены",
+                                    details={"differences": diff})
+    after_obj = balance_sheet_snapshot(company_id, by_object=True)
+    if after_obj != before_obj:
+        names = ("account", "currency", *SNAPSHOT_OBJECTS)
+        diff = [{**dict(zip(names, k, strict=True)),
+                 "before": [str(x) for x in before_obj.get(k, ("0.00", "0.00"))],
+                 "after": [str(x) for x in after_obj.get(k, ("0.00", "0.00"))]}
+                for k in sorted(set(before_obj) | set(after_obj)) if before_obj.get(k) != after_obj.get(k)]
+        raise OpeningSourceConflict("Остатки отдельных объектов учёта (денежных счетов, сотрудников, контрагентов, "
+                                    "займов) после замены не совпадают с остатками до замены",
                                     details={"differences": diff})
     if expected_balances is not None:
         _check_expected_balances(after, expected_balances)

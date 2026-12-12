@@ -182,3 +182,30 @@ def test_no_historical_posting_bypass_between_switch_and_year_close(company, ceo
             items=[Line("1200", "DEBIT", D("10.00"), counterparty_id=uuid.uuid4(), project_id=uuid.uuid4())])
     assert [e.operation_type for e in entries] == ["HISTORY_RECONCILIATION"]
     assert opening_source_state(company.pk)["invariant_ok"] is True
+
+
+def test_d21_history_cannot_move_debt_between_suppliers(company, ceo, users, acc):  # noqa: F811
+    """D-21: итог статьи 2010 совпадает, но долг перенесён на другого поставщика — замена отклоняется."""
+    provisional(ceo, company, acc.office)
+    other = uuid.uuid4()
+    entries = history(acc.office)
+    entries[2]["lines"][1] = Line("2010", "CREDIT", D("150.00"), counterparty_id=other)
+    with pytest.raises(OpeningSourceConflict) as e:
+        switch(ceo, company, entries)
+    diff = e.value.details["differences"]
+    assert {d["counterparty_id"] for d in diff} == {str(SUPPLIER), str(other)}
+    assert opening_source_state(company.pk)["mode"] == "PROVISIONAL"
+
+
+def test_d21_history_cannot_move_cash_between_accounts_of_same_kind(company, ceo, users, acc):  # noqa: F811
+    provisional(ceo, company, acc.office)
+    second = acc.cashier_office if hasattr(acc, "cashier_office") else None
+    with as_user(ceo):
+        second = second or treasury.create_money_account(company_id=company.pk, actor_id=ceo.pk,
+                                                         kind="OFFICE_CASH", name="Касса-2", currency="TJS",
+                                                         responsible_user_id=None)
+    entries = history(acc.office)
+    entries[1]["lines"][0] = Line("1020", "DEBIT", D("200.00"), money_account_id=second.pk)
+    with pytest.raises(OpeningSourceConflict):
+        switch(ceo, company, entries)
+    assert opening_source_state(company.pk)["mode"] == "PROVISIONAL"

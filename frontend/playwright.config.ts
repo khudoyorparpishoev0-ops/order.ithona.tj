@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 const MOCK_PORT = 8787;
@@ -17,6 +17,15 @@ export default defineConfig({
     browserName: "chromium",
     launchOptions: existsSync(preinstalled) && process.env.PW_USE_PREINSTALLED === "1" ? { executablePath: preinstalled } : {},
   },
+  // Устройства для независимой проверки мобильных браузеров (AGENT-05): файлы *.mobile.spec.ts.
+  // В среде установлен только Chromium: профили iPhone и iPad эмулируют экран, касания и user agent на движке
+  // Chromium; проверка в настоящем Safari (WebKit) остаётся отдельным пунктом на реальном устройстве.
+  projects: [
+    { name: "desktop", testIgnore: /\.mobile\.spec\.ts$/ },
+    { name: "iphone", testMatch: /\.mobile\.spec\.ts$/, use: { ...devices["iPhone 13"], browserName: "chromium", defaultBrowserType: "chromium" } },
+    { name: "android", testMatch: /\.mobile\.spec\.ts$/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
+    { name: "tablet", testMatch: /\.mobile\.spec\.ts$/, use: { ...devices["iPad (gen 7)"], browserName: "chromium", defaultBrowserType: "chromium" } },
+  ],
   // Тесты идут против собранного приложения (npm run build) и отдельного процесса mock-API.
   webServer: {
     command: `node scripts/dev-with-mock.mjs start`,

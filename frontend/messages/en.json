@@ -915,7 +915,25 @@
     "dueUndefined": "Due date not defined",
     "daysOverdue": "{days} d",
     "overdueHint": "Only debt past its due date counts as overdue; an unpaid contract value without a due date is not overdue.",
-    "noOverdue": "No overdue receivables"
+    "noOverdue": "No overdue receivables",
+    "allocation": {
+      "title": "Receipt allocation (director's decision No. 82)",
+      "openDebt": "Customer's open receivable under the contract",
+      "noAuto": "The system does not allocate the amount itself: choose how to apply the receipt.",
+      "mode": "How to apply the receipt",
+      "modes": {
+        "RECEIVABLE": "All to settle the receivable",
+        "ADVANCE": "All as an advance",
+        "SPLIT": "Split: part to the receivable, the rest as an advance"
+      },
+      "toReceivable": "To settle the receivable",
+      "restToAdvance": "The rest of the receipt will be recorded as an advance.",
+      "errors": {
+        "mode_required": "Choose how to apply the receipt",
+        "split_invalid": "The receivable part must be greater than zero and less than the receipt",
+        "exceeds_receivable": "You cannot apply more than the open receivable"
+      }
+    }
   },
   "dash": {
     "ownTitle": "My requests",

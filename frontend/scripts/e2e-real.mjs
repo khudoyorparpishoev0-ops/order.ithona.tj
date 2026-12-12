@@ -1258,10 +1258,14 @@ await step("дебиторка: поля просрочки приходят с�
   await stage.selectOption({ index: 1 });
   await form.getByLabel("Счёт зачисления").selectOption({ label: `${ACC.ceo} · Деньги у генерального директора · TJS` });
   await form.getByLabel("Сумма").fill("100");
+  // Решение №82: при открытой дебиторке без выбора директора поступление не отправляется.
+  const hasDebt = await form.getByTestId("receipt-allocation").isVisible();
+  if (hasDebt) await form.getByLabel("Как зачесть поступление").selectOption("ADVANCE");
   const sent = ceo.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/customer-receipts"));
   await form.getByRole("button", { name: "Зарегистрировать поступление" }).click();
   const posted = (await sent).postDataJSON();
   expect(typeof posted.stage_id === "string" && posted.stage_id.length === 36, `stage_id в запросе: ${posted.stage_id}`);
+  if (hasDebt) expect(posted.allocation?.to_advance === "100.00" && posted.allocation?.to_receivable === "0.00", `распределение: ${JSON.stringify(posted.allocation)}`);
   await stepUpIfAsked(ceo, ceoSecret);
   await ceo.locator('[data-testid="receipt-row"][data-amount="100.00"]').waitFor();
 });

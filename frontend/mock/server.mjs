@@ -72,6 +72,9 @@ async function readJson(req) {
 }
 
 // ---- вспомогательное для казначейства: суммы — в копейках (BigInt), наружу — строкой Decimal.
+const RECEIPTS = [];
+const MOCK_CONTRACT = "30000000-0000-4000-8000-000000000001";
+const MOCK_RECEIVABLE = { value: 3000000n };
 function money(cents) {
   const neg = cents < 0n;
   const abs = neg ? -cents : cents;
@@ -222,7 +225,7 @@ const server = createServer(async (req, res) => {
     const rpath = path.replace("/api/v1", "");
     const q = url.searchParams;
     const ops = role === "CEO" || role === "ACCOUNTANT";
-    const body = req.method !== "GET" && rpath.startsWith("/payment-requests") ? await readJson(req) : {};
+    const body = req.method !== "GET" && (rpath.startsWith("/payment-requests") || rpath === "/customer-receipts") ? await readJson(req) : {};
     const c = (v) => (typeof v === "string" && /^\d+(\.\d{1,2})?$/.test(v) ? BigInt(v.split(".")[0]) * 100n + BigInt(((v.split(".")[1] ?? "") + "00").slice(0, 2)) : null);
     const visible = (r) => role === "CEO" || r.initiator_id === uid || (role === "CASHIER" && r.approval_status === "APPROVED" && !r.is_closed);
     const pendingDocs = (r) => r.docs.filter((d) => d.verification_status === "PENDING_VERIFICATION").reduce((a, d) => a + d.cents, 0n);
@@ -243,14 +246,39 @@ const server = createServer(async (req, res) => {
       }
       if (rpath === "/accountable/issues" || rpath === "/accountable/returns") return send(res, 200, { results: [] }, setCookies);
       if (rpath === "/accountable/balances") return send(res, 200, { results: [] }, setCookies);
-      if ((rpath === "/customer-receipts" || rpath === "/work-acceptances") && role === "CEO") return send(res, 200, { results: [] }, setCookies);
+      if (rpath === "/customer-receipts" && role === "CEO") return send(res, 200, { results: [...RECEIPTS].reverse() }, setCookies);
+      if (rpath === "/work-acceptances" && role === "CEO") return send(res, 200, { results: [] }, setCookies);
       // Учебный договор: часть долга просрочена, часть без срока — чтобы экран показывал их раздельно.
-      if (rpath === "/receivables" && role === "CEO") return send(res, 200, { results: [{ contract_id: "30000000-0000-4000-8000-000000000001", project_id: "40000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", currency: "TJS", contract_amount: "100000.00", advances_received: "20000.00", accepted: "50000.00", advance_offset: "20000.00", paid_for_accepted_work: "0.00", advance_balance: "0.00", receivable: "30000.00", remaining_contract_value: "50000.00", overdue: "12000.00", receivable_not_due: "8000.00", receivable_due_date_undefined: "10000.00", oldest_overdue_due_date: "2027-01-01", days_overdue: 9 }] }, setCookies);
+      if (rpath === "/receivables" && role === "CEO") return send(res, 200, { results: [{ contract_id: "30000000-0000-4000-8000-000000000001", project_id: "40000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", currency: "TJS", contract_amount: "100000.00", advances_received: "20000.00", accepted: "50000.00", advance_offset: "20000.00", paid_for_accepted_work: "0.00", advance_balance: "0.00", receivable: money(MOCK_RECEIVABLE.value), remaining_contract_value: "50000.00", overdue: "12000.00", receivable_not_due: "8000.00", receivable_due_date_undefined: "10000.00", oldest_overdue_due_date: "2027-01-01", days_overdue: 9 }] }, setCookies);
       if (rpath === "/contracts/30000000-0000-4000-8000-000000000001" && role === "CEO") return send(res, 200, { id: "30000000-0000-4000-8000-000000000001", number: "Д-УЧ-1", stages: [{ id: "50000000-0000-4000-8000-000000000001", name: "Монтаж", amount: "50000.00" }, { id: "50000000-0000-4000-8000-000000000002", name: "Пусконаладка", amount: "50000.00" }] }, setCookies);
     }
     if (req.method === "POST" && rpath === "/documents/files") {
       for await (const _ of req) void _;
       return send(res, 201, { id: `f-${randomBytes(4).toString("hex")}`, original_name: "doc.pdf", mime: "application/pdf", size: 1, sha256: randomBytes(32).toString("hex"), av_status: "CLEAN", duplicates: [] }, setCookies);
+    }
+    // Решение №82 (M-071): при открытой дебиторке распределение задаёт директор; сумма частей = поступлению.
+    // Контракт allocation {to_receivable, to_advance} — предложение AGENT-04 до описания API владельцем (AGENT-03).
+    if (req.method === "POST" && rpath === "/customer-receipts") {
+      if (role !== "CEO") return fail(res, 404, "not_found", "", setCookies);
+      const key = req.headers["idempotency-key"];
+      if (!key) return fail(res, 400, "idempotency_key_required", "Требуется заголовок Idempotency-Key", setCookies);
+      const seen = RECEIPTS.find((r) => r.key === key);
+      if (seen) return send(res, 200, seen, setCookies);
+      const amount = c(body.amount);
+      if (!body.contract_id || amount === null || amount <= 0n) return fail(res, 422, "validation_error", "Проверьте поступление", setCookies);
+      const open = body.contract_id === MOCK_CONTRACT ? MOCK_RECEIVABLE.value : 0n;
+      let toRecv = 0n, toAdv = amount;
+      if (open > 0n) {
+        const a = body.allocation;
+        if (!a) return fail(res, 422, "allocation_required", "У заказчика есть открытая задолженность: выберите распределение", setCookies);
+        toRecv = c(a.to_receivable); toAdv = c(a.to_advance);
+        if (toRecv === null || toAdv === null || toRecv + toAdv !== amount) return fail(res, 422, "allocation_mismatch", "Сумма распределения должна быть равна сумме поступления", setCookies);
+        if (toRecv > open) return fail(res, 422, "exceeds_receivable", "В погашение нельзя направить больше открытой задолженности", setCookies);
+        MOCK_RECEIVABLE.value = open - toRecv;
+      }
+      const r = { id: `60000000-0000-4000-8000-${String(RECEIPTS.length + 1).padStart(12, "0")}`, number: `П-${String(RECEIPTS.length + 1).padStart(4, "0")}`, kind: body.kind ?? "ADVANCE", method: "CASH", received_on: body.received_on ?? new Date().toISOString().slice(0, 10), amount: money(amount), currency: "TJS", contract_id: body.contract_id, paid_for_accepted_work: money(toRecv), advance: money(toAdv), comment: body.comment ?? "", key };
+      RECEIPTS.push(r);
+      return send(res, 201, r, setCookies);
     }
     if (req.method === "POST" && rpath === "/payment-requests") {
       if (role === "CASHIER") return fail(res, 404, "not_found", "", setCookies);

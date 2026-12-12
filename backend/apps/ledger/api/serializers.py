@@ -100,3 +100,52 @@ class HistoryActualIn(serializers.Serializer):
 
 class HistoryActualsIn(serializers.Serializer):
     items = HistoryActualIn(many=True, min_length=1)
+
+
+class JournalFilterIn(serializers.Serializer):
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+    account = serializers.CharField(max_length=8, required=False)
+    operation_type = serializers.CharField(max_length=40, required=False)
+    status = serializers.ChoiceField(choices=["POSTED", "REVERSED"], required=False)
+    project_id = serializers.UUIDField(required=False)
+    payment_request_id = serializers.UUIDField(required=False)
+
+
+class PeriodRangeIn(serializers.Serializer):
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+
+    def validate(self, attrs):
+        if attrs["date_to"] < attrs["date_from"]:
+            raise serializers.ValidationError("date_to раньше date_from")
+        return attrs
+
+
+def journal_entry_out(e) -> dict:
+    return {
+        "id": str(e.pk), "number": e.number, "fiscal_year": e.fiscal_year, "date": e.entry_date,
+        "fact_date": e.fact_date, "posted_at": e.posted_at, "operation_type": e.operation_type, "status": e.status,
+        "description": e.description, "source_type": e.source_type,
+        "source_id": str(e.source_id) if e.source_id else None,
+        "reversal_of_id": str(e.reversal_of_id) if e.reversal_of_id else None,
+        "reversed_by_id": str(e.reversed_by_id) if e.reversed_by_id else None,
+        "adjustment_id": str(e.adjustment_id) if e.adjustment_id else None,
+        "created_by_id": str(e.created_by_id), "approved_by_id": str(e.approved_by_id) if e.approved_by_id else None,
+        "is_confidential": e.is_confidential, "is_historical": e.is_historical,
+        "doc_confirmation": e.doc_confirmation,
+    }
+
+
+_LINE_IDS = ("money_account_id", "employee_id", "counterparty_id", "project_id", "expense_category_id",
+             "payment_request_id", "loan_id")
+
+
+def journal_line_out(ln) -> dict:
+    data = {"line_no": ln.line_no, "account": ln.account_code, "side": ln.side, "currency": ln.currency,
+            "amount": ln.amount, "fx_rate": ln.fx_rate, "fx_rate_source": ln.fx_rate_source,
+            "fx_rate_date": ln.fx_rate_date, "amount_base": ln.amount_base, "budget_item": ln.budget_item}
+    for f in _LINE_IDS:
+        value = getattr(ln, f)
+        data[f] = str(value) if value else None
+    return data

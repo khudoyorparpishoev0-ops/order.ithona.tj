@@ -664,25 +664,46 @@ def pay_from_account(*, company_id, actor_id, money_account_id, amount, counterp
 
 @transaction.atomic
 def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit_line: Line, operation_type,
-                       entry_date, idempotency_key, description="", source_type="", source_id=None):
+                       entry_date, idempotency_key, description="", source_type="", source_id=None,
+                       extra_credit_lines: list[Line] | tuple = ()):
     """Поступление на счёт: Дт денежный счёт / Кт переданная строка (аванс заказчика, возврат поставщика…).
+
+    `extra_credit_lines` — дополнительные кредитовые строки той же проводки: поступление от заказчика сверх
+    дебиторки идёт одной проводкой Дт деньги / Кт 1200 + Кт 2020 (матрица `ACCOUNTING_RULES.md`). `amount` —
+    вся сумма поступления; сумма всех кредитовых строк должна ей равняться. Курс в валютном поступлении един
+    для всех строк и берётся из `credit_line`.
 
     `source_type`/`source_id` — объект-владелец проводки (например, "payment_request" для возврата поставщика):
     по нему при сторно вызывается обработчик владельца (`adjustments.hooks.register_reversal_handler`).
     """
     amount = _positive(amount)
     acc = _operate_account(company_id, actor_id, money_account_id)
-    if credit_line.side != "CREDIT" or credit_line.currency != acc.currency or money(credit_line.amount) != amount:
+    credits = [credit_line, *extra_credit_lines]
+    if any(c.side != "CREDIT" or c.currency != acc.currency or money(c.amount) <= 0 for c in credits):
+        raise InvalidLine("Кредитовая строка не соответствует сумме и валюте поступления")
+    if sum((money(c.amount) for c in credits), Decimal("0.00")) != amount:
         raise InvalidLine("Кредитовая строка не соответствует сумме и валюте поступления")
     if acc.currency == BASE:
         base = amount
-    elif credit_line.amount_base is not None:
+    elif len(credits) == 1 and credit_line.amount_base is not None:
         base = money(credit_line.amount_base)
+    elif len(credits) > 1 and all(c.amount_base is not None for c in credits):
+        base = sum((money(c.amount_base) for c in credits), Decimal("0.00"))
     else:
         rate = credit_line.fx_rate or get_rate(company_id, acc.currency, entry_date)
         if rate is None:
             raise FxRateRequired("Не задан курс валюты на дату поступления")
         base = (amount * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
+        if len(credits) > 1:
+            # Эквиваленты строк считаются тем же курсом; остаток округления ложится на последнюю строку,
+            # чтобы проводка сошлась в базовой валюте до копейки.
+            left, priced = base, []
+            for i, c in enumerate(credits):
+                part = left if i == len(credits) - 1 else (
+                    money(c.amount) * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
+                priced.append(dataclasses.replace(c, amount_base=part))
+                left -= part
+            credits = priced
     debit = Line(account=acc.ledger_code, side="DEBIT", amount=amount, currency=acc.currency, amount_base=base,
                  fx_rate=credit_line.fx_rate, fx_rate_source=credit_line.fx_rate_source,
                  fx_rate_date=credit_line.fx_rate_date, money_account_id=acc.pk,
@@ -692,7 +713,7 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
     entry = ledger.post_entry(
         company_id=company_id, actor_id=actor_id, operation_type=operation_type, entry_date=entry_date,
         idempotency_key=idempotency_key, description=description, source_type=source_type or "",
-        source_id=source_id, lines=[debit, credit_line])
+        source_id=source_id, lines=[debit, *credits])
     if not replay:
         _audit_entry("treasury.money_received", company_id, actor_id, entry, money_account_id=str(acc.pk))
     return entry

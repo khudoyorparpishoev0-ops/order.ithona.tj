@@ -2,6 +2,7 @@
 
 import pytest
 
+from .flow_world import FlowWorld
 from .rbac_matrix import ALLOW, DENY, MATRIX, PUBLIC, ROLES, access_for
 from .urlwalk import api_routes
 from .world import build_treasury_world, build_world, call, path_for
@@ -41,8 +42,10 @@ CASES = [
 ]
 
 
-def _world_for(entry, company, users):
+def _world_for(entry, company, users, api_client_for=None):
     kind = entry.get("world") or ("default" if "obj" in entry else None)
+    if kind == "flow":
+        return FlowWorld(company, users, api_client_for)
     if kind == "treasury":
         return build_treasury_world(company, users)
     if kind == "users":
@@ -74,17 +77,32 @@ def _violation(entry, route, key, role, resp):
 @pytest.mark.parametrize("key,role", CASES, ids=[f"{k[1]} {k[0]} as {r}" for k, r in CASES])
 def test_role_access(key, role, api_client_for, users, company):
     entry, route = MATRIX[key], _routes_by_key()[key]
-    world = _world_for(entry, company, users)
+    world = _world_for(entry, company, users, api_client_for)
     body = entry.get("body")
     if callable(body):
         body = body(world)
-    resp = call(api_client_for(role), key[1], path_for(route, entry, world), body)
+    if "body_for" in entry:
+        body = entry["body_for"](world, role)
+    if "path" in entry:
+        path = "/api/v1/" + entry["path"](world)
+    else:
+        path = path_for(route, entry, world)
+    client = api_client_for(role)
+    if entry.get("multipart"):
+        from acceptance.flow import pdf
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile("doc.pdf", pdf(), content_type="application/pdf")
+        resp = client.post(path, {"file": upload}, format="multipart")
+    else:
+        resp = call(client, key[1], path, body)
     problem = _violation(entry, route, key, role, resp)
     finding = entry.get("deviation", {}).get(role)
     if role in entry.get("empty", ()):
         # Раздел роли закрыт; допустимый сегодня ответ — пустой список (ничего не раскрывает), но не данные.
-        assert resp.status_code == 404 or resp.json().get("results") == [], f"{role}: получены данные закрытого раздела"
-        finding = "D-13"
+        is_empty = entry.get("is_empty", lambda data: data.get("results") == [])
+        assert resp.status_code == 404 or is_empty(resp.json()), f"{role}: получены данные закрытого раздела"
+        finding = entry.get("empty_finding", "D-13")
     if finding:
         if problem is None:
             pytest.fail(f"расхождение {finding} устранено — уберите пометку из tests/security/rbac_matrix.py")

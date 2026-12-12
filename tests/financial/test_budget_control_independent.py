@@ -305,9 +305,6 @@ def test_concurrent_approvals_never_exceed_limit(company, users):
 
 @pytest.mark.concurrency
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.xfail(
-    strict=True, reason="AUDIT_FINDINGS D-06: гонка повтора с одним Idempotency-Key даёт IntegrityError (HTTP 500)"
-)
 def test_concurrent_overrun_permission_with_same_key_is_recorded_once(company, users, monkeypatch):
     """Одновременные разрешения с одним ключом идемпотентности: одна запись, все вызовы без сбоя.
 

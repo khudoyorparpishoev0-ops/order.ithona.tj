@@ -24,6 +24,9 @@
   body / query — могут быть функцией от мира;
   expect  — {роль: (коды)}: точные ожидаемые коды там, где объект роли виден, но действие не её (403/409);
   empty   — роли, которым по матрице раздел закрыт, а код отдаёт пустой список (расхождение D-13, низкая);
+  world "flow" — ленивый мир tests/security/flow_world.py (заявки, подотчёт, документы, корректировки, периоды);
+  path    — функция мира → путь после /api/v1/ (маршруты с несколькими идентификаторами и объектами из "flow");
+  body_for — тело как функция (мир, роль); multipart — загрузка файла; access {} — действие не разрешено никому;
   deviation — {роль: "D-NN"}: известное расхождение кода с матрицей, тест помечается xfail с номером находки.
 Пользователи и журнал входов — только CEO (RBAC_MATRIX.md §3.1); профиль, пароль, 2FA, свои сессии — все роли.
 """
@@ -38,7 +41,6 @@ CEO_CASH = {"CEO": ALLOW, "CASHIER": ALLOW}
 MONEY_ROLES = {"CEO": ALLOW, "CASHIER": ALLOW, "ACCOUNTANT": ALLOW}
 NO_SECTION = ("CHIEF_ENGINEER", "REQUESTER")
 NON_CEO = ("CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER")
-D403 = {r: "D-09" for r in NON_CEO}  # CEO-only маршрут отвечает 403 вместо 404
 
 
 def _office_to_bank(w):
@@ -63,6 +65,25 @@ def _recon(w):
     return {"money_account_id": str(w["office"].pk), "date": str(w["today"]), "actual_balance": "1.00"}
 
 P = "api/v1/"
+PR = P + "payment-requests"
+PR1 = PR + "/<uuid:pk>"
+SEEN_NO = (403, 404, 409, 422)  # действие не для этой роли: «не существует» либо отказ по состоянию/праву
+
+
+def _req(obj, command, verify=False):
+    def path(w):
+        rid = w[obj]
+        if verify:
+            w.f.verify(rid, w["doc"])
+        return f"payment-requests/{rid}/{command}"
+
+    return path
+
+
+def _doc(command):
+    return lambda w: f"payment-requests/{w['req_doc']}/documents/{w['doc']}/{command}"
+
+
 LINES = [{"budget_item": "MATERIALS", "amount": "1000.00"}, {"budget_item": "LABOR", "amount": "500.00"}]
 
 MATRIX: dict[tuple[str, str], dict] = {
@@ -159,10 +180,9 @@ MATRIX: dict[tuple[str, str], dict] = {
     ("auth-sessions", "GET"): {"access": ALL},
     ("auth-session-terminate", "POST"): {"access": ALL, "skip_call": True},
     # --- Пользователи и журнал входов: только CEO ---
-    ("users", "GET"): {"access": CEO_ONLY, "deviation": D403},
+    ("users", "GET"): {"access": CEO_ONLY},
     ("users", "POST"): {
         "access": CEO_ONLY,
-        "deviation": D403,
         "body": {
             "email": "new-qa@example.test",
             "role": "REQUESTER",
@@ -170,40 +190,35 @@ MATRIX: dict[tuple[str, str], dict] = {
             "password": "Qa-temporary-pass-2027",
         },
     },
-    ("user-detail", "GET"): {"access": CEO_ONLY, "deviation": D403, "obj": "user_requester", "world": "users"},
+    ("user-detail", "GET"): {"access": CEO_ONLY, "obj": "user_requester", "world": "users"},
     ("user-action", "POST"): {
         "access": CEO_ONLY,
-        "deviation": D403,
         "obj": "user_requester",
         "world": "users",
         "action": "terminate-sessions",
     },
-    ("security-login-attempts", "GET"): {"access": CEO_ONLY, "deviation": D403},
+    ("security-login-attempts", "GET"): {"access": CEO_ONLY},
     # --- Казначейство ---
-    ("money-accounts", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("money-accounts", "GET"): {"access": MONEY_ROLES},
     ("money-accounts", "POST"): {
         "access": CEO_ONLY,
-        "deviation": D403,
         "body": {"kind": "BANK", "name": "Банк-2 QA", "currency": "TJS"},
     },
     ("money-account", "GET"): {"access": CEO_CASH, "obj": "office", "world": "treasury"},
     ("money-account-ops", "GET"): {"access": CEO_CASH, "obj": "office", "world": "treasury"},
     ("money-account-opening", "POST"): {
         "access": CEO_ONLY,
-        "deviation": D403,
         "obj": "adv",
         "world": "treasury",
         "body": lambda w: {"amount": "5.00", "date": str(w["today"])},
     },
-    ("treasury-summary", "GET"): {"access": CEO_ONLY, "deviation": D403},
-    ("reservations", "GET"): {"access": CEO_ONLY, "deviation": D403},
-    ("transfers", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("treasury-summary", "GET"): {"access": CEO_ONLY},
+    ("reservations", "GET"): {"access": CEO_ONLY},
+    ("transfers", "GET"): {"access": MONEY_ROLES},
     ("transfers", "POST"): {
         "access": CEO_CASH,
         "world": "treasury",
         "body": _office_to_bank,
-        # бухгалтер и остальные: чужой счёт-источник для них «не существует» (404), код отвечает 403
-        "deviation": {"ACCOUNTANT": "D-11", "CHIEF_ENGINEER": "D-11", "REQUESTER": "D-11"},
     },
     ("transfer-instant", "POST"): {
         "access": CEO_ONLY,
@@ -235,8 +250,10 @@ MATRIX: dict[tuple[str, str], dict] = {
         "expect": {"CEO": (403,), "CASHIER": (403,)},
     },
     ("transfer-resolve", "POST"): {
-        "access": CEO_ONLY,
-        "deviation": D403,
+        # решение по расхождению проводится только утверждённой корректировкой (/adjustments, строка
+        # adjustment-approve); прямой вызов с произвольным adjustment_id отклоняется и для директора
+        "access": {},
+        "expect": {"CEO": (404, 409, 422)},
         "obj": "t_disc",
         "world": "treasury",
         "body": {
@@ -251,7 +268,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "world": "treasury",
         "expect": {"ACCOUNTANT": (403,)},  # получатель видит, но не отменяет
     },
-    ("cash-reconciliations", "GET"): {"access": CEO_CASH, "empty": ("ACCOUNTANT", *NO_SECTION)},
+    ("cash-reconciliations", "GET"): {"access": CEO_CASH},
     ("cash-reconciliations", "POST"): {
         # офисную кассу сверяет кассир; CEO по матрице офисную только читает (сам сверяет 1005 и домашнюю)
         "access": {"CASHIER": ALLOW},
@@ -264,9 +281,292 @@ MATRIX: dict[tuple[str, str], dict] = {
         "world": "treasury",
         "query": lambda w: f"?money_account_id={w['office'].pk}&date={w['today']}",
     },
-    ("fx-exchanges", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION},
+    ("fx-exchanges", "GET"): {"access": MONEY_ROLES},
     ("fx-exchanges", "POST"): {"access": CEO_CASH, "world": "treasury", "body": _fx},
     ("fx-exchange-quote", "POST"): {"access": CEO_CASH, "world": "treasury", "body": _fx},
+    # ======================= Заявки (RBAC_MATRIX §3.3, ТЗ §11; мир "flow": заявка создана бухгалтером) ============
+    (PR, "GET"): {"access": ALL},
+    (PR, "POST"): {
+        # создают CEO, бухгалтер, заявитель; кассир — «—»; главный инженер — только «при разрешении»
+        # (механизма разрешения нет → строгий вариант: отказ)
+        "access": {"CEO": ALLOW, "ACCOUNTANT": ALLOW, "REQUESTER": ALLOW},
+        "world": "flow",
+        "body": lambda w: {"purpose": "QA: матрица", "expense_category_id": w["category"]["id"],
+                           "requested_amount": "10.00"},
+        "deviation": {"CASHIER": "D-19", "CHIEF_ENGINEER": "D-20"},
+    },
+    (PR1, "GET"): {"access": MONEY_ROLES, "world": "flow", "path": lambda w: f"payment-requests/{w['req_approved']}"},
+    (PR1, "PATCH"): {
+        # черновик правит автор; директор чужой черновик не переписывает (возвращает на доработку)
+        "access": {"ACCOUNTANT": ALLOW}, "expect": {"CEO": SEEN_NO}, "world": "flow",
+        "path": lambda w: f"payment-requests/{w['req_draft']}",
+        "body": {"purpose": "QA: уточнение"},
+    },
+    # отправляет и отзывает автор; для директора чужой черновик/отзыв — не его действие
+    (PR1 + "/submit", "POST"): {
+        "access": {"ACCOUNTANT": ALLOW}, "expect": {"CEO": SEEN_NO}, "world": "flow",
+        "path": _req("req_draft", "submit"),
+    },
+    (PR1 + "/withdraw", "POST"): {
+        "access": {"ACCOUNTANT": ALLOW}, "expect": {"CEO": SEEN_NO}, "world": "flow",
+        "path": _req("req_submitted", "withdraw"),
+    },
+    (PR1 + "/return", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_submitted", "return"), "body": {"comment": "доработать"},
+    },
+    (PR1 + "/reject", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_submitted", "reject"), "body": {"reason": "не нужно"},
+    },
+    (PR1 + "/cancel", "POST"): {
+        # отмена утверждённой заявки — решение директора; автор/плательщик её видят, но не отменяют
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_approved", "cancel"), "body": {"reason": "отмена"},
+        "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/approve", "POST"): {"access": CEO_ONLY, "world": "flow", "path": _req("req_submitted", "approve")},
+    (PR1 + "/approve-additional", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_additional", "approve-additional"),
+        "body": {"new_amount": "350.00", "comment": "согласовано"},
+        "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/decline-additional", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_additional", "decline-additional"),
+        "body": {"reason": "нет"}, "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/request-additional-approval", "POST"): {
+        # просит бухгалтер по своим и назначенным заявкам (или CEO)
+        "access": CEO_ACC, "world": "flow", "path": _req("req_approved", "request-additional-approval"),
+        "body": {"new_amount": "350.00", "reason": "QA: подорожало"}, "expect": {"CASHIER": SEEN_NO},
+    },
+    (PR1 + "/assign", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_approved", "assign"),
+        "body": lambda w: {"responsible_id": str(w["user_accountant"].pk)},
+        "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/close", "POST"): {
+        # лимит самостоятельного закрытия = 0 (решение №7): бухгалтер видит заявку, но закрыть не может
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_doc", "close", verify=True),
+        "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/reopen", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": _req("req_closed", "reopen"), "body": {"reason": "ошибка"},
+        "expect": {"ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+    },
+    (PR1 + "/submit-for-verification", "POST"): {
+        # передаёт на проверку тот, кто собирал документы по заявке: бухгалтер, кассир по своим оплатам, CEO
+        "access": MONEY_ROLES, "world": "flow", "path": _req("req_doc", "submit-for-verification"),
+    },
+    (PR1 + "/close-check", "GET"): {
+        "access": CEO_ACC, "world": "flow", "path": _req("req_doc", "close-check"), "expect": {"CASHIER": SEEN_NO},
+    },
+    (PR1 + "/print", "GET"): {"access": MONEY_ROLES, "world": "flow", "path": _req("req_approved", "print")},
+    (PR1 + "/payments", "GET"): {"access": MONEY_ROLES, "world": "flow", "path": _req("req_paid", "payments")},
+    (PR1 + "/payments", "POST"): {
+        # из офисной кассы платят CEO и кассир; бухгалтеру чужая касса «не существует»
+        "access": CEO_CASH, "world": "flow", "path": _req("req_approved", "payments"),
+        "body": lambda w: {"source_money_account_id": str(w["office"].pk), "amount": "50.00"},
+    },
+    (PR1 + "/supplier-refunds", "GET"): {
+        "access": MONEY_ROLES, "world": "flow", "path": _req("req_paid", "supplier-refunds"),
+    },
+    (PR1 + "/supplier-refunds", "POST"): {
+        "access": CEO_CASH, "world": "flow", "path": _req("req_paid", "supplier-refunds"),
+        "body": lambda w: {"money_account_id": str(w["office"].pk), "amount": "20.00"},
+    },
+    (PR1 + "/documents", "GET"): {"access": MONEY_ROLES, "world": "flow", "path": _req("req_doc", "documents")},
+    (PR1 + "/documents", "POST"): {
+        "access": MONEY_ROLES, "world": "flow", "path": _req("req_paid", "documents"),
+        "body_for": lambda w, role: {"file_ids": [w["file_" + role]], "doc_type": "WAYBILL", "number": "М-1",
+                                     "document_date": str(w["today"]), "amount": "100.00",
+                                     "received_on": str(w["today"]), "confirms_receipt": True},
+    },
+    (PR1 + "/documents/<uuid:doc_id>/verify", "POST"): {
+        # проверяют CEO и бухгалтер по своим и назначенным (здесь оплату делал кассир, не сам бухгалтер)
+        "access": CEO_ACC, "world": "flow", "path": _doc("verify"),
+        "body": {"result": "VERIFIED"}, "expect": {"CASHIER": SEEN_NO},
+    },
+    (PR1 + "/documents/<uuid:doc_id>/reject", "POST"): {
+        "access": CEO_ACC, "world": "flow", "path": _doc("reject"),
+        "body": {"reason": "не тот документ"}, "expect": {"CASHIER": SEEN_NO},
+    },
+    (PR1 + "/expense-recognitions", "GET"): {
+        "access": CEO_ACC, "world": "flow", "path": _req("req_doc", "expense-recognitions"),
+        "expect": {"CASHIER": SEEN_NO}, "deviation": {"CASHIER": "D-25"},
+    },
+    (PR1 + "/corrections", "POST"): {
+        # запрос исправления операции заявки: CEO; кассир и бухгалтер — только по собственным операциям
+        # (оплату мира проводил кассир); утверждает и проводит только директор (строка adjustment-approve)
+        "access": CEO_CASH, "world": "flow", "path": _req("req_paid", "corrections"),
+        "body": lambda w: {"kind": "PAYMENT", "operation_id": w["payment_id"], "reason": "QA: ошибочная оплата"},
+        "expect": {"ACCOUNTANT": SEEN_NO + (201,)},
+    },
+    # ======================= Подотчёт (§3.3: CEO все; кассир — выдачи/возвраты своей кассы; бухгалтер — свои) ======
+    (P + "accountable/balances", "GET"): {
+        "access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23",
+        # роль без раздела получает только собственную строку без сумм — данных нет, но раздел «существует»
+        "is_empty": lambda data: all(not row.get("currencies") for row in data.get("results", [])),
+    },
+    (P + "accountable/employees/<uuid:pk>", "GET"): {
+        "access": CEO_ACC, "world": "flow", "path": lambda w: f"accountable/employees/{w['user_accountant'].pk}",
+    },
+    (P + "accountable/issues", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    (P + "accountable/issues", "POST"): {
+        "access": CEO_CASH, "world": "flow",
+        "body": lambda w: {"payment_request_id": w["req_approved"], "from_account_id": str(w["office"].pk),
+                           "amount": "100.00"},
+    },
+    (P + "accountable/issues/<uuid:pk>/send", "POST"): {
+        # выдача уже отправлена той же командой: повтор отправителем идемпотентен, остальные участники — отказ
+        "access": {"CASHIER": ALLOW}, "world": "flow", "path": lambda w: f"accountable/issues/{w['issue_sent']}/send",
+        "expect": {"CEO": SEEN_NO + (200,), "ACCOUNTANT": SEEN_NO + (200,)},  # 200 — повтор без изменений
+    },
+    (P + "accountable/issues/<uuid:pk>/cancel", "POST"): {
+        "access": {}, "world": "flow", "path": lambda w: f"accountable/issues/{w['issue_sent']}/cancel",
+        "expect": {"CEO": SEEN_NO, "CASHIER": SEEN_NO, "ACCOUNTANT": SEEN_NO},  # отправленная не отменяется
+    },
+    (P + "accountable/issues/<uuid:pk>/confirm-receipt", "POST"): {
+        "access": {"ACCOUNTANT": ALLOW}, "world": "flow",
+        "path": lambda w: f"accountable/issues/{w['issue_sent']}/confirm-receipt",
+        "expect": {"CEO": SEEN_NO, "CASHIER": SEEN_NO},  # получение подтверждает только получатель (OL-7)
+    },
+    (P + "accountable/returns", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    (P + "accountable/returns", "POST"): {
+        "access": {"ACCOUNTANT": ALLOW}, "world": "flow",
+        "body": lambda w: (w["issue_received"], {"payment_request_id": w["req_approved"], "amount": "50.00"})[1],
+        "expect": {"CEO": SEEN_NO + (201,), "CASHIER": SEEN_NO},  # возвращает держатель подотчёта
+    },
+    (P + "accountable/returns/<uuid:pk>/confirm-receipt", "POST"): {
+        "access": {"CASHIER": ALLOW}, "world": "flow",
+        "path": lambda w: f"accountable/returns/{w['return_sent']}/confirm-receipt",
+        "expect": {"CEO": SEEN_NO, "ACCOUNTANT": SEEN_NO},
+    },
+    # ======================= Корректировки (§3.3: запрос — CEO, кассир по своей кассе, бухгалтер по своим) ========
+    ("adjustments", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    ("adjustments", "POST"): {
+        "access": MONEY_ROLES, "world": "flow",  # передача с расхождением: кассир — отправитель, бухгалтер — получатель
+        "body": lambda w: {"target_type": "transfer", "target_id": str(w["t_disc"].pk), "reason": "QA: расхождение",
+                           "corrected_data": {"resolution": "RETURN"}},
+    },
+    ("adjustment", "GET"): {
+        "access": CEO_CASH, "world": "flow", "path": lambda w: f"adjustments/{w['adjustment']}",
+        "expect": {"ACCOUNTANT": (200, 404)},  # участник передачи, но не автор запроса: матрица не уточняет
+    },
+    ("adjustment-approve", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"adjustments/{w['adjustment']}/approve",
+    },
+    ("adjustment-reject", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"adjustments/{w['adjustment']}/reject",
+        "body": {"reason": "не согласен"},
+    },
+    # ======================= Настройки компании, периоды, история (§3.1, §3.5: только CEO) =========================
+    ("settings-company", "GET"): {"access": CEO_ONLY},
+    ("settings-company", "PATCH"): {"access": CEO_ONLY, "body": {"accountant_self_close_limit": "100.00"}},
+    ("periods", "GET"): {"access": CEO_ONLY},
+    ("period-close-check", "GET"): {"access": CEO_ONLY, "query": "?type=MONTH&start=2026-10-01"},
+    ("period-close", "POST"): {"access": CEO_ONLY, "body": {"type": "MONTH", "start": "2026-10-01"}},
+    ("period-reopen", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"periods/{w['period_closed']}/reopen",
+        "body": {"reason": "QA: исправление"},
+    },
+    ("opening-source", "GET"): {"access": CEO_ONLY},
+    ("history-summary", "GET"): {"access": CEO_ONLY},
+    ("history-provisional-balances", "GET"): {"access": CEO_ONLY},
+    ("history-reconciliation", "GET"): {"access": CEO_ONLY},
+    ("history-reconciliation", "PUT"): {
+        "access": {}, "expect": {"CEO": (200, 400, 409, 422)}, "body": {"items": []},
+    },
+    # замена источника остатков и утверждение сверки: содержательно — tests/acceptance/test_opening_source.py;
+    # здесь проверяется только, что для не-CEO маршрута нет, а CEO доходит до проверки данных
+    ("switch-opening-source", "POST"): {
+        "access": {}, "expect": {"CEO": (400, 409, 422)},
+        "body": {"import_batch_id": "00000000-0000-0000-0000-0000000000b1", "reason": "QA", "backup_reference": "нет"},
+    },
+    ("history-reconciliation-approve", "POST"): {
+        "access": {}, "expect": {"CEO": (200, 400, 409, 422)}, "body": {"reason": "QA"},
+    },
+    # ======================= Документы: файлы (§3.3; подробно — acceptance/test_requests_confidentiality.py) =======
+    (P + "documents/files", "GET"): {
+        "access": CEO_ACC, "world": "flow",
+        "query": lambda w: f"?owner_type=payment_request&owner_id={w['req_doc']}",
+        "expect": {"CASHIER": (200, 404)},  # кассир: «свои операции» — он платил по этой заявке
+        "empty": NO_SECTION, "empty_finding": "D-23",  # чужая заявка: пустой список вместо 404
+    },
+    (P + "documents/files", "POST"): {"access": ALL, "multipart": True},
+    (P + "documents/files/<uuid:file_id>", "GET"): {
+        "access": CEO_ACC, "world": "flow", "path": lambda w: f"documents/files/{w['file']}",
+        "expect": {"CASHIER": (200, 404)},
+    },
+    (P + "documents/files/<uuid:file_id>", "DELETE"): {
+        # «Документы: удалить — никто»: файл, привязанный к документу заявки, не удаляется
+        "access": {}, "world": "flow", "path": lambda w: f"documents/files/{w['file']}",
+        "expect": {"CEO": SEEN_NO, "ACCOUNTANT": SEEN_NO, "CASHIER": SEEN_NO},
+        "deviation": {"CEO": "D-24", "ACCOUNTANT": "D-24"},
+    },
+    (P + "documents/files/<uuid:file_id>/content", "GET"): {
+        "access": CEO_ACC, "world": "flow", "path": lambda w: f"documents/files/{w['file']}/content",
+        "expect": {"CASHIER": (200, 404)},
+    },
+    (P + "documents/files/<uuid:file_id>/link", "POST"): {
+        "access": CEO_ACC, "world": "flow", "path": lambda w: f"documents/files/{w['file']}/link",
+        "expect": {"CASHIER": (200, 201, 404)},
+    },
+    (P + "documents/download/<str:token>", "GET"): {
+        # одноразовая ссылка персональна: работает только у того, кому выдана (бухгалтеру), даже CEO — 404
+        "access": {"ACCOUNTANT": ALLOW}, "world": "flow", "path": lambda w: f"documents/download/{w['link_token']}",
+    },
+    # ======================= Поступления, приёмка, дебиторка (§3.4, решение №3: только CEO) =======================
+    (P + "customer-receipts", "GET"): {"access": CEO_ONLY},
+    (P + "customer-receipts", "POST"): {
+        "access": CEO_ONLY, "world": "flow",
+        "body": lambda w: {"contract_id": w["contract_id"], "kind": "ADVANCE", "amount": "100.00",
+                           "money_account_id": str(w["onhand"].pk)},
+    },
+    (P + "customer-receipts/<uuid:pk>", "GET"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"customer-receipts/{w['receipt']}",
+    },
+    (P + "work-acceptances", "GET"): {"access": CEO_ONLY},
+    (P + "work-acceptances", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "body": lambda w: {"contract_id": w["contract_id"], "amount": "100.00"},
+    },
+    (P + "work-acceptances/<uuid:pk>", "GET"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"work-acceptances/{w['acceptance']}",
+    },
+    (P + "customer-refunds", "POST"): {
+        "access": CEO_ONLY, "world": "flow",
+        "body": lambda w: (w["receipt"], {"contract_id": w["contract_id"], "amount": "50.00", "reason": "QA: возврат",
+                                          "money_account_id": str(w["onhand"].pk)})[1],
+    },
+    (P + "receivables", "GET"): {"access": CEO_ONLY},
+    # ======================= Казначейство: дополнения ==============================================================
+    ("money-account", "PATCH"): {
+        "access": CEO_ONLY, "obj": "office", "world": "treasury", "body": {"name": "Касса QA-2"},
+    },
+    ("money-account-deactivate", "POST"): {"access": CEO_ONLY, "obj": "adv", "world": "treasury"},
+    ("money-account-activate", "POST"): {
+        "access": CEO_ONLY, "world": "flow", "path": lambda w: f"money-accounts/{w['acc_inactive']}/activate",
+    },
+    ("cash-reconciliation-explain", "POST"): {
+        # объяснение расхождения даёт тот, кто сверял (кассир своей кассы)
+        "access": {"CASHIER": ALLOW}, "world": "flow",
+        "path": lambda w: f"cash-reconciliations/{w['recon_disc']}/explain", "body": {"explanation": "QA: пересчёт"},
+        "expect": {"CEO": SEEN_NO + (200, 201)},
+    },
+    ("cash-reconciliation-adjustment", "POST"): {
+        "access": CEO_CASH, "world": "flow",
+        "path": lambda w: f"cash-reconciliations/{w['recon_disc']}/request-adjustment",
+        "body": {"explanation": "QA: недостача"},
+    },
+    # курсы: читают все; ручной ввод и загрузка НБТ — только CEO (RBAC_MATRIX п. 9 примечаний)
+    ("fx-rates", "GET"): {"access": ALL},  # курсы — общедоступные справочные данные, конфиденциального в них нет
+    ("fx-rates", "POST"): {
+        "access": CEO_ONLY, "body": {"currency": "USD", "rate": "10.90000000", "date": "2026-12-01"},
+    },
+    ("fx-rates-sync", "POST"): {"access": {}, "expect": {"CEO": (200, 201, 409, 422, 502, 503)},
+                                "body": {"date": "2026-12-01"}},
+    ("fx-revaluations", "GET"): {"access": CEO_ONLY},
+    ("fx-revaluations", "POST"): {
+        "access": {}, "expect": {"CEO": (200, 201, 409, 422)}, "body": {"date": "2026-11-30"},
+    },
+    ("fx-revaluation-preview", "GET"): {"access": {}, "expect": {"CEO": (200, 409, 422)}, "query": "?date=2026-11-30"},
 }
 
 

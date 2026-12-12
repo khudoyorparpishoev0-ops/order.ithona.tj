@@ -79,12 +79,12 @@ def _columns(cur, table, exclude):
     return ", ".join(c for (c,) in cur.fetchall() if c not in exclude)
 
 
-def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2):
+def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2, seal=True):
     """Прямой SQL в обход сервиса: копия проводки с изменённой суммой дебета и заданным числом строк."""
-    ecols = _columns(cur, "ledger_journal_entry", {"id", "number", "idempotency_key"})
+    ecols = _columns(cur, "ledger_journal_entry", {"id", "number", "idempotency_key", "lines_sealed"})
     cur.execute(
-        f"INSERT INTO ledger_journal_entry (id, number, idempotency_key, {ecols}) "
-        f"SELECT gen_random_uuid(), number + 500000, 'raw-' || gen_random_uuid(), {ecols} "
+        f"INSERT INTO ledger_journal_entry (id, number, idempotency_key, lines_sealed, {ecols}) "
+        f"SELECT gen_random_uuid(), number + 500000, 'raw-' || gen_random_uuid(), false, {ecols} "
         "FROM ledger_journal_entry WHERE id = %s RETURNING id",
         [source_entry_id],
     )
@@ -97,6 +97,8 @@ def _raw_clone(cur, source_entry_id, debit_delta, keep_lines=2):
         "FROM ledger_entry_line WHERE entry_id = %s ORDER BY line_no LIMIT %s",
         [new_id, debit_delta, debit_delta, source_entry_id, keep_lines],
     )
+    if seal:
+        cur.execute("UPDATE ledger_journal_entry SET lines_sealed = true WHERE id = %s", [new_id])
     cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
     return new_id
 
@@ -182,6 +184,15 @@ def test_database_itself_rejects_unbalanced_entry(company, ceo, as_app_role, del
     assert _unbalanced_entries(company) == 0
 
 
+@pytest.mark.django_db
+def test_database_rejects_unsealed_entry(company, ceo):
+    """Проводка, строки которой не «запечатаны», не может быть зафиксирована (D-15)."""
+    src = _post(company, ceo, D("100.00"))
+    with pytest.raises(DatabaseError, match="unsealed_entry"):
+        with transaction.atomic(), connection.cursor() as cur:
+            _raw_clone(cur, src.pk, D("0.00"), 2, seal=False)
+
+
 # ---------------------------------------------------------------- неизменяемость
 
 MUTATIONS = [
@@ -233,7 +244,6 @@ APPEND_ONLY = ["ledger_entry_line", "ledger_journal_entry", "audit_event", "core
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-14: TRUNCATE журнальных таблиц доступен владельцу таблиц")
 def test_truncate_guarded_even_for_table_owner():
     """«Действует и для CEO»: журнальные строки не должны исчезать и под ролью-владельцем (миграции, обслуживание).
     Построчные триггеры неизменяемости на TRUNCATE не срабатывают — нужен триггер уровня оператора BEFORE TRUNCATE.
@@ -248,7 +258,6 @@ def test_truncate_guarded_even_for_table_owner():
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-15: к проведённой проводке можно дописать строки прямым SQL")
 def test_lines_cannot_be_appended_to_posted_entry(company, ceo):
     """Проведённая проводка неизменяема целиком: дописать к ней сбалансированную пару строк — тоже изменение."""
     e = _post(company, ceo, D("100.00"))
@@ -271,7 +280,6 @@ def test_lines_cannot_be_appended_to_posted_entry(company, ceo):
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="AUDIT_FINDINGS D-15: статус REVERSED можно выставить без сторнирующей проводки")
 def test_reversed_mark_requires_real_reversal(company, ceo):
     """Пометка «сторнирована» допустима только вместе со сторнирующей проводкой этой же операции."""
     e, other = _post(company, ceo, D("100.00")), _post(company, ceo, D("5.00"))
@@ -415,14 +423,24 @@ def test_concurrent_same_idempotency_key_posts_once(company, ceo):
 
 # ---------------------------------------------------------------- сторно
 
+def _reverse(company, ceo, entry, reason="проверка сторно"):
+    """Сторно штатным путём: запрос корректировки → утверждение CEO. Возвращает (корректировка, сторно)."""
+    from security.world import adjust
+
+    adj = adjust(company, ceo, "journal_entry", entry.pk, reason=reason)
+    return adj, JournalEntry.unscoped.get(pk=adj.reversal_entry_id)
+
+
 @pytest.mark.django_db
 @HYP
 @given(a=amounts)
 def test_reversal_nets_to_zero_and_only_once(company, ceo, a):
+    from security.world import adjust
+
+    from apps.adjustments import exceptions as aex
+
     e = _post(company, ceo, a)
-    adj = uuid.uuid4()
-    r = reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=adj,
-                      idempotency_key=str(uuid.uuid4()), reason="проверка сторно")
+    adj, r = _reverse(company, ceo, e)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT account_code, sum(CASE side WHEN 'DEBIT' THEN amount_base ELSE -amount_base END) "
@@ -433,35 +451,55 @@ def test_reversal_nets_to_zero_and_only_once(company, ceo, a):
     assert EntryLine.unscoped.filter(entry_id=e.pk).count() == 2  # строки исходной проводки не тронуты
     e2 = JournalEntry.unscoped.get(pk=e.pk)
     assert (e2.status, e2.reversed_by_id) == ("REVERSED", r.pk)
-    assert (r.operation_type, r.reversal_of_id, r.adjustment_id) == ("REVERSAL", e.pk, adj)
-    with pytest.raises(lex.AlreadyReversed):
-        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=adj,
+    assert (r.operation_type, r.reversal_of_id, r.adjustment_id) == ("REVERSAL", e.pk, adj.pk)
+    assert adj.status == "POSTED"
+    with pytest.raises(aex.NotAdjustable):  # повторное сторно
+        adjust(company, ceo, "journal_entry", e.pk, reason="повтор")
+    with pytest.raises(aex.NotAdjustable):  # сторно сторно
+        adjust(company, ceo, "journal_entry", r.pk, reason="сторно сторно")
+    with pytest.raises(lex.LedgerError):  # проведённая корректировка второй раз не используется
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=adj.pk,
                       idempotency_key=str(uuid.uuid4()), reason="повтор")
-    with pytest.raises(lex.ReversalNotAllowed):
-        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=r.pk, adjustment_id=adj,
-                      idempotency_key=str(uuid.uuid4()), reason="сторно сторно")
 
 
 @pytest.mark.django_db
 def test_reversal_requires_approved_adjustment_and_reason(company, ceo):
+    from security.world import as_user, tkey
+
+    from apps.adjustments import services as adjs
+
     e = _post(company, ceo)
     with pytest.raises(lex.ReversalNotAllowed):
         reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=None,
                       idempotency_key=str(uuid.uuid4()), reason="без корректировки")
-    for reason in ("", "   "):
-        with pytest.raises(lex.ReversalNotAllowed):
-            reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=uuid.uuid4(),
-                          idempotency_key=str(uuid.uuid4()), reason=reason)
+    with pytest.raises(lex.LedgerError):  # несуществующая корректировка
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=uuid.uuid4(),
+                      idempotency_key=str(uuid.uuid4()), reason="выдуманная корректировка")
+    with as_user(ceo):
+        for reason in ("", "   "):
+            with pytest.raises(lex.LedgerError):
+                adjs.request_adjustment(company_id=company.pk, actor_id=ceo.pk, target_type="journal_entry",
+                                        target_id=e.pk, reason=reason, idempotency_key=tkey())
+        req = adjs.request_adjustment(company_id=company.pk, actor_id=ceo.pk, target_type="journal_entry",
+                                      target_id=e.pk, reason="запрошена, не утверждена", idempotency_key=tkey())
+    with pytest.raises(lex.AdjustmentNotApproved):  # запрошенная, но не утверждённая
+        reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=req.pk,
+                      idempotency_key=str(uuid.uuid4()), reason="в обход директора")
     assert JournalEntry.unscoped.get(pk=e.pk).status == "POSTED"
     assert JournalEntry.unscoped.filter(company=company).count() == 1
 
 
 @pytest.mark.django_db
 def test_reversal_is_idempotent_by_key(company, ceo):
-    e, key, adj = _post(company, ceo), str(uuid.uuid4()), uuid.uuid4()
-    kw = dict(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=adj, idempotency_key=key,
-              reason="повтор запроса")
-    assert reverse_entry(**kw).pk == reverse_entry(**kw).pk
+    from security.world import as_user
+
+    from apps.adjustments import services as adjs
+
+    e = _post(company, ceo)
+    adj, r = _reverse(company, ceo, e)
+    with as_user(ceo):  # повторное утверждение — без новой проводки
+        again = adjs.approve_adjustment(company_id=company.pk, actor_id=ceo.pk, adjustment_id=adj.pk)
+    assert again.reversal_entry_id == r.pk
     assert JournalEntry.unscoped.filter(company=company).count() == 2
 
 
@@ -476,30 +514,35 @@ def test_reversal_of_foreign_company_entry_not_found(company, other_company, ceo
 
 # ---------------------------------------------------------------- периоды и fact_date (№37)
 
-JAN = (dt.date(2027, 1, 1), dt.date(2027, 1, 31))
+JAN = (dt.date(2026, 10, 1), dt.date(2026, 10, 31))
 
 
 @pytest.mark.django_db
 def test_closed_period_blocks_posting_and_reversal(company, ceo):
-    e = _post(company, ceo, entry_date=dt.date(2027, 1, 20))
+    e = _post(company, ceo, entry_date=dt.date(2026, 10, 20))
     with _as_ceo(company, ceo):
         period = close_period(company_id=company.pk, actor_id=ceo.pk, period_type="MONTH", start_date=JAN[0],
                               end_date=JAN[1])
     assert period.status == "CLOSED"
-    for day in (JAN[0], dt.date(2027, 1, 15), JAN[1]):
+    for day in (JAN[0], dt.date(2026, 10, 15), JAN[1]):
         with pytest.raises(lex.PeriodClosed):
             _post(company, ceo, entry_date=day)
-    with pytest.raises(lex.PeriodClosed):  # сторно датой закрытого периода тоже запрещено
+    with pytest.raises(lex.LedgerError):  # сторно датой закрытого периода тоже запрещено
         reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=e.pk, adjustment_id=uuid.uuid4(),
-                      idempotency_key=str(uuid.uuid4()), reason="в закрытом", entry_date=dt.date(2027, 1, 25))
-    _post(company, ceo, entry_date=dt.date(2027, 2, 1))  # соседние открытые периоды не затронуты
-    _post(company, ceo, entry_date=dt.date(2026, 12, 31))
+                      idempotency_key=str(uuid.uuid4()), reason="в закрытом", entry_date=dt.date(2026, 10, 25))
+    # штатное сторно операции закрытого периода проводится текущим днём; закрытый период не меняется
+    from apps.ledger.services import business_today
+
+    _, r = _reverse(company, ceo, e)
+    assert r.entry_date == business_today() and JournalEntry.unscoped.get(pk=e.pk).entry_date == dt.date(2026, 10, 20)
+    _post(company, ceo, entry_date=dt.date(2026, 11, 1))  # соседние открытые периоды не затронуты
+    _post(company, ceo, entry_date=dt.date(2026, 9, 30))
 
 
 @pytest.mark.django_db
 def test_fact_date_in_closed_period_goes_to_open_period_keeping_fact_date(company, ceo):
     """Решение №37: период fact_date закрыт → проводка в текущем открытом периоде, fact_date сохраняется."""
-    fact, today = dt.date(2027, 1, 20), dt.date(2027, 2, 3)
+    fact, today = dt.date(2026, 10, 20), dt.date(2026, 11, 3)
     assert selectors.posting_date_for(company.pk, fact, today=today) == fact
     with _as_ceo(company, ceo):
         close_period(company_id=company.pk, actor_id=ceo.pk, period_type="MONTH", start_date=JAN[0], end_date=JAN[1])
@@ -526,7 +569,7 @@ def test_only_ceo_closes_and_reopens_month(company, users, role):
         with pytest.raises(lex.LedgerError):
             reopen_period(company_id=company.pk, actor_id=user.pk, period_id=period.pk, reason="хочу")
     with pytest.raises(lex.PeriodClosed):
-        _post(company, ceo, entry_date=dt.date(2027, 1, 5))
+        _post(company, ceo, entry_date=dt.date(2026, 10, 5))
 
 
 @pytest.mark.django_db
@@ -541,7 +584,7 @@ def test_reopen_requires_reason_and_is_recorded(company, ceo):
                 reopen_period(company_id=company.pk, actor_id=ceo.pk, period_id=period.pk, reason=reason)
         period = reopen_period(company_id=company.pk, actor_id=ceo.pk, period_id=period.pk, reason="исправление акта")
     assert (period.status, period.reopen_reason, period.reopened_by_id) == ("REOPENED", "исправление акта", ceo.pk)
-    _post(company, ceo, entry_date=dt.date(2027, 1, 5))
+    _post(company, ceo, entry_date=dt.date(2026, 10, 5))
     actions = set(AuditEvent.objects.filter(company_id=company.pk).values_list("action", flat=True))
     assert {"ledger.period_closed", "ledger.period_reopened", "ledger.entry_posted"} <= actions
 

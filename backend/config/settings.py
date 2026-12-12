@@ -114,7 +114,12 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
-    SECURE_SSL_REDIRECT = True
+    # TLS завершает Nginx: он сам перенаправляет HTTP→HTTPS и передаёт X-Forwarded-Proto. Внутри сети
+    # контейнеров (порт backend наружу не публикуется) серверный рендеринг frontend и проверка живости
+    # обращаются к backend по http://backend:8000 — редирект там ломал бы /healthz и SSR.
+    # По умолчанию включено; в docker-compose.prod.yml отключается явно (DJANGO_SECURE_SSL_REDIRECT=0).
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # --- Сессии и второй фактор -------------------------------------------------------------------

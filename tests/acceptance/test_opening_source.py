@@ -216,11 +216,6 @@ def test_history_that_changes_total_balances_is_rolled_back_completely(flow, tmp
     assert state(flow)["mode"] == "PROVISIONAL" and picture(flow, rid) == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AUDIT_FINDINGS D-21: контроль замены сверяет остатки по коду счёта и валюте, "
-    "а не по каждому денежному счёту — перенос между счетами одного вида проходит",
-)
 def test_history_cannot_move_money_between_accounts_of_same_kind(flow, tmp_path):
     """Контроль обязан быть по каждому денежному счёту, а не только по коду счёта главной книги:
     история, перекладывающая 700 TJS с одного банковского счёта на другой, меняет остатки обоих счетов."""

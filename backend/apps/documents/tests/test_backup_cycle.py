@@ -144,6 +144,32 @@ def test_full_backup_encrypt_restore_cycle(tmp_path, settings):
         for stored, content in zip(files, (PDF, PNG), strict=True):
             assert (restored_docs / stored.storage_key).read_bytes() == content
 
+        # 4a. Права доступа после восстановления: роль приложения существует без обхода RLS, её права на
+        #     таблицы восстановлены, RLS действует (без контекста — ни строки; конфиденциальный файл — только CEO).
+        cfg = connection.settings_dict
+        with psycopg.connect(dbname=restored_db, user=cfg["USER"], password=cfg["PASSWORD"], host=cfg["HOST"],
+                             port=cfg["PORT"]) as conn:
+            app_role = settings.DB_APP_ROLE
+            assert conn.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = %s",
+                                [app_role]).fetchone() == (False, False)
+            not_forced = conn.execute(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
+                "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
+            ).fetchall()
+            assert not_forced == []
+            conn.execute(f'SET ROLE "{app_role}"')
+            assert conn.execute("SELECT count(*) FROM documents_stored_file").fetchone()[0] == 0
+            for role, visible in (("ACCOUNTANT", 1), ("CEO", 2)):
+                conn.execute("SELECT set_config('app.company_id', %s, true), set_config('app.role', %s, true)",
+                             [str(company.pk), role])
+                assert conn.execute("SELECT count(*) FROM documents_stored_file").fetchone()[0] == visible, role
+            for sql in ("DELETE FROM audit_event", "UPDATE audit_event SET action = 'x'"):
+                with pytest.raises(psycopg.Error):
+                    with conn.transaction():
+                        conn.execute(sql)
+            conn.rollback()
+
         # 5. Сверка восстановленной копии командой verify_restore (в отдельном процессе, на новой базе):
         #    sha256 каждого файла = запись в базе, цепочка аудита цела, журнал согласован с якорем из копии.
         restored_anchor = tmp_path / "restored-anchor.json"
@@ -168,7 +194,6 @@ def test_full_backup_encrypt_restore_cycle(tmp_path, settings):
         assert "sha256 не совпадает" in bad.stderr and "stray.bin" in bad.stderr
         victim.write_bytes(PDF)
         (restored_docs / "stray.bin").unlink()
-        cfg = connection.settings_dict
         with psycopg.connect(dbname=restored_db, user=cfg["USER"], password=cfg["PASSWORD"], host=cfg["HOST"],
                              port=cfg["PORT"], autocommit=True) as conn:
             conn.execute("ALTER TABLE audit_event DISABLE TRIGGER USER")

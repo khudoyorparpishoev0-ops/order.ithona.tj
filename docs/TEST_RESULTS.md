@@ -98,3 +98,18 @@
 - Остаются красными 2 теста экспорта PDF (CASHIER, ACCOUNTANT): нет зависимости `pypdf`. Это заявка на зависимость, не ослабление; PDF-канал конфиденциальности не проверен.
 - Мобильные браузеры против настоящего backend (БД `fin_e2e_a05`, iPhone 13 / Pixel 7 / iPad, эмуляция на Chromium; WebKit в среде нет): `mobile-real: 14 passed, 0 failed`.
 - Strict xfail: 17 известных (D-12, D-20, D-21, D-23 ×10, D-25, D-27 ×3) + новый D-28 (блокирует пилот).
+
+## Прогон AGENT-05, 12–13.12.2026 — ночная приёмка (база: интеграционная ветка 50d9105 + изменения AGENT-05)
+
+| Проверка | Результат (реальный вывод) |
+|---|---|
+| `pytest -q -n 2 ../tests` (обычный режим), итог | **1909 passed, 3 skipped, 10 xfailed** in 972.37s |
+| то же до слияния D-21/D-33 и до вердикта по D-23 | 1822 passed, 3 skipped, 17 xfailed |
+| новые тесты в режимах обычный / `TEST_AS_APP_ROLE=1` / `=2` | D-21/D-28/D-33 и резервы: 45 passed (обычный), 45 passed (строгий); подотчёт «только свой» + матрица: 56 passed / 56 passed |
+| `apps/importer` | 16 passed |
+| `tests/e2e/mobile-real.sh` (настоящий backend; Chromium с профилями iPhone 13, Pixel 7, iPad gen 7, Galaxy Tab S4, Desktop Chrome) | **25 passed, 0 failed** (под параллельной нагрузкой полного прогона 1 раз: 23/2 — таймаут входа на iPad, без нагрузки не повторился) |
+| frontend: vitest / Playwright mock / e2e-real | 108 passed / 74 passed / 61 passed, 0 failed |
+| ruff (конфигурация backend), makemigrations --check | All checks passed / No changes detected |
+
+Эмуляция в Chromium **не является проверкой Safari и реальных устройств** (О-03, отдельная задача приёмки).
+Коммит: 6462e1e.

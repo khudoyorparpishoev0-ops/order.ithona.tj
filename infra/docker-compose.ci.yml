@@ -1,0 +1,13 @@
+# Только для GitHub CI (infra/ci/containers_smoke.sh). Не для сервера.
+# Первая загрузка баз ClamAV занимает минуты: приложение стартует, не дожидаясь готовности clamd,
+# а антивирус проверяется отдельным шагом (тестовая строка EICAR через сканер приложения).
+services:
+  backend:
+    depends_on:
+      clamav: {condition: service_started}
+  worker:
+    depends_on:
+      clamav: {condition: service_started}
+  beat:
+    depends_on:
+      clamav: {condition: service_started}

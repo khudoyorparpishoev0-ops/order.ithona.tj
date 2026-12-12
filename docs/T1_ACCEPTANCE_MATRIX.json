@@ -1,7 +1,7 @@
 {
  "generated": "2026-12-12",
  "by": "AGENT-05",
- "base_commit": "2a8aa2b",
+ "base_commit": "6462e1e",
  "tasks": [
   {
    "id": "A1-01",
@@ -145,7 +145,7 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_requests_*.py, test_d28_independent.py, test_coordinator_fixes.py",
    "commit": "d76e729",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-28 принят независимо 12.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-28 и D-33 приняты независимо 13.12.2026"
   },
   {
    "id": "R-02",
@@ -217,7 +217,7 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_opening_source.py",
    "commit": "d3c193b",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-21 открыт — закрыть до импорта истории 2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-21 исправлен (5f82155) и принят 13.12.2026"
   },
   {
    "id": "A3-01",
@@ -228,7 +228,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "tests/security/test_confidentiality_a03.py; AUDIT_FINDINGS §4.1",
-   "commit": "2a8aa2b",
+   "commit": "6462e1e",
    "limitations": "Принято по §4.1 (независимая приёмка counterparties) и полному прогону"
   },
   {
@@ -240,7 +240,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1; tests/financial/test_budget_control_independent.py",
-   "commit": "2a8aa2b",
+   "commit": "6462e1e",
    "limitations": "D-07 (низкая) — статусные команды не сохраняют ключ идемпотентности"
   },
   {
@@ -252,7 +252,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "tests/financial/test_budget_control_independent.py, tests/acceptance/test_budget_occupancy.py",
-   "commit": "2a8aa2b",
+   "commit": "6462e1e",
    "limitations": "Формула занятости — решение №28"
   },
   {
@@ -276,7 +276,7 @@
    "verified_by_orchestrator": true,
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1 (expenses)",
-   "commit": "2a8aa2b",
+   "commit": "6462e1e",
    "limitations": "Только категории; бюджет администрации — T2"
   },
   {
@@ -360,7 +360,7 @@
    "verified_by_orchestrator": false,
    "accepted_independently": false,
    "tests": "—",
-   "commit": "2a8aa2b",
+   "commit": "6462e1e",
    "limitations": "Заблокировано: нет утверждённого дизайна"
   },
   {

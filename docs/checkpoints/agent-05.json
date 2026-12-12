@@ -2,8 +2,8 @@
   "agent": "AGENT-05",
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
-  "current_task": "итоговый прогон ../tests после вердикта по D-23",
-  "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer",
+  "current_task": null,
+  "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer; D-21 и D-33 приняты; строки матрицы прав admin-budget и fixed-assets",
   "remaining": [
     "реальный Safari / iOS и реальные Android-устройства (О-03)",
     "антивирус ClamAV на сервере (О-01)",
@@ -21,10 +21,12 @@
     "docs/AUDIT_FINDINGS.md",
     "docs/T1_ACCEPTANCE_MATRIX.json",
     "docs/TEST_RESULTS.md",
-    "docs/checkpoints/agent-05.json"
+    "docs/checkpoints/agent-05.json",
+    "docs/IMPORT_GUIDE.md",
+    "tests/acceptance/test_agent02_d28_attacks.py (принят как есть)"
   ],
   "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
-  "test_results": "12.12.2026 03:15: 670 passed, 3 skipped, 60 xfailed in 1029.93s (pytest -q ../tests); совместно с backend -n 4: 956 passed, 3 skipped, 60 xfailed; 5 из 72 сценариев пройдено на уровне backend",
+  "test_results": "13.12.2026: ../tests 1909 passed, 3 skipped, 10 xfailed; mobile-real 25/0; vitest 108; mock e2e 74; e2e-real 61/0; importer 16",
   "errors_found": [
     "D-02 identity_user и core_company без RLS",
     "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
@@ -50,7 +52,7 @@
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "после итогового прогона — запись результатов в TEST_RESULTS.md, коммит, push",
+  "next_action": "ожидать проверки задач AGENT-05 координатором; Safari/реальные устройства и ClamAV — на сервере",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-12T19:44:35+00:00",
- "integration_head": "f18b849",
+ "generated": "2026-12-12T20:09:34+00:00",
+ "integration_head": "d7a91f2",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "948e16a",
-   "head_subject": "ruff: line length in db_schema_doc",
-   "ahead_of_integration": "4",
+   "head": "9d88af8",
+   "head_subject": "containers smoke: avoid pipefail false negatives (captured output); print celery ping",
+   "ahead_of_integration": "5",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
@@ -82,31 +82,30 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "41697d8",
-   "head_subject": "STAGE 1 acceptance report; status, agents, risks, handover, next actions, roadmap, docs archive",
+   "head": "5f82155",
+   "head_subject": "AGENT-02 wave 9: D-21 per-object opening-switch check, D-28 attack tests (+D-33 strict xfail), USD receivable FX tests, ledger invariant properties",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
-    "updated": "2026-12-12",
+    "updated": "2026-12-13",
     "current_task": null,
-    "last_completed_task": "Волна 7: API чтения книги и селекторы для reports, extra_credit_lines, строгий режим тестов, явный is_confidential в post_entry и казначействе, проверка проводок payroll/receivables",
+    "last_completed_task": "Волна 9: адресная проверка инвариантов книги (hypothesis), исправление D-21, атакующие тесты D-28 (+находка D-33), курсовые разницы USD сквозь receivables, поиск float",
     "remaining_tasks": [
+     "D-33 (предложение номера): исправление в requests._mirror_reserve — владелец AGENT-03",
      "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
-     "Фоновая загрузка курса НБТ (каркас есть, сеть и расписание не подключены)",
-     "D-12, D-18 — вопросы директору, варианты в LEDGER_IMPLEMENTATION_NOTES §10.8"
+     "Реальная загрузка курсов НБТ — проверена только на заглушке (сайт недоступен из среды)",
+     "D-12, D-18 — вопросы директору"
     ],
     "changed_files": [
-     "backend/apps/treasury/services.py",
-     "backend/apps/treasury/fx.py",
-     "backend/apps/treasury/tasks.py",
-     "backend/apps/treasury/schedule.py",
-     "backend/apps/ledger/operation_types.py",
-     "backend/apps/treasury/tests/test_treasury.py",
-     "backend/apps/treasury/tests/test_fx_and_hooks.py",
-     "docs/ACCOUNTING_RULES.md",
-     "docs/FINANCIAL_MODEL.md",
-     "docs/LEDGER_IMPLEMENTATION_NOTES.md"
+     "backend/apps/ledger/services.py",
+     "backend/apps/ledger/tests/test_opening.py",
+     "backend/apps/ledger/tests/test_invariants_agent02.py",
+     "backend/apps/treasury/tests/test_fx_receivables_agent02.py",
+     "tests/acceptance/test_agent02_d28_attacks.py (новый файл в каталоге AGENT-05)",
+     "tests/acceptance/test_opening_source.py (снят strict xfail D-21 — файл AGENT-05, согласует координатор)",
+     "docs/LEDGER_IMPLEMENTATION_NOTES.md",
+     "docs/checkpoints/agent-02.json"
     ],
     "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
     "test_results": {
@@ -138,7 +137,7 @@
      "AGENT-03 receivables/payroll",
      "AGENT-01 Celery beat"
     ],
-    "next_action": "Ждать директив координатора",
+    "next_action": "Координатор: принять D-21, назначить номер находке D-33 и передать AGENT-03; AGENT-05 — независимо проверить D-21",
     "last_completed": "Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM",
     "remaining": [
      "Подключить BEAT_SCHEDULE treasury в настройки Celery (AGENT-01)",
@@ -335,25 +334,32 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "41697d8",
-   "head_subject": "STAGE 1 acceptance report; status, agents, risks, handover, next actions, roadmap, docs archive",
-   "ahead_of_integration": "0",
+   "head": "6462e1e",
+   "head_subject": "AGENT-05: D-23 verdict (accountable lists are own-only per RBAC_MATRIX), D-32 accepted, T1 acceptance matrix 27/35, unified defect register, checkpoint",
+   "ahead_of_integration": "3",
    "checkpoint": {
     "agent": "AGENT-05",
-    "updated": "2026-12-12",
+    "updated": "2026-12-13",
     "branch": "agent/05-ai-audit-qa",
-    "current_task": null,
-    "last_completed": "повторная независимая приёмка: D-19/22/24/26, payroll/loans/recurring, №82–84, конфиденциальность всех каналов, мобильные e2e",
+    "current_task": "итоговый прогон ../tests после вердикта по D-23",
+    "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer",
     "remaining": [
-     "полный ../tests после исправлений",
-     "PDF-экспорт после установки pypdf",
-     "WebKit-прогон на реальном Safari"
+     "реальный Safari / iOS и реальные Android-устройства (О-03)",
+     "антивирус ClamAV на сервере (О-01)",
+     "importer: применение пакета через ledger_opening_source после исправления D-21 (AGENT-02) и разрешения директора; загрузка PDF/изображений (OCR — T3)",
+     "независимая проверка задач AGENT-05 координатором"
     ],
     "changed_files": [
-     "tests/**",
-     "docs/TEST_RESULTS.md",
-     "docs/TEST_PLAN.md",
+     "tests/acceptance/test_d28_independent.py",
+     "tests/security/test_confidentiality_oracles.py",
+     "tests/security/test_ceo_recovery_independent.py",
+     "tests/security/test_accountable_only_own_rows.py",
+     "tests/security/rbac_matrix.py",
+     "tests/e2e/mobile-real.mjs",
+     "backend/apps/importer/**",
      "docs/AUDIT_FINDINGS.md",
+     "docs/T1_ACCEPTANCE_MATRIX.json",
+     "docs/TEST_RESULTS.md",
      "docs/checkpoints/agent-05.json"
     ],
     "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
@@ -380,10 +386,10 @@
      "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
     ],
     "dependencies": [
-     "ORCHESTRATOR: add pypdf",
-     "AGENT-02/03: fix D-28"
+     "D-21 — AGENT-02",
+     "D-12, D-18, D-20, D-25, D-27 — решения директора"
     ],
-    "next_action": "после исправления D-28 и установки pypdf — полный ../tests во всех режимах",
+    "next_action": "после итогового прогона — запись результатов в TEST_RESULTS.md, коммит, push",
     "tests": {
      "backend_normal": "737 passed, 3 skipped",
      "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

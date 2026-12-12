@@ -147,3 +147,37 @@ def test_d28_random_sequences_keep_reserve_invariant(flow, seed):
                     continue  # сторно возврата может быть запрещено правилом (например, отток > оплачено)
         done.append(op)
         _check(flow, rid, f"seed={seed} step={step} ops={done}")
+
+
+@pytest.mark.parametrize("seed", [11, 12, 13])
+def test_d33_random_sequences_after_close_and_reopen(flow, seed):
+    """D-33: после закрытия и повторного открытия резерв по-прежнему = max(0, утверждено − отток) при любых
+    последующих оплатах, возвратах и сторно (резерв повторного открытия создаётся на меньшую сумму)."""
+    rng = random.Random(seed)
+    rid = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
+    flow.pay(rid, "120.00")
+    doc = flow.register_doc(rid, "120.00", who="ACCOUNTANT")
+    flow.verify(rid, doc["id"] if "id" in doc else doc["document"]["id"])
+    flow.ok("CEO", "POST", f"/payment-requests/{rid}/close", {"reason": "QA: закрытие"})
+    assert flow.reserved(rid) == D("0.00")
+    flow.ok("CEO", "POST", f"/payment-requests/{rid}/reopen", {"reason": "QA: повторное открытие"})
+    _check(flow, rid, "после повторного открытия")
+    for step in range(6):
+        op = rng.choice(("pay", "refund", "storno_pay", "storno_pay", "storno_ref"))
+        spent = _spent(flow, rid)
+        if op == "pay":
+            _pay(flow, rid, D(rng.choice(("30.00", "90.00", "200.00"))))
+        elif op == "refund" and spent > 0:
+            _refund(flow, rid, min(spent, D(rng.choice(("10.00", "50.00")))))
+        elif op == "storno_pay":
+            live = _active(_ops(flow, rid, "payments"))
+            if live:
+                _storno(flow, rid, "PAYMENT", rng.choice(live)["id"])
+        elif op == "storno_ref":
+            live = _active(_ops(flow, rid, "supplier-refunds"))
+            if live:
+                try:
+                    _storno(flow, rid, "REFUND", rng.choice(live)["id"])
+                except AssertionError:
+                    continue
+        _check(flow, rid, f"seed={seed} step={step} op={op}")

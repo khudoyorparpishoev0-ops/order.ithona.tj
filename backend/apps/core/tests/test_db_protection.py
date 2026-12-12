@@ -63,3 +63,21 @@ def test_app_role_mode_requests_run_with_app_session_user(anon_client, company, 
     with connection.cursor() as cur:  # вне запроса тест снова владелец
         cur.execute("SELECT session_user")
         assert cur.fetchone()[0] != "fin_app"
+
+
+@pytest.mark.skipif(os.environ.get("TEST_AS_APP_ROLE") != "2", reason="только в строгом режиме TEST_AS_APP_ROLE=2")
+@pytest.mark.django_db
+def test_strict_mode_runs_test_body_as_app_role_with_company_context(company):
+    """Строгий режим: тело теста — пользователь сеанса fin_app без обхода RLS, в контексте своей компании."""
+    from apps.core.models import CompanySettings
+
+    with connection.cursor() as cur:
+        cur.execute("SELECT session_user, current_setting('is_superuser'), "
+                    "(SELECT rolbypassrls FROM pg_roles WHERE rolname = session_user), "
+                    "current_setting('app.company_id', true)")
+        assert cur.fetchone() == ("fin_app", "off", False, str(company.pk))
+        # Чужая компания закрыта RLS и для прямого SQL из тела теста.
+        with pytest.raises(DatabaseError), transaction.atomic():
+            cur.execute("INSERT INTO core_company_settings (id, company_id) "
+                        "VALUES (gen_random_uuid(), gen_random_uuid())")
+    assert CompanySettings.unscoped.count() == 1

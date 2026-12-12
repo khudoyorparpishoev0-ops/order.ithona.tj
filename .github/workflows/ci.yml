@@ -34,6 +34,12 @@ jobs:
       - run: uv run pytest -q
         env:
           TEST_AS_APP_ROLE: "1"
+      # Строгий режим: под fin_app идёт всё тело теста. Пока не зелёный (тесты, проверяющие поведение
+      # владельца, DDL и подготовку данных чужой компании в теле теста) — шаг информационный.
+      - run: uv run pytest -q
+        continue-on-error: true
+        env:
+          TEST_AS_APP_ROLE: "2"
   security:
     runs-on: ubuntu-latest
     steps:

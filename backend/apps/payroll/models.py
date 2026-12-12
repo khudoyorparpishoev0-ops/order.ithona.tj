@@ -135,6 +135,8 @@ class PayrollSheet(CompanyScopedModel):
     deduction_entry = models.ForeignKey("ledger.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
     offset_entry = models.ForeignKey("ledger.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
     budget_overrun = models.BooleanField(default=False)
+    # Номер круга начисления: растёт при отмене начисления корректировкой, входит в ключи проводок.
+    accrual_round = models.PositiveIntegerField(default=0)
     is_confidential = models.BooleanField(default=False)
     idempotency_key = models.CharField(max_length=128)
 
@@ -257,3 +259,52 @@ class PayrollPayout(CompanyScopedModel):
             models.UniqueConstraint(fields=["company", "batch_key", "line"], name="payroll_payout_idem_unique"),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="payroll_payout_positive"),
         ]
+
+
+class PayrollPayoutReversal(CompanyScopedModel):
+    """Сторно выплаты по утверждённой корректировке. Сама выплата неизменяема; строка фиксирует её отмену."""
+
+    payout = models.OneToOneField(PayrollPayout, on_delete=models.PROTECT, related_name="reversal")
+    reversal_entry = models.ForeignKey("ledger.JournalEntry", on_delete=models.PROTECT, related_name="+")
+    adjustment_id = models.UUIDField()
+    reason = models.TextField()
+    reversed_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    is_confidential = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_payout_reversal"
+
+
+class PayrollAccrualReversal(CompanyScopedModel):
+    """Отмена начисления ведомости по утверждённой корректировке: сторно начисления, премий, удержаний и зачёта
+    авансов одной транзакцией; ведомость возвращается в черновик."""
+
+    sheet = models.ForeignKey(PayrollSheet, on_delete=models.PROTECT, related_name="accrual_reversals")
+    accrual_round = models.PositiveIntegerField()
+    adjustment_id = models.UUIDField()
+    reason = models.TextField()
+    reversed_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    is_confidential = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_accrual_reversal"
+        constraints = [models.UniqueConstraint(fields=["sheet", "accrual_round"],
+                                               name="payroll_accrual_reversal_round_unique")]
+
+
+class TimesheetImport(CompanyScopedModel):
+    """Импорт табеля из Excel: один файл (по содержимому) — один табель; повторная загрузка не создаёт дубль."""
+
+    timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name="imports")
+    file_sha256 = models.CharField(max_length=64)
+    file_name = models.CharField(max_length=255, blank=True)
+    rows = models.PositiveIntegerField()
+    imported_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_timesheet_import"
+        constraints = [models.UniqueConstraint(fields=["company", "file_sha256"],
+                                               name="payroll_ts_import_file_unique")]

@@ -12,6 +12,11 @@ def project_lookup():
     return Project.objects.filter(status__in=OPEN_FOR_REQUESTS).order_by("name").values("id", "name")
 
 
+def project_codes():
+    """Коды открытых проектов для сопоставления при импорте (табель из Excel): только id и код."""
+    return Project.objects.filter(status__in=OPEN_FOR_REQUESTS).values("id", "code")
+
+
 def get_project(project_id):
     return Project.objects.filter(pk=project_id).first()
 

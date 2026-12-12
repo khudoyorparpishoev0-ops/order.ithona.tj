@@ -1,8 +1,8 @@
+
 """Чтение зарплаты. Видимость: CEO — всё; бухгалтер — неконфиденциальное; главный инженер — ФИО
 производственных сотрудников и свои табели; остальным ролям модуль не существует."""
+from collections import defaultdict
 from decimal import Decimal
-
-from django.db.models import Sum
 
 from apps.core.context import current_role, current_user_id
 
@@ -73,12 +73,27 @@ def labor_occupancy(project_id, budget_item, exclude_request_id=None) -> Decimal
     """Занятость статьи LABOR начисленной зарплатой (ведомость утверждена)."""
     if budget_item != "LABOR":
         return ZERO
-    total = PayrollLineProject.unscoped.filter(project_id=project_id, line__sheet__status__in=ACCRUED).aggregate(
-        s=Sum("amount"))["s"]
-    return total or ZERO
+    from apps.payroll.services import _split  # та же разбивка, что в проводке начисления (с премией)
+
+    total = ZERO
+    line_ids = PayrollLineProject.unscoped.filter(
+        project_id=project_id, line__sheet__status__in=ACCRUED).values_list("line_id", flat=True)
+    by_line = defaultdict(list)
+    for row in PayrollLineProject.unscoped.filter(line_id__in=list(line_ids)).select_related("line").order_by("id"):
+        by_line[row.line_id].append(row)
+    for rows in by_line.values():
+        line = rows[0].line
+        for pid, part in _split(line.accrued + line.bonus, [(r.project_id, r.amount) for r in rows]):
+            if pid == project_id:
+                total += part
+    return total
 
 
 def reversal_guard(entry):
-    if (entry.source_type or "") in SOURCE_TYPES:
-        return "Проводки зарплаты общим сторно не исправляются: исправление зарплаты пока не реализовано"
-    return None
+    """Выплата и начисление сторнируются корректировкой вместе с пересчётом ведомости (обработчик владельца);
+    остальные проводки зарплаты отдельно не сторнируются."""
+    if (entry.source_type or "") not in SOURCE_TYPES:
+        return None
+    from . import services
+
+    return services.reversal_block_reason(entry)

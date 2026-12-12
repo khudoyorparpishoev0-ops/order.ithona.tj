@@ -7,6 +7,8 @@ urlpatterns = [
     path("employees/<uuid:pk>", views.EmployeeDetailView.as_view()),
     path("employees/<uuid:pk>/rates", views.RatesView.as_view()),
     path("timesheets", views.TimesheetsView.as_view()),
+    path("timesheets/import", views.TimesheetImportView.as_view()),
+    path("timesheets/import-template", views.TimesheetTemplateView.as_view()),
     path("timesheets/<uuid:pk>", views.TimesheetDetailView.as_view()),
     path("timesheets/<uuid:pk>/submit", views.TimesheetActionView.as_view(), {"action": "submit"}),
     path("timesheets/<uuid:pk>/return", views.TimesheetActionView.as_view(), {"action": "return"}),
@@ -18,6 +20,7 @@ urlpatterns = [
     path("payroll-sheets/<uuid:pk>/approve", views.SheetActionView.as_view(), {"action": "approve"}),
     path("payroll-sheets/<uuid:pk>/return", views.SheetActionView.as_view(), {"action": "return"}),
     path("payroll-sheets/<uuid:pk>/payouts", views.PayoutsView.as_view()),
+    path("payroll-sheets/<uuid:pk>/corrections", views.CorrectionsView.as_view()),
     path("salary-advances", views.AdvancesView.as_view()),
     path("payroll/debts", views.DebtsView.as_view()),
 ]

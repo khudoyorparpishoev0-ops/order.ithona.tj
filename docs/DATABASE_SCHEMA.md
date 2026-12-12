@@ -574,7 +574,7 @@ erDiagram
 
 Для каждой таблицы: назначение, связи (внешние ключи), ограничения (UNIQUE/CHECK/EXCLUDE), индексы, изоляция (RLS, FORCE, политики), права роли приложения, триггеры защиты. «Права `fin_app`: … DELETE» у журнальных таблиц не означает возможность удаления: проведённые записи защищены триггерами (`*_guard`, `*_immutable`) и запретом TRUNCATE (тест `test_db_protection.py`).
 
-Всего таблиц: **87**.
+Всего таблиц: **89**.
 
 #### `accountable_issue`
 
@@ -795,6 +795,26 @@ erDiagram
 - Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 - Триггеры: `documents_stored_file_guard`
+
+#### `expenses_admin_budget`
+
+- Назначение: Версия административного бюджета на год (TJS): план по категориям ADMINISTRATIVE и месяцам. Проводок не создаёт. Действует ровно одна утверждённая версия на год; утверждает только CEO. Видит только CEO (RBAC_MATRIX §3: «Бюджеты проектов и административный бюджет» — CEO).
+- Модель: `expenses.AdminBudget`
+- Связи: `approved_by_id` → `identity_user`, `company_id` → `core_company`
+- Ограничения: CHECK `CHECK (((year >= 2026) AND (year <= 2100)))`; CHECK `CHECK ((version >= 0))`; CHECK `CHECK ((year >= 0))`; CHECK `CHECK (is_confidential)`; UNIQUE `UNIQUE (company_id, year, version)`
+- Индексы: 7 (`admin_budget_idem_unique`, `admin_budget_one_approved_per_year`, `admin_budget_one_draft_per_year`, `admin_budget_version_unique`, `expenses_admin_budget_approved_by_id_58a398cd`, `expenses_admin_budget_company_id_7a1d7a1a`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `expenses_admin_budget_line`
+
+- Назначение: —
+- Модель: `expenses.AdminBudgetLine`
+- Связи: `budget_id` → `expenses_admin_budget`, `category_id` → `expenses_category`, `company_id` → `core_company`
+- Ограничения: CHECK `CHECK (((month >= 1) AND (month <= 12)))`; CHECK `CHECK ((amount >= (0)::numeric))`; CHECK `CHECK ((month >= 0))`; CHECK `CHECK (is_confidential)`; UNIQUE `UNIQUE (budget_id, category_id, month)`
+- Индексы: 5 (`admin_budget_line_unique`, `expenses_admin_budget_line_budget_id_97280233`, `expenses_admin_budget_line_category_id_e4d11f5a`, `expenses_admin_budget_line_company_id_ca8dbe28`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 
 #### `expenses_category`
 

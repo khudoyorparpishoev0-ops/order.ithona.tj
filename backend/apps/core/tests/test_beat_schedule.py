@@ -6,6 +6,7 @@ def test_recurring_schedule_is_connected():
     entry = settings.CELERY_BEAT_SCHEDULE["recurring-generate-due-requests"]
     assert entry["task"] == "apps.recurring.tasks.generate_due_requests"
     assert settings.CELERY_TIMEZONE == "Asia/Dushanbe"
+    assert settings.CELERY_BEAT_SCHEDULE["treasury-load-nbt-rates"]["task"] == "apps.treasury.tasks.load_nbt_rates"
 
 
 import pytest  # noqa: E402

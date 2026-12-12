@@ -2,12 +2,14 @@
  "agent": "AGENT-03",
  "branch": "agent/03-business-finance",
  "updated": "2026-12-12",
- "last_completed": "Пакет 5, часть А: сторно возврата поставщика через /corrections и /adjustments; тест оплаты из подотчёта; тест RLS на id счетов 1005/1010 в подотчёте",
- "current_task": "Пакет 5, часть Б: A3-04 payables, затем A3-06 payroll",
+ "last_completed": "A3-04 payables: карточка поставщика, накладные, задолженность, просрочка (чтение по единому механизму заявок); T-26, T-27",
+ "current_task": "A3-06 payroll",
  "changed_paths": [
-  "backend/apps/requests/",
   "backend/apps/accountable/",
+  "backend/apps/payables/",
   "backend/apps/receivables/",
+  "backend/apps/requests/",
+  "docs/BUSINESS_FINANCE_T2_NOTES.md",
   "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
   "docs/checkpoints/agent-03.json"
  ],
@@ -38,13 +40,13 @@
   "уведомления CEO (модуля notifications нет) — пишутся события аудита",
   "модули T2: payables, loans, payroll, recurring, director, catalog"
  ],
- "next_action": "Добавить backend/apps/payables (чтение по единому механизму заявок), тесты T-26/T-27, полный прогон",
- "last_completed_task": "Пакет 5, часть А",
+ "next_action": "Добавить backend/apps/payroll, миграции, тесты T-23/T-24, полный прогон",
+ "last_completed_task": "A3-04 payables",
  "remaining_tasks": [
   "Подключить before_entry_reversal/after_entry_reversal к хуку AGENT-02 и снять общую защиту",
   "Перейти на documents.selectors после поставки AGENT-01",
   "Модули T2"
  ],
- "test_results": "Полный прогон backend на части А: 550 passed, 1 skipped in 443.44s; ruff: All checks passed!; makemigrations --check: No changes detected",
+ "test_results": "Полный прогон backend с payables: 555 passed, 1 skipped in 503.20s; ruff: All checks passed!; makemigrations --check: No changes detected",
  "updated_at": "2026-12-12"
 }

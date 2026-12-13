@@ -1,72 +1,67 @@
 {
-  "agent": "AGENT-04",
-  "branch": "agent/04-frontend",
-  "updated": "2026-12-13",
-  "current_task": "STAGE 2: подготовка интеграции Concept A (ждёт файлов Designer и утверждения директора)",
-  "last_completed": "STAGE 2: DESIGN_INTEGRATION_DIFF, CONCEPT_A_INTEGRATION_PLAN, DEVICE_ACCEPTANCE_SCENARIO, независимая проверка A5-09a, запрет браузерных хранилищ",
-  "remaining": [
-    "сверка карт после получения V1.3/CP3 (tools/diff_ui_maps.py)",
-    "исправить столбец API /dashboard/* в UI_PAGE_MAP.md",
-    "пакеты 1–10 Concept A после утверждения дизайна"
-  ],
-  "changed_files": [
-    "docs/DESIGN_INTEGRATION_DIFF.md",
-    "docs/CONCEPT_A_INTEGRATION_PLAN.md",
-    "docs/DEVICE_ACCEPTANCE_SCENARIO.md",
-    "docs/INDEPENDENT_REVIEW_A5_09a.md",
-    "docs/ui_map_ids.json",
-    "tools/diff_ui_maps.py",
-    "frontend/.eslintrc.json",
-    "frontend/tests/unit/no-browser-storage.test.ts"
-  ],
-  "commits": [
-    "<итоговый коммит — см. git log ветки agent/04-frontend>",
-    "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
-    "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
-    "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
-  ],
-  "counts": {
-    "pages": 130,
-    "modals": 46,
-    "T1": 79,
-    "T2": 43,
-    "T3": 8
-  },
-  "test_results": {
-    "lint": "0 ошибок",
-    "tsc": "0",
-    "vitest": "110 passed",
-    "playwright_mock": "78 passed, 1 failed (reports.spec.ts под нагрузкой; отдельно 5/5 passed — нестабильный)",
-    "mobile_real": "25 passed, 0 failed; мутация access.ts → 15 failed, откачена"
-  },
-  "known_issues": [
-    "Таджикские названия — рабочий перевод, глоссарий не утверждён",
-    "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
-    "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
-    "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
-    "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
-    "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
-    "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
-    "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
-    "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
-    "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
-  ],
-  "dependencies": [
-    "файлы Designer V1.3/CP3 не получены",
-    "утверждение дизайна (№19, №52)",
-    "реальные устройства"
-  ],
-  "next_action": "получить карту Designer → запустить tools/diff_ui_maps.py",
-  "tests": {
-    "tsc": "ok",
-    "lint": "ok",
-    "build": "ok",
-    "vitest": "108 passed",
-    "playwright_mock": "79 passed",
-    "e2e_real": "62 passed, 0 failed"
-  },
-  "errors": [
-    "reports.spec.ts нестабилен при полном прогоне"
-  ],
-  "worktree": "/home/user/wt/a04"
+ "agent": "AGENT-04",
+ "branch": "agent/04-frontend",
+ "updated": "2026-12-13",
+ "current_task": "STAGE 2 COMPLETION §9–§12 done",
+ "last_completed": "diff_ui_maps --designer (safe kit mode); UI_PAGE_MAP P-010…P-014 real APIs; DESIGN_INTEGRATION_DIFF v0.2; CONCEPT_A_PARALLEL_PLAN.md",
+ "remaining": [
+  "сверка карт после получения V1.3/CP3 (tools/diff_ui_maps.py)",
+  "исправить столбец API /dashboard/* в UI_PAGE_MAP.md",
+  "пакеты 1–10 Concept A после утверждения дизайна"
+ ],
+ "changed_files": [
+  "tools/diff_ui_maps.py",
+  "docs/UI_PAGE_MAP.md",
+  "docs/ui_map_ids.json",
+  "docs/DESIGN_INTEGRATION_DIFF.md",
+  "docs/CONCEPT_A_PARALLEL_PLAN.md"
+ ],
+ "commits": [
+  "<итоговый коммит — см. git log ветки agent/04-frontend>",
+  "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
+  "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
+  "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
+ ],
+ "counts": {
+  "pages": 130,
+  "modals": 46,
+  "T1": 79,
+  "T2": 43,
+  "T3": 8
+ },
+ "test_results": "lint: No ESLint warnings or errors; vitest 110 passed (11 files); UI_MAP_IDS_OK; UI_PAGE_MAP_COUNTS_OK; synthetic kit: good zip diffed, ../ path rejected, embedded script not executed",
+ "known_issues": [
+  "Таджикские названия — рабочий перевод, глоссарий не утверждён",
+  "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
+  "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
+  "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
+  "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
+  "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
+  "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
+  "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
+  "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
+  "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
+ ],
+ "dependencies": [
+  "файлы Designer V1.3/CP3 не получены",
+  "утверждение дизайна (№19, №52)",
+  "реальные устройства"
+ ],
+ "next_action": "run diff_ui_maps --designer on received kit",
+ "tests": {
+  "tsc": "ok",
+  "lint": "ok",
+  "build": "ok",
+  "vitest": "108 passed",
+  "playwright_mock": "79 passed",
+  "e2e_real": "62 passed, 0 failed"
+ },
+ "errors": [
+  "reports.spec.ts нестабилен при полном прогоне"
+ ],
+ "worktree": "/home/user/wt/a04",
+ "blockers": [
+  "Designer CP4/V1.4, CP5/V1.5 files not received",
+  "API_SPECIFICATION.md still lists /dashboard/* (owner doc)"
+ ]
 }

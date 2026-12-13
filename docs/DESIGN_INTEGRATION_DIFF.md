@@ -1,23 +1,32 @@
 # Сверка карты страниц Claude Code и Claude Designer (DESIGN_INTEGRATION_DIFF)
 
-Версия 0.1 от 13.12.2026. Владелец — AGENT-04.
+Версия 0.2 от 13.12.2026. Владелец — AGENT-04.
 
 ## 0. Статус
 
-**Файлы Designer не получены.** `IT-HONA_FINANCE_2027_DESIGN_HANDOFF_V1.3.zip` и
-`IT-HONA_FINANCE_2027_DESIGN_REPORT_CP3.md` в среде разработки отсутствуют: координатор искал их по всей файловой
-системе. Поэтому:
+**Файлы Designer не получены.** Последняя контрольная точка Designer по сообщению директора — **CP4 (V1.4)**, следующая — CP5 (V1.5);
+ни один из комплектов (V1.3, V1.4, V1.5) и ни один отчёт CP3/CP4 в среде разработки нет. Поэтому:
 
-- построчная сверка **не выполнена**;
-- ниже — метод, готовый инструмент и известные по сообщению директора расхождения итогов;
-- какие именно страницы и окна расходятся, станет известно только после получения файлов.
+- дизайн **не проанализирован**, построчная сверка по ID **не выполнена**;
+- итоги CP4 (130 страниц, 55 модальных окон) известны **только со слов директора**;
+- при получении будет использован наиболее новый полный комплект (V1.5, иначе V1.4); устаревший V1.3 не требуется.
+
+Сверка запускается одной командой по архиву или каталогу комплекта (распаковка в отдельный временный каталог,
+код из комплекта не запускается, пути с «..», абсолютные пути и ссылки отклоняются):
+
+```bash
+python3 -I tools/diff_ui_maps.py --designer IT-HONA_FINANCE_2027_DESIGN_HANDOFF_V1.5.zip --out docs/DESIGN_INTEGRATION_DIFF_RESULT.md
+```
+
+Отчёт содержит разделы: нет у Designer (страницы, окна), есть у Designer и нет у нас, маршруты, полномочия, волны, API,
+финансовые действия, валидация (ручная сверка), терминология, и список использованных файлов комплекта.
 
 Финансовые требования этой сверкой не меняются. Расхождение, затрагивающее деньги, права или проводки, решает
 директор. Источник истины для страниц — `UI_PAGE_MAP.md`, для API — backend.
 
 ## 1. Известное расхождение итогов
 
-| Показатель | Claude Code (`UI_PAGE_MAP.md`) | Claude Designer (со слов директора) | Разница |
+| Показатель | Claude Code (`UI_PAGE_MAP.md`) | Claude Designer CP4 (со слов директора, файлы не получены) | Разница |
 |---|---|---|---|
 | Страниц всего | 131 | 130 | −1 |
 | T1 | 79 | 79 | 0 |
@@ -93,13 +102,17 @@ python3 tools/diff_ui_maps.py <карта_designer.(json|csv|md)> --out docs/DES
 
 ## 5. Известные расхождения «карта ↔ код» (наша сторона)
 
-- **Несуществующие маршруты API панелей.** В столбце API карты для панелей P-010…P-014 указаны
-  `GET /dashboard/ceo`, `/dashboard/cashier`, `/dashboard/accountant`, `/dashboard/engineer`, `/dashboard/requester`.
-  **Таких маршрутов в backend нет.** Панели собираются из существующих ресурсов: `treasury/summary`,
-  `payment-requests?…`, `transfers?status=…`, `notifications/unread-count`, `reports/{code}`.
-  Designer не должен проектировать данные панелей под отдельный ответ `/dashboard/*`. Состав данных — по
-  `CONCEPT_A_INTEGRATION_PLAN.md`, пакет 3. Исправление столбца API в карте — задача AGENT-04 при следующем
-  обновлении карты; на финансовые правила не влияет.
+- **Несуществующие маршруты API панелей — исправлено в карте 13.12.2026.** Для P-010…P-014 в `UI_PAGE_MAP.md`
+  были указаны `GET /dashboard/ceo|cashier|accountant|engineer|requester`; таких маршрутов в backend нет.
+  Теперь в карте указаны реально используемые панелями ресурсы (сверено с `backend/apps/*/api/urls.py` и
+  `frontend/src/components/screens/requests/DashboardScreens.tsx`):
+  P-010 — `treasury/summary`, `payment-requests`, `transfers`, `receivables`, `cash-reconciliations`, `adjustments`,
+  `accountable/balances`; P-011 — `money-accounts`, `transfers`, `payment-requests`, `accountable/issues`,
+  `accountable/returns`; P-012 — `accountable/balances`, `accountable/issues`, `payment-requests`;
+  P-013 — `payment-requests`, `timesheets` (T2); P-014 — `payment-requests`.
+  Для блоков P-010 «P&L», «платёжный календарь», «AI-аудит» API нет — помечено «нужна задача владельца модуля»;
+  фиктивные API не создавались. `API_SPECIFICATION.md` (строки 918–919, 1058) по-прежнему описывает `/dashboard/*` —
+  передано координатору для владельца документа.
 - **Финансовая логика прототипа.** Демонстрационные расчёты в прототипе Designer — остатки, резервы, статусы,
   `localStorage` — в продукт не переносятся (`CONCEPT_A_INTEGRATION_PLAN.md` §1).
 

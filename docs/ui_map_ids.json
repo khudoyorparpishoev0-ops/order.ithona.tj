@@ -200,8 +200,14 @@
     "M-020"
    ],
    "api": [
-    "/treasury/summary",
-    "GET /dashboard/ceo"
+    "/accountable/balances",
+    "/adjustments",
+    "/cash-reconciliations",
+    "/dashboard/ceo",
+    "/payment-requests",
+    "/receivables",
+    "/transfers",
+    "GET /treasury/summary"
    ],
    "fin_actions": [
     "поступлен",
@@ -224,7 +230,12 @@
     "M-021"
    ],
    "api": [
-    "GET /dashboard/cashier"
+    "/accountable/issues",
+    "/accountable/returns",
+    "/dashboard/cashier",
+    "/payment-requests",
+    "/transfers",
+    "GET /money-accounts"
    ],
    "fin_actions": [
     "выдач",
@@ -249,7 +260,10 @@
     "M-024"
    ],
    "api": [
-    "GET /dashboard/accountant"
+    "/accountable/issues",
+    "/dashboard/accountant",
+    "/payment-requests",
+    "GET /accountable/balances"
    ],
    "fin_actions": [
     "возврат",
@@ -268,7 +282,9 @@
    "roles_raw": "ENG",
    "modals": [],
    "api": [
-    "GET /dashboard/engineer"
+    "/dashboard/engineer",
+    "/timesheets",
+    "GET /payment-requests"
    ],
    "fin_actions": []
   },
@@ -284,7 +300,8 @@
    "roles_raw": "REQ",
    "modals": [],
    "api": [
-    "GET /dashboard/requester"
+    "/dashboard/requester",
+    "GET /payment-requests"
    ],
    "fin_actions": []
   },

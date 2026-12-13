@@ -870,9 +870,9 @@
    "commits": [
     "d08e047"
    ],
-   "blocked_reason": "ClamAV проверен в CI (containers: EICAR отклонён, прогон 49023652520); ждёт независимого принятия AGENT-05",
+   "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ]
@@ -1468,7 +1468,7 @@
    "commits": [
     "bd47a72"
    ],
-   "blocked_reason": "",
+   "blocked_reason": "D-39: в карточке проекта нет раздельных расходов и резервов (§9.5) — исправляется AGENT-03/AGENT-04",
    "kind": "code",
    "accepted": false,
    "areas": []
@@ -1517,8 +1517,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": true,
-   "areas": []
+   "accepted": false,
+   "areas": [],
+   "accepted_by": "orchestrator"
   },
   {
    "id": "A5-02a",
@@ -1542,8 +1543,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": true,
-   "areas": []
+   "accepted": false,
+   "areas": [],
+   "accepted_by": "orchestrator"
   },
   {
    "id": "A5-03",
@@ -1567,10 +1569,11 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": true,
+   "accepted": false,
    "areas": [
     "security"
-   ]
+   ],
+   "accepted_by": "orchestrator"
   },
   {
    "id": "A5-09a",
@@ -1593,8 +1596,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": true,
-   "areas": []
+   "accepted": false,
+   "areas": [],
+   "accepted_by": "orchestrator"
   },
   {
    "id": "A5-10",
@@ -1617,11 +1621,12 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": true,
+   "accepted": false,
    "areas": [
     "infra",
     "backup"
-   ]
+   ],
+   "accepted_by": "orchestrator"
   },
   {
    "id": "GATE-P",

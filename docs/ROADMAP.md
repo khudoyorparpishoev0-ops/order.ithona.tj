@@ -14,10 +14,12 @@
 | Показатель | Готовность |
 |---|---|
 | Платформа в целом | 70 % (40 из 57) |
-| T1 — пилот | 94 % (33 из 35) |
+| T1 — разработка (проверено координатором) | 94 % (33 из 35) |
+| T1 — независимая приёмка (AGENT-05) | 77 % (27 из 35) |
 | T2 | 39 % (7 из 18) |
 | T3 | 0 % (0 из 4) |
-| Дизайн | 0 % (0 из 7) |
+| Дизайн (Claude Designer) | 0 % (0 из 7) |
+| Интеграция дизайна | 0 % (0 из 1) |
 | Тестирование | 42 % (5 из 12) |
 | Безопасность | 86 % (6 из 7) |
 | Серверная инфраструктура | 60 % (3 из 5) |
@@ -31,7 +33,7 @@
 
 | Волна | Всего задач с кодом | Реализовано | Проверено координатором | Принято независимо (AGENT-05) |
 |---|---|---|---|---|
-| T1 | 35 | 33 | 33 | 31 |
+| T1 | 35 | 33 | 33 | 27 |
 | T2 | 18 | 7 | 7 | 4 |
 | T3 | 4 | 0 | 0 | 0 |
 
@@ -114,7 +116,7 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | A1-03 | identity: пользователи, 5 ролей, 2FA, сессии, журнал входов | AGENT-01 | A1-01 | 12.12–14.12 | 11.12–11.12 | Готово, проверено | да | да | backend 205 passed, ruff чисто (прогон координатора) | [ee5d607](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/ee5d6077d6bfed0266a3660deae91744fd919cf2) |
 | A1-04 ⚑ | Изоляция данных (RLS), конфиденциальность 1005 / 1010 / director | AGENT-01 | A1-02, A1-03 | 12.12–14.12 | 11.12– | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A1-05 | audit: журнал с хеш-цепочкой и проверкой целостности | AGENT-01 | A1-01 | 12.12–13.12 | 11.12–11.12 | Готово, проверено | да | да | backend 205 passed, ruff чисто (прогон координатора) | [ee5d607](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/ee5d6077d6bfed0266a3660deae91744fd919cf2) |
-| A1-06 | documents: защищённое хранилище, антивирус, выдача по правам | AGENT-01 | A1-03 | 14.12–16.12 | — | Готово, проверено | да | — | backend: 371 passed (прогон координатора); ClamAV/S3 — на имитациях | [d08e047](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d08e047) |
+| A1-06 | documents: защищённое хранилище, антивирус, выдача по правам | AGENT-01 | A1-03 | 14.12–16.12 | — | Готово, проверено | да | да | backend: 371 passed (прогон координатора); ClamAV/S3 — на имитациях | [d08e047](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d08e047) |
 | A1-07 | Резервное копирование, шифрование, тестовое восстановление | AGENT-01 | A1-01 | 16.12–19.12 | — | Готово, проверено | да | да | backend: 371 passed, цикл копия-восстановление-сверка; внешнее хранилище и расписание не сделаны | [13b5539](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/13b5539) |
 | A1-08 | Восстановление доступа директора | AGENT-01 | A1-03 | 15.12–17.12 | 11.12–11.12 | Готово, проверено | да | да | backend 205 passed, ruff чисто (прогон координатора) | [ee5d607](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/ee5d6077d6bfed0266a3660deae91744fd919cf2) |
 | A1-09 | Production-контур: Nginx, HTTPS, secret scanning, аудит зависимостей | AGENT-01 | A1-01 | 20.12–24.12 | — | В работе | — | — | Dockerfile/compose/nginx/CI подготовлены; hadolint, shellcheck, nginx -t ok; сборка образов и запуск контейнеров не выполнялись (нет Docker в среде) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
@@ -139,11 +141,11 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | A4-05a ⚑ | Панель директора — базовая | AGENT-04 | A4-03, A4-04 | 21.12–24.12 | — | Готово, проверено | да | да | unit 92, e2e mock 54, e2e-real 54 passed со второго прогона (первый: 1 нестабильное падение, шаг не установлен) — прогон координатора | [832f9cf](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/832f9cf) |
 | A4-06a | Проекты, бюджеты, поступления | AGENT-04 | A3-02b, A3-03 | 19.12–23.12 | — | Готово, проверено | да | — | e2e-real 46 passed (прогон координатора): проекты, бюджеты, поступления, приёмка | [bd47a72](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/bd47a72) |
 | A4-11 | Применение утверждённого дизайна T1 | AGENT-04 | D-05, A4-05a | 20.12–27.12 | — | Заблокировано | — | — | — | — |
-| A5-01 | Тестовая инфраструктура, property-тесты инвариантов главной книги | AGENT-05 | A2-01 | 13.12–15.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A5-02a ⚑ | Независимые тесты критических сценариев T1 | AGENT-05 | R-03, A3-03 | 19.12–26.12 | — | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A5-03 | Security-тесты: обход прав через API, экспорт, файлы; изоляция компаний | AGENT-05 | A1-04, R-01 | 16.12–24.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A5-09a | E2E-тесты: desktop и мобильные браузеры | AGENT-05 | A4-04 | 21.12–27.12 | — | Готово, проверено | да | да | mobile-real (AGENT-05, повторено координатором): 14 passed, 0 failed; эмуляция iPhone 13/Pixel 7/iPad на Chromium, Safari не проверялся | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
-| A5-10 | Учения по восстановлению из резервной копии | AGENT-05 | A1-07 | 20.12–24.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
+| A5-01 | Тестовая инфраструктура, property-тесты инвариантов главной книги | AGENT-05 | A2-01 | 13.12–15.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-02a ⚑ | Независимые тесты критических сценариев T1 | AGENT-05 | R-03, A3-03 | 19.12–26.12 | — | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-03 | Security-тесты: обход прав через API, экспорт, файлы; изоляция компаний | AGENT-05 | A1-04, R-01 | 16.12–24.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-09a | E2E-тесты: desktop и мобильные браузеры | AGENT-05 | A4-04 | 21.12–27.12 | — | Готово, проверено | да | — | mobile-real (AGENT-05, повторено координатором): 14 passed, 0 failed; эмуляция iPhone 13/Pixel 7/iPad на Chromium, Safari не проверялся | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
+| A5-10 | Учения по восстановлению из резервной копии | AGENT-05 | A1-07 | 20.12–24.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
 | GATE-P ⚑ | Приёмка пилота: чек-лист выпуска, разрешение директора | ORCHESTRATOR | A5-02a, A5-03, A5-09a, A5-10, A4-11, A2-10 | 28.12–31.12 | — | Запланировано | — | — | — | — |
 
 ## T2 — январь 2027; история 2026 — февраль–март

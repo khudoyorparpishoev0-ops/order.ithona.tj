@@ -2,13 +2,13 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "D-44, D-45",
+  "current_task": "D-46, остаток D-45",
   "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
   "remaining_tasks": [
     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
   ],
   "changed_files": [
-    "backend/apps/identity/migrations/0009_session_time_bound_trigger.py",
+    "backend/apps/identity/migrations/0010_session_ended_is_final.py",
     "backend/apps/core/rls.py"
   ],
   "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
@@ -32,9 +32,9 @@
   "dependencies": [
     "решение директора о размещении сервера и внешнем хранилище копий"
   ],
-  "next_action": "независимая проверка D-44/D-45 AGENT-05; тест D-45 AGENT-05 использует importer_import_batch — пройдёт после слияния импорта",
+  "next_action": "независимая проверка AGENT-05",
   "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "D-44: триггер identity_user_session обрезает last_seen_at/ended_at до now()+допуск (миграция identity/0009); D-45: db_role_problems требует, чтобы каждая PERMISSIVE-политика (PUBLIC/fin_app) таблицы с company_id ограничивала по app.company_id",
+  "last_completed": "D-46: триггер сохраняет ended_at/end_reason завершённой сессии (identity/0010); D-45: каноническая форма политики, WITH CHECK, членство ролей",
   "remaining": [
     "A1-07b"
   ],

@@ -179,6 +179,12 @@ def append_only_tables(cur, event_bit: int = 8) -> list[str]:
     return [r[0] for r in cur.fetchall()]
 
 
+# Условие политики company_isolation в том виде, в каком его хранит pg_policies (нормализованное PostgreSQL).
+CANONICAL_COMPANY_FILTER = (
+    "(NOT (company_id IS DISTINCT FROM (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid))"
+)
+
+
 def db_role_problems(using: str = "default") -> list[str]:
     """Проверка перед запуском: под какой ролью соединено приложение и все ли таблицы компании под RLS."""
     from django.conf import settings
@@ -196,31 +202,38 @@ def db_role_problems(using: str = "default") -> list[str]:
             "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
         )
         problems += [f"таблица {r[0]}: RLS не включена полностью" for r in cur.fetchall()]
-        # Включённая RLS без политики по компании (или с политикой USING (true)) изоляцию не даёт:
-        # у каждой таблицы с company_id должна быть политика, условие которой ссылается на app.company_id.
-        cur.execute(
-            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        # Изоляция по компании (D-45): у каждой таблицы с company_id должна быть разрешающая политика
+        # канонической формы (её создают rls-миграции), а каждая разрешающая политика, действующая для роли
+        # приложения (PUBLIC или любая роль, в которую она входит, с учётом членства), обязана иметь ровно
+        # каноническое условие и в USING, и в WITH CHECK. Подстрока «app.company_id» не считается: условие
+        # вида «... IS NOT NULL OR true» её содержит, но изоляции не даёт. PostgreSQL объединяет разрешающие
+        # политики через OR, поэтому одна открытая политика открывает таблицу всем компаниям.
+        company_tables = (
+            "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' "
             "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
-            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT EXISTS (SELECT 1 FROM pg_policies p "
-            "WHERE p.schemaname = 'public' AND p.tablename = c.relname "
-            "AND coalesce(p.qual, '') LIKE '%%app.company_id%%')"
+            "WHERE c.relkind = 'r'"
+        )
+        cur.execute(
+            f"SELECT c.relname {company_tables} AND NOT EXISTS (SELECT 1 FROM pg_policies p "
+            "WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.permissive = 'PERMISSIVE' "
+            "AND p.cmd = 'ALL' AND p.qual = %s AND coalesce(p.with_check, p.qual) = %s) ORDER BY 1",
+            [CANONICAL_COMPANY_FILTER, CANONICAL_COMPANY_FILTER],
         )
         problems += [f"таблица {r[0]}: нет политики изоляции по app.company_id" for r in cur.fetchall()]
-        # D-45: разрешающие (PERMISSIVE) политики объединяются через OR — одна лишняя политика USING (true)
-        # открывает таблицу всем компаниям. Каждая разрешающая политика таблицы с company_id, действующая для
-        # PUBLIC или роли приложения, обязана ограничивать по app.company_id (для INSERT — в WITH CHECK).
         cur.execute(
-            "SELECT p.tablename, p.policyname FROM pg_policies p JOIN pg_class c ON c.relname = p.tablename "
-            "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = p.schemaname "
-            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
-            "WHERE p.schemaname = 'public' AND c.relkind = 'r' AND p.permissive = 'PERMISSIVE' "
-            "AND (p.roles && ARRAY['public', %s]::name[]) "
-            "AND coalesce(CASE WHEN p.cmd = 'INSERT' THEN p.with_check ELSE p.qual END, '') "
-            "NOT LIKE '%%app.company_id%%' ORDER BY 1, 2",
+            "SELECT p.tablename, p.policyname, p.cmd, p.qual, p.with_check FROM pg_policies p "
+            f"WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE' AND p.tablename IN "
+            f"(SELECT c.relname {company_tables}) "
+            "AND EXISTS (SELECT 1 FROM unnest(p.roles) r WHERE r = 'public' OR pg_has_role(%s, r, 'MEMBER')) "
+            "ORDER BY 1, 2",
             [settings.DB_APP_ROLE],
         )
-        problems += [f"таблица {t}: разрешающая политика {pol} не ограничивает по app.company_id"
-                     for t, pol in cur.fetchall()]
+        for table, pol, cmd, qual, check in cur.fetchall():
+            using_ok = cmd == "INSERT" or qual == CANONICAL_COMPANY_FILTER
+            check_ok = cmd in ("SELECT", "DELETE") or (check if check is not None else qual) == CANONICAL_COMPANY_FILTER
+            if not (using_ok and check_ok):
+                problems.append(f"таблица {table}: разрешающая политика {pol} ({cmd}) не ограничивает по "
+                                "app.company_id в канонической форме")
         for table in ("core_company", "identity_totp_device", "identity_recovery_code", "identity_user_session",
                       "identity_login_attempt"):
             cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table])

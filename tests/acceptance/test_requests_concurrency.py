@@ -56,7 +56,11 @@ def test_parallel_payments_of_one_request_never_exceed_approved(company, users, 
     assert t["paid"] == D("300.00") and t["remaining_to_pay"] == 0 and not t["over_limit"]
     assert flow.account_balance("office") == office - D("300.00")
     assert flow.bal("1210", request_id=rid) == D("300.00") and flow.reserved(rid) == 0
-    assert flow.card(rid)["payment_status"] == "PAID" and book_is_balanced(company)
+    expected_ops = {
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 3,
+    }
+    assert flow.card(rid)["payment_status"] == "PAID" and book_is_balanced(company, expect=expected_ops)
 
 
 def test_parallel_same_key_payment_is_posted_once(company, users, api_client_for):
@@ -97,7 +101,13 @@ def test_parallel_issues_and_payments_share_one_approved_amount(company, users, 
     issued = [c for c, _ in out[:4]].count(201)
     assert issued <= 3 and flow.bal("1040") == D("100.00") * issued, out
     assert flow.bal("1040") + flow.bal("1210", request_id=rid) == spent
-    assert flow.reserved(rid) >= 0 and book_is_balanced(company)
+    # исход гонки недетерминирован: ожидаемые проводки выводятся из фактически принятых команд
+    expected_ops = {
+        "ADV_ISSUE_SEND": issued,
+        "OPENING_PROVISIONAL": 6,
+        "PAY_CASHIER": [c for c, _ in out[4:]].count(201),
+    }
+    assert flow.reserved(rid) >= 0 and book_is_balanced(company, expect=expected_ops)
 
 
 def test_parallel_approvals_reserve_once_and_parallel_close_once(company, users, api_client_for):
@@ -121,7 +131,13 @@ def test_parallel_approvals_reserve_once_and_parallel_close_once(company, users,
     assert flow.bal("6010") == D("300.00") and flow.bal("2010", request_id=rid) == 0
     out = fire([(c, f"/payment-requests/{rid}/close", {}, str(uuid.uuid4())) for c in ceos])
     assert 500 not in [c for c, _ in out], out
-    assert flow.card(rid)["is_closed"] is True and book_is_balanced(company)
+    expected_ops = {
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 1,
+        'SUP_OFFSET': 1,
+    }
+    assert flow.card(rid)["is_closed"] is True and book_is_balanced(company, expect=expected_ops)
 
 
 def test_parallel_issues_never_exceed_approved(company, users, api_client_for):
@@ -134,4 +150,4 @@ def test_parallel_issues_never_exceed_approved(company, users, api_client_for):
     codes = [c for c, _ in out]
     assert 500 not in codes and codes.count(201) == 3 and set(codes) <= {201, 409, 422}, out
     assert flow.account_balance("office") == office - D("300.00") and flow.bal("1040") == D("300.00")
-    assert book_is_balanced(company)
+    assert book_is_balanced(company, expect={'ADV_ISSUE_SEND': 3, 'OPENING_PROVISIONAL': 6})

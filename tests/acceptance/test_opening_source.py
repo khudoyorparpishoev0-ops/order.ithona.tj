@@ -138,7 +138,16 @@ def test_switch_keeps_operations_and_balances_and_leaves_exactly_one_source(flow
     assert out["historical_entries"] == len(payload["historical_entries"])
     # операции пилота сохранены, остатки каждого счёта, показатели заявки, резервы и свободные средства — те же
     assert picture(flow, rid) == before
-    assert book_is_balanced(company)
+    expected_ops = {
+        'EXPENSE_RECOGNIZE': 2,
+        'OPENING_BALANCE': 6,
+        'OPENING_PROVISIONAL': 6,
+        'OTHER_INCOME': 1,
+        'PAY_CASHIER': 1,
+        'REVERSAL': 6,
+        'SUP_OFFSET': 1,
+    }
+    assert book_is_balanced(company, expect=expected_ops)
     # двойного учёта нет: временные проводки сторнированы все до одной, капитал+результат не «удвоились»
     prov = JournalEntry.unscoped.filter(company_id=company.pk, operation_type="OPENING_PROVISIONAL")
     assert prov.count() == provisional and set(prov.values_list("status", flat=True)) == {"REVERSED"}
@@ -251,4 +260,13 @@ def test_duplicate_rows_of_history_package_are_posted_once(flow, tmp_path):
     payload = body(company, make_backup(tmp_path), historical_entries=[*entries, dict(entries[0]), dict(entries[-1])])
     out = flow.call("CEO", "POST", URL, payload, expect=200).json()
     assert out["historical_entries"] == len(entries) and out["invariant_ok"] is True
-    assert picture(flow, rid) == before and book_is_balanced(company)
+    expected_ops = {
+        'EXPENSE_RECOGNIZE': 2,
+        'OPENING_BALANCE': 6,
+        'OPENING_PROVISIONAL': 6,
+        'OTHER_INCOME': 1,
+        'PAY_CASHIER': 1,
+        'REVERSAL': 6,
+        'SUP_OFFSET': 1,
+    }
+    assert picture(flow, rid) == before and book_is_balanced(company, expect=expected_ops)

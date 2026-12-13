@@ -93,7 +93,14 @@ def test_revenue_only_from_work_acceptance_with_automatic_advance_offset(flow):
     assert flow.bal("1200") == 0 and flow.bal("2020") == 0 and flow.bal("4010") == D("-9000.00")
     # T-50: деньги получены 9000, выручка 9000 — ничего не посчитано дважды
     assert _position(flow)["receivable"] == 0
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'ADVANCE_OFFSET': 2,
+        'CUST_ADVANCE': 1,
+        'CUST_PAYMENT': 1,
+        'OPENING_PROVISIONAL': 6,
+        'REVENUE_ACCEPT': 2,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_acceptance_cannot_exceed_contract_and_refund_cannot_exceed_advance(flow):

@@ -64,7 +64,13 @@ def test_full_cycle_partial_payments_documents_recognition_close(flow):
     closed = flow.ok("CEO", "POST", f"/payment-requests/{rid}/close")
     assert closed["is_closed"] is True and closed["document_status"] == "VERIFIED"
     assert flow.reserved(rid) == 0  # T-29
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 2,
+        'SUP_OFFSET': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_partial_document_confirmation_shows_separate_figures(flow):

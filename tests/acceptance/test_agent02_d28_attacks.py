@@ -58,7 +58,7 @@ def test_storno_of_partial_payments_under_over_limit_keeps_reserve_exact(flow):
         used.append(row["id"])
         _storno(flow, rid, "PAYMENT", row["id"])
         assert flow.reserved(rid) == D(want), (amount, flow.reserved(rid), flow.totals(rid))
-    assert book_is_balanced(flow.company)
+    assert book_is_balanced(flow.company, expect={'OPENING_PROVISIONAL': 6, 'PAY_CASHIER': 3, 'REVERSAL': 3})
 
 
 def test_storno_of_payment_after_supplier_refund_never_exceeds_approved(flow):
@@ -74,7 +74,7 @@ def test_storno_of_payment_after_supplier_refund_never_exceeds_approved(flow):
     if adj.status_code < 400:
         flow.call("CEO", "POST", f"/adjustments/{adj.json()['adjustment_id']}/approve", {"comment": "QA"})
     assert flow.reserved(rid) <= D("300.00")
-    assert book_is_balanced(flow.company)
+    assert book_is_balanced(flow.company, expect={'OPENING_PROVISIONAL': 6, 'PAY_CASHIER': 1, 'SUP_REFUND_CASH': 1})
 
 
 def test_storno_of_supplier_refund_after_over_limit_does_not_create_negative_or_extra_reserve(flow):
@@ -88,7 +88,13 @@ def test_storno_of_supplier_refund_after_over_limit_does_not_create_negative_or_
     refunds = flow.ok("CEO", "GET", f"/payment-requests/{rid}/supplier-refunds")["results"]
     _storno(flow, rid, "REFUND", refunds[0]["id"])
     assert flow.reserved(rid) == D("0.00"), flow.reserved(rid)
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 2,
+        'REVERSAL': 1,
+        'SUP_REFUND_CASH': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_storno_of_payment_from_accountable_does_not_touch_fund_reserve(flow):
@@ -105,7 +111,14 @@ def test_storno_of_payment_from_accountable_does_not_touch_fund_reserve(flow):
     # деньги остались у бухгалтера под отчётом: фонд не освобождён, резерв не растёт, касса не платит
     assert flow.reserved(rid) == D("0.00"), flow.reserved(rid)
     flow.pay(rid, "0.01", expect=(409, 422))
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'ADV_ISSUE_RECEIVE': 1,
+        'ADV_ISSUE_SEND': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_ACCOUNTABLE': 1,
+        'REVERSAL': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_reserve_after_storno_never_exceeds_free_funds_effect(flow):
@@ -147,7 +160,7 @@ def test_parallel_storno_of_two_over_limit_payments_keeps_reserve_exact(company,
     assert all(r == 200 for r in results), results
     assert flow.totals(rid)["paid"] == D("0.00")
     assert flow.reserved(rid) == D("300.00"), flow.reserved(rid)
-    assert book_is_balanced(flow.company)
+    assert book_is_balanced(flow.company, expect={'OPENING_PROVISIONAL': 6, 'PAY_CASHIER': 2, 'REVERSAL': 2})
 
 
 def test_reopen_then_storno_restores_reserve_to_unpaid(flow):
@@ -164,4 +177,12 @@ def test_reopen_then_storno_restores_reserve_to_unpaid(flow):
     row = _payments(flow, rid)[0]
     _storno(flow, rid, "PAYMENT", row["id"])
     assert flow.reserved(rid) == D("300.00"), flow.reserved(rid)
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'CORRECTION': 1,
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 1,
+        'REVERSAL': 1,
+        'SUP_OFFSET': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)

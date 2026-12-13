@@ -1,51 +1,47 @@
 {
- "agent": "AGENT-01",
- "branch": "agent/01-architecture-security",
- "updated": "2026-12-13T13:11:46+00:00",
- "current_task": "—",
- "last_completed_task": "CI containers зелёный; CI backup-тесты с PostgreSQL 16 и age; карта безопасности §16f; BACKUP §10; DATABASE_SCHEMA §9 (87 таблиц)",
- "remaining_tasks": [
-  "A1-09: промышленный сервер (решение директора о размещении)",
-  "RTO на сервере с реальным объёмом",
-  "pgBackRest/WAL — после выбора хранилища",
-  "TLS с настоящим сертификатом"
- ],
- "changed_files": [
-  "infra/backup/pitr_drill.sh",
-  "infra/backup/pitr_seed.py",
-  "docs/BACKUP_RESTORE_GUIDE.md",
-  "docs/checkpoints/agent-01.json"
- ],
- "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
- "test_results": {
-  "local_normal": "761 passed, 3 skipped",
-  "local_strict": "763 passed, 1 skipped",
-  "ruff": "All checks passed!",
-  "makemigrations_check": "No changes detected",
-  "ci_run_49013601008_836074e_backend": "760/761/762 passed; tests/ 1822 passed, 3 skipped, 17 xfailed (restore drill passes, нет пропусков 'нужны age и pg_dump')",
-  "ci_run_49015276573_948e16a_backend": "761/762/763 passed; tests/ 1822 passed, 3 skipped, 17 xfailed",
-  "ci_run_49018499594_9d88af8_containers": "success, CONTAINERS_SMOKE_OK",
-  "ci_run_49018499594_9d88af8": "ALL GREEN: backend 761/762/763 passed, tests/ 1822 passed 3 skipped 17 xfailed; frontend, infra, security, containers success"
- },
- "notes_for_other_agents": [
-  "receivables/0004: backfill пишет через schema_editor.connection.alias (AGENT-03 — проверить)",
-  "pyproject: добавлен packaging>=24 (нужен kombu redis) — на утверждение ORCHESTRATOR",
-  "frontend.Dockerfile: devDependencies не удаляются (typescript нужен next.config.ts) — AGENT-04 может перейти на output: standalone"
- ],
- "known_issues": [
-  "тесты с модульной константой TODAY в apps/requests/tests/conftest.py, apps/treasury/tests/*.py падают, если прогон пересекает полночь Душанбе (19:00 UTC)"
- ],
- "dependencies": [
-  "решение директора о размещении сервера и внешнем хранилище копий"
- ],
- "next_action": "ждёт координатора; A1-09 после решения о сервере",
- "updated_at": "2026-12-13T19:54Z",
- "last_completed": "D-40 (часы сессий: время приложения в fin_auth_session_mark, identity 0007) и D-37 (bootstrap_company ставит контекст до сохранения компании)",
- "remaining": [
-  "A1-09 после решения №9 (сервер)",
-  "A1-07b на сервере: pgBackRest/WAL-G, замер RTO на реальном объёме",
-  "bootstrap_company под владельцем без SUPERUSER (RLS ledger_account) — для координатора"
- ],
- "tests": "identity+core обычный 190 passed 2 skipped; строгий 191 passed 1 skipped; tests/acceptance/test_d34_independent.py 5 passed; ruff ok; makemigrations no changes",
- "errors": []
+  "agent": "AGENT-01",
+  "branch": "agent/01-architecture-security",
+  "updated": "2026-12-13T19:23:23+00:00",
+  "current_task": "STAGE 2: ждёт независимой проверки D-42 (AGENT-05)",
+  "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
+  "remaining_tasks": [
+    "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
+  ],
+  "changed_files": [
+    "backend/apps/identity/migrations/0008_session_mark_bounded_time.py",
+    "backend/config/settings.py",
+    "backend/apps/identity/tests/test_session_mark_d42.py",
+    "infra/backup/pitr_drill.sh",
+    "docs/DEPLOYMENT_GUIDE.md",
+    "docs/BACKUP_RESTORE_GUIDE.md"
+  ],
+  "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
+  "test_results": {
+    "d42_normal": "11 passed",
+    "d42_strict": "11 passed",
+    "identity+core normal": "201 passed, 2 skipped",
+    "identity+core strict": "202 passed, 1 skipped",
+    "backend normal": "860 passed, 3 skipped, 1 warning",
+    "ruff": "All checks passed!",
+    "pitr_clean_server": "PITR_DRILL_OK runs=2 (rto 6.5/5.9 s, rpo 3.2/1.6 s, демо)"
+  },
+  "notes_for_other_agents": [
+    "receivables/0004: backfill пишет через schema_editor.connection.alias (AGENT-03 — проверить)",
+    "pyproject: добавлен packaging>=24 (нужен kombu redis) — на утверждение ORCHESTRATOR",
+    "frontend.Dockerfile: devDependencies не удаляются (typescript нужен next.config.ts) — AGENT-04 может перейти на output: standalone"
+  ],
+  "known_issues": [
+    "shellcheck в среде отсутствует — pitr_drill.sh проверен только bash -n и прогоном"
+  ],
+  "dependencies": [
+    "решение директора о размещении сервера и внешнем хранилище копий"
+  ],
+  "next_action": "AGENT-05: независимая проверка D-42",
+  "updated_at": "2026-12-13T19:23:23+00:00",
+  "last_completed": "D-42 + DEPLOYMENT_GUIDE варианты сервера + BACKUP_RESTORE_GUIDE §10.6",
+  "remaining": [
+    "A1-07b"
+  ],
+  "tests": "см. test_results",
+  "errors": []
 }

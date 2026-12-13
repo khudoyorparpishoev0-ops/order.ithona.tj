@@ -1,1 +1,16 @@
-{ "extends": ["next/core-web-vitals", "next/typescript"], "ignorePatterns": ["mock/", "scripts/", ".next/", "playwright-report/", "test-results/"] }
+{
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "ignorePatterns": ["mock/", "scripts/", ".next/", "playwright-report/", "test-results/"],
+  "rules": {
+    "no-restricted-globals": ["error",
+      { "name": "localStorage", "message": "Финансовые данные только с сервера: localStorage запрещён (CONCEPT_A_INTEGRATION_PLAN §1)." },
+      { "name": "sessionStorage", "message": "Финансовые данные только с сервера: sessionStorage запрещён." },
+      { "name": "indexedDB", "message": "Финансовые данные только с сервера: indexedDB запрещён." }],
+    "no-restricted-properties": ["error",
+      { "object": "window", "property": "localStorage", "message": "localStorage запрещён в приложении." },
+      { "object": "window", "property": "sessionStorage", "message": "sessionStorage запрещён в приложении." },
+      { "object": "window", "property": "indexedDB", "message": "indexedDB запрещён в приложении." },
+      { "object": "globalThis", "property": "localStorage", "message": "localStorage запрещён в приложении." },
+      { "object": "globalThis", "property": "sessionStorage", "message": "sessionStorage запрещён в приложении." }]
+  }
+}

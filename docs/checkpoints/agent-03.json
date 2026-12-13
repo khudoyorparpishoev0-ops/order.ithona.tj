@@ -1,12 +1,13 @@
 {
  "agent": "AGENT-03",
  "branch": "agent/03-business-finance",
- "updated": "2026-12-12",
- "last_completed": "D-39: GET /projects/{id}/finance (T1: бюджет, расходы, резервы по статьям)",
+ "updated": "2026-12-13",
+ "last_completed": "STAGE 2: независимая проверка A5-03 (принята); реестр решений директора; A3-09 director (вложения, возврат вложений, личные расходы, возврат денег компании, сводка, операции)",
  "current_task": "—",
  "changed_paths": [
   "backend/apps/accountable/",
   "backend/apps/counterparties/tests/",
+  "backend/apps/director/",
   "backend/apps/expenses/tests/",
   "backend/apps/loans/",
   "backend/apps/payables/",
@@ -16,23 +17,27 @@
   "backend/apps/receivables/",
   "backend/apps/recurring/",
   "backend/apps/requests/",
-  "docs/BUSINESS_FINANCE_T2_NOTES.md",
-  "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
-  "docs/checkpoints/agent-03.json",
   "backend/apps/treasury/services.py (PAYOUT_OPS +PAYROLL_WITHHOLD_ACCOUNTABLE)",
-  "tests/acceptance/test_receivables_flow.py",
   "docs/API_SPECIFICATION.md",
+  "docs/BUSINESS_FINANCE_T2_NOTES.md",
+  "docs/BUSINESS_PROCESSES.md",
+  "docs/DIRECTOR_DECISIONS_REGISTER.md",
+  "docs/INDEPENDENT_REVIEW_A5_03.md",
   "docs/RBAC_MATRIX.md",
+  "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
   "docs/TEST_PLAN.md",
-  "docs/BUSINESS_PROCESSES.md"
+  "docs/checkpoints/agent-03.json",
+  "tests/acceptance/test_receivables_flow.py",
+  "tests/security/rbac_matrix.py (director/*)"
  ],
  "tests": {
-  "test_project_finance normal": "16 passed",
-  "test_project_finance strict": "16 passed",
-  "backend normal": "847 passed, 3 skipped",
-  "strict projects+requests+treasury+payroll": "256 passed",
-  "ruff": "All checks passed!",
-  "makemigrations": "No changes detected"
+  "apps/director normal (a03)": "16 passed in 83.43s",
+  "apps/director strict TEST_AS_APP_ROLE=2 (a03s)": "16 passed in 53.13s",
+  "tests/security/test_rbac_matrix.py -k 'director or every_route or stale'": "32 passed",
+  "ruff apps/director": "All checks passed!",
+  "makemigrations --check": "No changes detected",
+  "A5-03 mutation baseline": "55 passed",
+  "M1b/M2/M3": "4 failed / 8 failed / 4 failed (пойманы)"
  },
  "interfaces": [
   "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
@@ -55,7 +60,7 @@
   "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
   "payroll: удержание в счёт подотчёта (нет решения директора)"
  ],
- "next_action": "AGENT-04: экран карточки проекта; AGENT-05: независимая проверка D-39",
+ "next_action": "Координатор: слить ветку, обновить ROADMAP (A3-09 in_progress), объединить INDEPENDENT_REVIEW_A5_03.md",
  "last_completed_task": "A3-06 payroll",
  "remaining_tasks": [
   "payroll: импорт табеля Excel",
@@ -68,8 +73,9 @@
  "test_results": "projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent",
  "updated_at": "2026-12-12",
  "remaining": [
-  "D-34 в своих тестах (TODAY при импорте) — передано координатору",
-  "№102 после решения директора"
+  "A3-09 остаток: займы собственника 2050 (интеграция с loans), зарплата директора DIR_SALARY_* (payroll), DIR_PAID_FOR_COMPANY (requests/1210), DIR_SETTLE_OUT — без новых решений, но требуют интеграции",
+  "A3-11 (T2)",
+  "фронтенд director — AGENT-04"
  ],
  "worktree": "/home/user/wt/a03",
  "changed_files": [

@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-13T16:39:06+00:00",
- "integration_head": "e6c0f9b",
+ "generated": "2026-12-13T18:10:03+00:00",
+ "integration_head": "d100649",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "a113b5b",
-   "head_subject": "D-40: session touch/end uses application clock (identity 0007); D-37: bootstrap_company sets company context before save (non-superuser owner)",
+   "head": "d100649",
+   "head_subject": "Final integration acceptance: CI dd1de37 success in report §19.1, rebuilt archives (technical acceptance, Claude Designer v1.2) [skip ci]",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
@@ -61,8 +61,8 @@
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "5898e2d",
-   "head_subject": "D-34: controlled business clock for tests (single patch point django timezone.now, run anchored at 12:00 Dushanbe, shared across xdist), module TODAY constants replaced, midnight boundary and crossing tests",
+   "head": "d100649",
+   "head_subject": "Final integration acceptance: CI dd1de37 success in report §19.1, rebuilt archives (technical acceptance, Claude Designer v1.2) [skip ci]",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",

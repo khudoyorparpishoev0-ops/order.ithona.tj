@@ -686,6 +686,13 @@ def access_for(entry: dict, role: str) -> str:
 _ALL_ROLES_ALLOW = {r: ALLOW for r in ROLES}
 MATRIX.update({
     # --- loans: только CEO (docs/RBAC_MATRIX.md §6c), остальным 404 как несуществующий раздел ---
+    # A3-09 director (личные взаиморасчёты директора) — только CEO, остальным 404 (OL-5)
+    ("api/v1/director/summary", "GET"): {"access": {"CEO": ALLOW}},
+    ("api/v1/director/operations", "GET"): {"access": {"CEO": ALLOW}},
+    ("api/v1/director/contributions", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/director/contribution-returns", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/director/personal-expenses", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/director/repayments-to-company", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/loans", "GET"): {"access": {"CEO": ALLOW}},
     ("api/v1/loans", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/loans/<uuid:pk>", "GET"): _unknown("loans/{u}"),

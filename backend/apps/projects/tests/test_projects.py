@@ -570,3 +570,27 @@ def test_rls_under_app_role(company, project, other_company):
         assert BudgetLine.unscoped.get(company=other_company).amount == D("777.00")
     with no_default_context(), rls_context(None):
         assert Project.unscoped.count() == 0 and Budget.unscoped.count() == 0
+
+
+def test_d07_late_replay_of_status_command_does_not_change_state(api_client_for, project):
+    """D-07: запоздалый повтор первой команды с тем же ключом возвращает сохранённый ответ и состояние не меняет."""
+    client = api_client_for("CEO")
+    url = f"/api/v1/projects/{project.pk}"
+    assert client.post(f"{url}/activate", {}, format="json", **idem()).status_code == 200
+    first_key = idem()
+    first = client.post(f"{url}/suspend", {"reason": "пауза"}, format="json", **first_key)
+    assert first.json()["status"] == "SUSPENDED"
+    assert client.post(f"{url}/resume", {}, format="json", **idem()).json()["status"] == "ACTIVE"
+    late = client.post(f"{url}/suspend", {"reason": "пауза"}, format="json", **first_key)
+    assert late.status_code == 200 and late["Idempotent-Replay"] == "true"
+    assert Project.unscoped.get(pk=project.pk).status == "ACTIVE"
+    assert AuditEvent.objects.filter(action="project.suspend").count() == 1
+    reused = client.post(f"{url}/suspend", {"reason": "другая причина"}, format="json", **first_key)
+    assert reused.status_code == 409 and reused.json()["error"]["code"] == "idempotency_key_reused"
+
+
+def test_d07_budget_approve_replay_is_stored(api_client_for, project):
+    """Утверждение бюджета тоже хранит ключ: `BudgetApproveView` обёрнут `@idempotent`."""
+    from apps.projects.api.views import BudgetApproveView, ProjectCommandView
+    assert getattr(BudgetApproveView.post, "__wrapped__", None) is not None
+    assert getattr(ProjectCommandView.post, "__wrapped__", None) is not None

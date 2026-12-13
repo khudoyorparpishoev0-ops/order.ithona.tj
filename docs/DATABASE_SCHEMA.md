@@ -574,7 +574,7 @@ erDiagram
 
 Для каждой таблицы: назначение, связи (внешние ключи), ограничения (UNIQUE/CHECK/EXCLUDE), индексы, изоляция (RLS, FORCE, политики), права роли приложения, триггеры защиты. «Права `fin_app`: … DELETE» у журнальных таблиц не означает возможность удаления: проведённые записи защищены триггерами (`*_guard`, `*_immutable`) и запретом TRUNCATE (тест `test_db_protection.py`).
 
-Всего таблиц: **91**.
+Всего таблиц: **92**.
 
 #### `accountable_issue`
 
@@ -836,6 +836,14 @@ erDiagram
 - Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 
+#### `identity_ended_session_key`
+
+- Назначение: Реестр хешей ключей завершённых сессий (D-48): ключ завершённой сессии повторно не используется; роль приложения — только чтение и вставка.
+- Связи: нет
+- Индексы: 1
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
 #### `identity_login_attempt`
 
 - Назначение: Журнал входов: успех и отказ, IP, устройство. Только вставка.
@@ -888,26 +896,26 @@ erDiagram
 - Индексы: 5 (`identity_us_user_id_2e6852_idx`, `identity_user_session_key_hash_166ad70a_like`, `identity_user_session_key_hash_key`, `identity_user_session_user_id_48b38a12`)
 - Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
-- Триггеры: `identity_user_session_foreign_credentials_guard`
+- Триггеры: `identity_user_session_foreign_credentials_guard`, `user_session_key_not_ended`, `user_session_register_end`, `user_session_time_bound`
 
 #### `importer_import_batch`
 
-- Назначение: Пакет импорта истории 2026 (A5-04): файл, сопоставление колонок, предпросмотр проводок, вложения; подтверждает только CEO через `ledger.switch_opening_source`.
+- Назначение: —
 - Модель: `importer.ImportBatch`
-- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `confirmed_by_id` → `identity_user`
-- Ограничения: CHECK `import_batch_always_confidential` (`is_confidential = true`); частичный UNIQUE `import_batch_file_once` (`company_id, file_sha256` при `status <> 'CANCELLED'`)
-- Индексы: по `company_id`, `created_by_id`, `confirmed_by_id`, уникальный `import_batch_file_once`
-- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL) + CEO-only для конфиденциальных строк (все строки)
+- Связи: `company_id` → `core_company`, `confirmed_by_id` → `identity_user`, `created_by_id` → `identity_user`
+- Ограничения: CHECK `CHECK ((errors_total >= 0))`; CHECK `CHECK ((rows_total >= 0))`; CHECK `CHECK (is_confidential)`
+- Индексы: 5 (`import_batch_file_once`, `importer_import_batch_company_id_fd0a2c04`, `importer_import_batch_confirmed_by_id_9faca3f3`, `importer_import_batch_created_by_id_682fbf98`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 
 #### `importer_import_key`
 
-- Назначение: Ключи строк подтверждённых пакетов — защита от повторного импорта той же операции.
+- Назначение: Ключи дубликатов строк подтверждённых пакетов: повторный импорт той же операции отвергается.
 - Модель: `importer.ImportKey`
-- Связи: `company_id` → `core_company`, `batch_id` → `importer_import_batch`
-- Ограничения: UNIQUE `import_key_unique` (`company_id, key`); CHECK `import_key_always_confidential`
-- Индексы: по `company_id`, `batch_id`, уникальный `import_key_unique`
-- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL) + CEO-only
+- Связи: `batch_id` → `importer_import_batch`, `company_id` → `core_company`
+- Ограничения: CHECK `CHECK (is_confidential)`; UNIQUE `UNIQUE (company_id, key)`
+- Индексы: 4 (`import_key_unique`, `importer_import_key_batch_id_d685e93a`, `importer_import_key_company_id_554070b5`)
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL), `confidential_ceo_only` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 
 #### `ledger_account`

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 from apps.core.context import company_context
-from apps.core.timeutils import business_today
 from apps.counterparties.models import Supplier
 from apps.expenses.models import ExpenseCategory
 from apps.expenses.services import seed_defaults
@@ -15,7 +14,9 @@ from apps.requests import services
 from apps.treasury.tests.conftest import bal, fund, make_accounts
 
 D = Decimal
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 __all__ = ["D", "TODAY", "as_user", "bal", "fund", "key", "make_request", "approved_request", "pay", "add_doc",
            "verify", "upload_file", "PDF"]
 

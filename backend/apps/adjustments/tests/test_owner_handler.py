@@ -6,13 +6,14 @@ from apps.adjustments.exceptions import NotAdjustable
 from apps.adjustments.models import AdjustmentRequest
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger.models import JournalEntry
-from apps.ledger.services import business_today
 from apps.ledger.tests.helpers import D, post, simple_lines, uid
 
 from .test_adjustments import approve, request
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 SOURCE = "test_owner_object"
 
 

@@ -1,60 +1,65 @@
 {
-  "agent": "AGENT-02",
-  "branch": "agent/02-financial-core",
-  "updated": "2026-12-13",
-  "current_task": null,
-  "last_completed_task": "Волна 9: адресная проверка инвариантов книги (hypothesis), исправление D-21, атакующие тесты D-28 (+находка D-33), курсовые разницы USD сквозь receivables, поиск float",
-  "remaining_tasks": [
-    "D-33 (предложение номера): исправление в requests._mirror_reserve — владелец AGENT-03",
-    "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
-    "Реальная загрузка курсов НБТ — проверена только на заглушке (сайт недоступен из среды)",
-    "D-12, D-18 — вопросы директору"
-  ],
-  "changed_files": [
-    "backend/apps/ledger/services.py",
-    "backend/apps/ledger/tests/test_opening.py",
-    "backend/apps/ledger/tests/test_invariants_agent02.py",
-    "backend/apps/treasury/tests/test_fx_receivables_agent02.py",
-    "tests/acceptance/test_agent02_d28_attacks.py (новый файл в каталоге AGENT-05)",
-    "tests/acceptance/test_opening_source.py (снят strict xfail D-21 — файл AGENT-05, согласует координатор)",
-    "docs/LEDGER_IMPLEMENTATION_NOTES.md",
-    "docs/checkpoints/agent-02.json"
-  ],
-  "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
-  "test_results": {
-    "full_normal": "713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)",
-    "strict_ledger_treasury_adjustments": "169 passed in 449.72s (0:07:29)",
-    "ruff": "All checks passed!",
-    "migrations": "No changes detected"
-  },
-  "known_issues": [
-    "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
-    "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
-    "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
-    "post_entry с adjustment_id требует корректировку в APPROVED: tests/financial/test_ledger_invariants.py (AGENT-05) должен использовать apps.adjustments.testing.approved_adjustment",
-    "Новые маршруты /adjustments, /periods, /history/opening-source, /money-accounts/{id}/activate|deactivate, /cash-reconciliations/{id}/explain|request-adjustment нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
-    "Маршруты периодов отличаются от контракта: строка периода появляется при первом закрытии, поэтому GET /periods/close-check?type&start и POST /periods/close {type, start} вместо /periods/{id}/…",
-    "treasury.services.get_rate возвращает None при отсутствии курса (core.selectors.get_rate бросает fx_rate_missing) — сигнатура сохранена для AGENT-03",
-    "Лимиты обмена: строгий вариант — пока не заданы оба лимита, обмен выполняет только CEO (вопрос директору)",
-    "Новые маршруты /fx-rates, /fx-revaluations, /history/switch-opening-source, /history/reconciliation/approve нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
-    "Прямой SQL, создающий проводку в обход сервиса, обязан выставить lines_sealed = true после строк (тесты AGENT-05)",
-    "AGENT-05: снять xfail(strict) с тестов D-10, D-11, D-13, D-15, D-16; внести /history/summary, /history/provisional-balances, /history/reconciliation (GET, PUT) в rbac_matrix",
-    "AGENT-04: e2e-real ждёт 200 с пустым списком на /cash-reconciliations для бухгалтера и на разделы казначейства для инженера/заявителя — теперь 404",
-    "AGENT-03: зарегистрировать adjustments.hooks.register_reversal_handler('payment_request', …) и снять запрет reversal_guard",
-    "AGENT-05: снять xfail(strict) с теста D-17 в tests/security/test_confidentiality_treasury.py; учесть таблицу treasury_transfer_hidden_side в проверках RLS",
-    "AGENT-03: accountable хранит from_account_id выдачи — проверить, что id счёта 1005/1010 не виден сотруднику на уровне БД",
-    "Закрытие 2026 остаётся отдельной командой после замены источника (LEDGER_IMPLEMENTATION_NOTES §11.4)",
-    "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
-  ],
-  "dependencies": [
-    "AGENT-03 receivables/payroll",
-    "AGENT-01 Celery beat"
-  ],
-  "next_action": "Координатор: принять D-21, назначить номер находке D-33 и передать AGENT-03; AGENT-05 — независимо проверить D-21",
-  "last_completed": "Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM",
-  "remaining": [
-    "Подключить BEAT_SCHEDULE treasury в настройки Celery (AGENT-01)",
-    "AGENT-03: перейти в receivables на settle_at_rate для валютных CUST_PAYMENT; реализовать PAYROLL_WITHHOLD_ACCOUNTABLE"
-  ],
-  "errors": []
+ "agent": "AGENT-02",
+ "branch": "agent/02-financial-core",
+ "updated": "2026-12-13",
+ "current_task": "—",
+ "last_completed_task": "Волна 9: адресная проверка инвариантов книги (hypothesis), исправление D-21, атакующие тесты D-28 (+находка D-33), курсовые разницы USD сквозь receivables, поиск float",
+ "remaining_tasks": [
+  "D-33 (предложение номера): исправление в requests._mirror_reserve — владелец AGENT-03",
+  "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения директора по счёту 1110",
+  "Реальная загрузка курсов НБТ — проверена только на заглушке (сайт недоступен из среды)",
+  "D-12, D-18 — вопросы директору"
+ ],
+ "changed_files": [
+  "backend/conftest.py",
+  "backend/apps/ledger/tests/test_business_clock_d34.py",
+  "backend/apps/treasury/tests/test_business_clock_d34.py",
+  "backend/apps/requests/tests/conftest.py",
+  "backend/apps/treasury/tests/{test_api,test_fx_and_hooks,test_treasury}.py",
+  "backend/apps/ledger/tests/{test_periods,test_year_close,test_reading}.py",
+  "backend/apps/adjustments/tests/{test_adjustments,test_owner_handler,test_api,test_audit_coverage}.py"
+ ],
+ "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
+ "test_results": {
+  "full_normal": "713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)",
+  "strict_ledger_treasury_adjustments": "169 passed in 449.72s (0:07:29)",
+  "ruff": "All checks passed!",
+  "migrations": "No changes detected"
+ },
+ "known_issues": [
+  "audit.record берёт advisory-блокировку компании до конца транзакции: вызывать её ПОСЛЕ post_entry, иначе возможен взаимный захват с нумератором",
+  "Резерв уменьшается при ОТПРАВКЕ выдачи под отчёт (ACCOUNTING_RULES §3), а не при подтверждении, как сказано в LEDGER_IMPLEMENTATION_NOTES §3",
+  "MoneyAccount.ledger_code (строка) вместо FK ledger_account; create_transfer/confirm_transfer получили необязательные to_ceo / to_account_id",
+  "post_entry с adjustment_id требует корректировку в APPROVED: tests/financial/test_ledger_invariants.py (AGENT-05) должен использовать apps.adjustments.testing.approved_adjustment",
+  "Новые маршруты /adjustments, /periods, /history/opening-source, /money-accounts/{id}/activate|deactivate, /cash-reconciliations/{id}/explain|request-adjustment нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
+  "Маршруты периодов отличаются от контракта: строка периода появляется при первом закрытии, поэтому GET /periods/close-check?type&start и POST /periods/close {type, start} вместо /periods/{id}/…",
+  "treasury.services.get_rate возвращает None при отсутствии курса (core.selectors.get_rate бросает fx_rate_missing) — сигнатура сохранена для AGENT-03",
+  "Лимиты обмена: строгий вариант — пока не заданы оба лимита, обмен выполняет только CEO (вопрос директору)",
+  "Новые маршруты /fx-rates, /fx-revaluations, /history/switch-opening-source, /history/reconciliation/approve нужно внести в tests/security/rbac_matrix.py (AGENT-05)",
+  "Прямой SQL, создающий проводку в обход сервиса, обязан выставить lines_sealed = true после строк (тесты AGENT-05)",
+  "AGENT-05: снять xfail(strict) с тестов D-10, D-11, D-13, D-15, D-16; внести /history/summary, /history/provisional-balances, /history/reconciliation (GET, PUT) в rbac_matrix",
+  "AGENT-04: e2e-real ждёт 200 с пустым списком на /cash-reconciliations для бухгалтера и на разделы казначейства для инженера/заявителя — теперь 404",
+  "AGENT-03: зарегистрировать adjustments.hooks.register_reversal_handler('payment_request', …) и снять запрет reversal_guard",
+  "AGENT-05: снять xfail(strict) с теста D-17 в tests/security/test_confidentiality_treasury.py; учесть таблицу treasury_transfer_hidden_side в проверках RLS",
+  "AGENT-03: accountable хранит from_account_id выдачи — проверить, что id счёта 1005/1010 не виден сотруднику на уровне БД",
+  "Закрытие 2026 остаётся отдельной командой после замены источника (LEDGER_IMPLEMENTATION_NOTES §11.4)",
+  "Расхождения код↔документы — LEDGER_IMPLEMENTATION_NOTES §11.5"
+ ],
+ "dependencies": [
+  "AGENT-03 receivables/payroll",
+  "AGENT-01 Celery beat"
+ ],
+ "next_action": "ждать вердикта AGENT-05 по D-34",
+ "last_completed": "D-34: управляемое тестовое время (conftest.BUSINESS_CLOCK), модульные TODAY заменены, тесты полуночи",
+ "remaining": [
+  "независимая проверка D-34 AGENT-05"
+ ],
+ "errors": [],
+ "tests": {
+  "requests+treasury+ledger обычный": "238 passed, 1 skipped",
+  "то же строгий": "239 passed",
+  "backend весь": "829 passed, 3 skipped",
+  "../tests": "1909 passed, 3 skipped, 10 xfailed",
+  "ruff": "All checks passed!"
+ }
 }

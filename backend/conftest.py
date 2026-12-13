@@ -12,6 +12,75 @@ from apps.identity.permissions import MFA_AT_SESSION_KEY, MFA_SESSION_KEY
 
 TEST_PASSWORD = "Test-password-12345"
 
+# --- D-34: контролируемое тестовое время ---------------------------------------------------------------
+# Бизнес-дата («сегодня» по Asia/Dushanbe) в коде продукта получается только из django.utils.timezone.now()
+# (core.timeutils.business_now/business_today, ledger.services.business_today, timezone.now() в сервисах).
+# Раньше тесты брали TODAY = business_today() при импорте модуля, а код продукта — в момент вызова; прогон,
+# пересекающий полночь по Душанбе (19:00 UTC), давал ложные падения. Теперь у тестов одни часы с продуктом:
+# timezone.now подменяется в одной точке на BUSINESS_CLOCK. Часы идут в реальном темпе, но сдвинуты так, что
+# прогон стартует в 12:00 по Душанбе (12 часов запаса до полуночи) и сдвиг не положителен: сессии, продлённые
+# функцией БД now(), не устаревают из-за сдвига. Сдвиг вычисляет главный процесс и передаёт процессам
+# pytest-xdist через окружение — у всех процессов одна дата, сбор тестов одинаков. Тест может заморозить или
+# перевести часы фикстурой business_clock (возвращаются после теста).
+import datetime as _dt  # noqa: E402
+
+from django.utils import timezone as _tz  # noqa: E402
+
+from apps.core.timeutils import BUSINESS_TZ  # noqa: E402
+
+# Модуль может быть загружен дважды (как conftest и как backend_fixtures в tests/): реальные часы берутся
+# один раз и запоминаются в django.utils.timezone, иначе сдвиг применился бы дважды.
+_REAL_NOW = getattr(_tz, "_fin_real_now", _tz.now)
+_tz._fin_real_now = _REAL_NOW
+
+
+def _clock_offset() -> _dt.timedelta:
+    raw = os.environ.get("TEST_BUSINESS_CLOCK_OFFSET")
+    if raw is None:
+        local = _REAL_NOW().astimezone(BUSINESS_TZ)
+        noon = local.replace(hour=12, minute=0, second=0, microsecond=0)
+        if noon > local:
+            noon -= _dt.timedelta(days=1)
+        raw = str((noon - local).total_seconds())
+        os.environ["TEST_BUSINESS_CLOCK_OFFSET"] = raw
+    return _dt.timedelta(seconds=float(raw))
+
+
+class BusinessClock:
+    def __init__(self, offset: _dt.timedelta):
+        self.offset, self.frozen = offset, None
+        self.real_now = _REAL_NOW  # источник реального времени (подменяется в тесте регрессии)
+
+    def now(self) -> _dt.datetime:
+        return self.frozen if self.frozen is not None else self.real_now() + self.offset
+
+    def set(self, moment: _dt.datetime) -> None:
+        """Замораживает часы на моменте (aware datetime)."""
+        assert moment.tzinfo is not None
+        self.frozen = moment.astimezone(_dt.UTC)
+
+    def advance(self, delta: _dt.timedelta) -> None:
+        self.frozen = self.now() + delta
+
+    def reset(self) -> None:
+        self.frozen, self.real_now = None, _REAL_NOW
+
+    def today(self) -> _dt.date:
+        return self.now().astimezone(BUSINESS_TZ).date()
+
+
+BUSINESS_CLOCK = getattr(_tz, "_fin_business_clock", None) or BusinessClock(_clock_offset())
+_tz._fin_business_clock = BUSINESS_CLOCK
+_tz.now = BUSINESS_CLOCK.now
+TEST_TODAY = BUSINESS_CLOCK.today()  # бизнес-дата прогона (одна для всех процессов), см. D-34
+
+
+@pytest.fixture
+def business_clock():
+    """Управляемые часы теста: .set(moment), .advance(delta); после теста — снова общие часы прогона."""
+    yield BUSINESS_CLOCK
+    BUSINESS_CLOCK.reset()
+
 # Режим TEST_AS_APP_ROLE=1: каждый тест с БД выполняется так, как если бы приложение соединилось
 # самой ролью fin_app (SET SESSION AUTHORIZATION — пользователь сеанса без SUPERUSER/BYPASSRLS;
 # RESET ROLE возвращает к fin_app, а не к владельцу). Подготовку данных, которую в production делает

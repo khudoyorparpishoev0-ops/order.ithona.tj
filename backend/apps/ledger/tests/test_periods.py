@@ -7,13 +7,15 @@ import pytest
 from apps.adjustments import services as adjustments
 from apps.ledger.exceptions import LedgerError, PeriodCloseBlocked, PeriodClosed
 from apps.ledger.models import FiscalPeriod
-from apps.ledger.services import business_today, close_check, close_period, reopen_period
+from apps.ledger.services import close_check, close_period, reopen_period
 from apps.ledger.tests.helpers import D, post, simple_lines
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import acc, as_user, fund, key  # noqa: F401
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 MONTH = TODAY.replace(day=1)
 PREV = (MONTH - dt.timedelta(days=1)).replace(day=1)  # прошлый месяц — уже завершился
 

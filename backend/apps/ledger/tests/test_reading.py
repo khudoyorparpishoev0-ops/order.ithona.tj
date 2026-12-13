@@ -8,15 +8,15 @@ from django.db.models import Sum
 from apps.core.context import company_context
 from apps.ledger import selectors
 from apps.ledger.models import EntryLine
-from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, business_today, reverse_entry
+from apps.ledger.services import CONFIDENTIAL_NUMBER_BASE, Line, reverse_entry
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import as_user, fund, key, make_accounts, set_fx_limits
-from conftest import client_for, make_user
+from conftest import TEST_TODAY, client_for, make_user
 
 from .helpers import D, post, uid
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 ZERO = D("0.00")
 ROLES = ("CEO", "CASHIER", "ACCOUNTANT", "CHIEF_ENGINEER", "REQUESTER")
 

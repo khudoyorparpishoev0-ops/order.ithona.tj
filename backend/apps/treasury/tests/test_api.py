@@ -8,14 +8,13 @@ import uuid
 import pytest
 
 from apps.ledger.models import JournalEntry
-from apps.ledger.services import business_today
 from apps.treasury import services
-from conftest import client_for
+from conftest import TEST_TODAY, client_for
 
 from .conftest import D, as_user, bal, fund
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 SECRET_WORDS = ("HOME_CASH", "CEO_ON_HAND", "Домашняя касса", "Деньги у директора", "1005", "1010")
 
 

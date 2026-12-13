@@ -7,12 +7,14 @@ import pytest
 from apps.adjustments import services as adjustments
 from apps.audit.models import AuditEvent
 from apps.audit.services import verify_chain
-from apps.ledger.services import Line, business_today, close_period, reopen_period
+from apps.ledger.services import Line, close_period, reopen_period
 from apps.treasury import fx, services
 from apps.treasury.tests.conftest import D, as_user, fund, key
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 
 
 def events(company):

@@ -10,7 +10,7 @@ from apps.core.models import FxRate
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger.exceptions import InvalidLine, LedgerError
 from apps.ledger.models import EntryLine, JournalEntry
-from apps.ledger.services import Line, business_today, post_entry
+from apps.ledger.services import Line, post_entry
 from apps.treasury import fx, hooks, selectors, services
 from apps.treasury.exceptions import Forbidden, FxLimitExceeded, FxRateRequired, NbtNotConfigured, TreasuryError
 from apps.treasury.models import FxRevaluation
@@ -18,7 +18,9 @@ from apps.treasury.models import FxRevaluation
 from .conftest import D, as_user, bal, fund, key, set_fx_limits
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 CUSTOMER, PROJECT, SUPPLIER = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
 

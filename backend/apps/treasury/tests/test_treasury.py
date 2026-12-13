@@ -18,7 +18,7 @@ from apps.ledger.exceptions import (
     PeriodClosed,
 )
 from apps.ledger.models import EntryLine, JournalEntry
-from apps.ledger.services import Line, business_today
+from apps.ledger.services import Line
 from apps.treasury import selectors, services
 from apps.treasury.exceptions import (
     AlreadyReconciled,
@@ -35,7 +35,9 @@ from apps.treasury.models import MoneyAccount, MoneyAccountBalance, Reservation,
 from .conftest import D, as_user, bal, fund, key
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 
 
 def transit(company, currency="TJS"):

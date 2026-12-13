@@ -10,7 +10,7 @@ from apps.ledger import hooks, selectors
 from apps.ledger.backup_check import verify_backup
 from apps.ledger.exceptions import BackupNotVerified, PeriodCloseBlocked, PeriodClosed
 from apps.ledger.models import EntryLine, JournalEntry
-from apps.ledger.services import Line, business_today, close_period, opening_source_state, reopen_period
+from apps.ledger.services import Line, close_period, opening_source_state, reopen_period
 from apps.ledger.testing import make_backup
 from apps.ledger.tests.helpers import D, post, simple_lines, uid
 from apps.ledger.tests.test_opening import SUPPLIER, backup_store, history, provisional, switch  # noqa: F401
@@ -20,7 +20,9 @@ from apps.treasury.models import FxRevaluation
 from apps.treasury.tests.conftest import acc, as_user, bal, key  # noqa: F401
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 MONTH = TODAY.replace(day=1)
 PREV = (MONTH - dt.timedelta(days=1)).replace(day=1)
 PREV_END = MONTH - dt.timedelta(days=1)

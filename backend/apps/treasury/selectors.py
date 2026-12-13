@@ -147,3 +147,14 @@ def treasury_summary(company_id) -> list[dict]:
                     accountable=kinds.get("ACCOUNTABLE", ZERO), reserved_funded=funded,
                     reserved_future_funding=reserved.get((cur, "FUTURE_FUNDING"), ZERO), free=total - funded)
     return sorted(out.values(), key=lambda d: d["currency"])
+
+
+def active_reservation_amounts(company_id, payment_request_ids) -> dict:
+    """Активные резервы по заявкам (только чтение, для карточки проекта): {payment_request_id: amount}
+    в валюте резерва (= валюте заявки). Доступ проверяет вызывающий (карточка проекта — только CEO)."""
+    if not payment_request_ids:
+        return {}
+    rows = (Reservation.unscoped.filter(company_id=company_id, status="ACTIVE",
+                                        payment_request_id__in=list(payment_request_ids))
+            .values("payment_request_id").annotate(s=Sum("amount")))
+    return {r["payment_request_id"]: r["s"] for r in rows}

@@ -1,4 +1,6 @@
 """API проектов. Всё, кроме краткого списка, существует только для CEO (остальным — 404)."""
+from decimal import Decimal
+
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -176,6 +178,28 @@ class ProjectBudgetStatusView(APIView):
         return Response({"budget_id": str(budget.pk) if budget else None,
                          "version": budget.version if budget else None,
                          "warn_threshold_pct": budget.warn_threshold_pct if budget else None, "items": items})
+
+
+def _money(v):
+    if isinstance(v, dict):
+        return {k: _money(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_money(x) for x in v]
+    if isinstance(v, Decimal):
+        return str(v.quantize(Decimal("0.01")))
+    if hasattr(v, "hex") and not isinstance(v, (str, bytes)):
+        return str(v)
+    return v
+
+
+class ProjectFinanceView(APIView):
+    """Карточка проекта T1 (канон §9.5, D-39): бюджет, расходы и резервы по статьям в TJS. Только CEO."""
+
+    permission_classes = CEO_ONLY
+
+    def get(self, request, pk):
+        project = get_or_404(Project.objects, pk)
+        return Response(_money(services.project_finance(project)))
 
 
 class ProjectOverrunsView(APIView):

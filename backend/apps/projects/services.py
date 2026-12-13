@@ -348,6 +348,82 @@ def reset_occupancy_provider() -> None:
     _occupancy_provider = _base_provider
 
 
+def occupancy(project_id, budget_item, exclude_request_id=None) -> Decimal:
+    """Занятость статьи (FINANCIAL_MODEL п. 7.3): заявки (основной провайдер) + расходы без заявки (доп. провайдеры).
+    Единая функция для проверки лимита и для карточки проекта — числа совпадают по построению."""
+    occupied = Decimal(_occupancy_provider(project_id, budget_item, exclude_request_id))
+    return occupied + sum((Decimal(fn(project_id, budget_item, exclude_request_id)) for fn in _extra_providers),
+                          ZERO)
+
+
+def extra_occupancy(project_id, budget_item) -> Decimal:
+    """Признанные расходы без заявки по статье (п. 7.3, шаг 8: производственная зарплата LABOR)."""
+    return sum((Decimal(fn(project_id, budget_item, None)) for fn in _extra_providers), ZERO)
+
+
+def budget_state(total, limit, threshold) -> str:
+    if total > limit:
+        return "EXCEEDED"
+    if limit > 0 and total * 100 >= limit * threshold:
+        return "WARN"
+    return "OK"
+
+
+# Показатели заявок проекта по статьям (модуль requests регистрирует при запуске; projects от requests не зависит).
+def _no_finance_rows(company_id, project_id) -> dict:
+    return {}
+
+
+_finance_rows_provider: Callable = _no_finance_rows
+
+
+def register_finance_rows_provider(fn: Callable) -> None:
+    global _finance_rows_provider
+    _finance_rows_provider = fn
+
+
+FINANCE_KEYS = ("approved", "paid", "expense_recognized", "documents_pending_verification",
+                "paid_without_verified_documents", "recognized_unpaid", "reserved")
+
+
+def project_finance(project) -> dict:
+    """Карточка проекта T1 (канон §9.5, D-39): бюджет, расходы и резервы по статьям. Только чтение, без блокировок.
+    Себестоимость, результат и рентабельность — T2 (API_SPECIFICATION §11)."""
+    _require_ceo()
+    budget = Budget.objects.filter(project_id=project.pk, status=BudgetStatus.APPROVED).first()
+    limits = {ln.budget_item: ln.amount for ln in budget.lines.all()} if budget else {}
+    threshold = budget.warn_threshold_pct if budget else 100
+    rows = _finance_rows_provider(project.company_id, project.pk)
+    items, total = [], {k: ZERO for k in (*FINANCE_KEYS, "limit", "occupied", "without_request")}
+    for item in BudgetItem.values:
+        r = rows.get(item)
+        extra = extra_occupancy(project.pk, item)
+        if item not in limits and r is None and extra == 0:
+            continue
+        limit = limits.get(item, ZERO)
+        occupied = occupancy(project.pk, item)
+        vals = {k: (r[k] if r else ZERO) for k in FINANCE_KEYS}
+        row = {"budget_item": item, "has_budget_line": item in limits, "limit": limit, "occupied": occupied,
+               "available": limit - occupied, "overrun": max(occupied - limit, ZERO),
+               "state": budget_state(occupied, limit, threshold), **vals,
+               "recognized_without_request": extra,
+               "requests_count": r["requests_count"] if r else 0,
+               "breakdown": {"expense_recognized": (r["breakdown_recognized"] if r else ZERO) + extra,
+                             "paid_without_verified_documents": r["breakdown_paid_ahead"] if r else ZERO,
+                             "approved_not_executed": r["breakdown_approved_unexecuted"] if r else ZERO}}
+        items.append(row)
+        for k in FINANCE_KEYS:
+            total[k] += vals[k]
+        total["limit"] += limit
+        total["occupied"] += occupied
+        total["without_request"] += extra
+    totals = {"limit": total["limit"], "occupied": total["occupied"], "available": total["limit"] - total["occupied"],
+              **{k: total[k] for k in FINANCE_KEYS}, "recognized_without_request": total["without_request"]}
+    return {"project_id": project.pk, "currency": "TJS", "budget_id": budget.pk if budget else None,
+            "budget_version": budget.version if budget else None, "warn_threshold_pct": budget.warn_threshold_pct
+            if budget else None, "items": items, "totals": totals}
+
+
 @dataclass(frozen=True)
 class BudgetCheck:
     has_budget: bool
@@ -387,17 +463,10 @@ def check_budget(project_id, budget_item, amount_base, exclude_request_id=None) 
                 Project.objects.select_for_update().filter(pk=project_id).first()
         limit = line.amount if line else ZERO
         threshold = budget.warn_threshold_pct if budget else 100
-        occupied = Decimal(_occupancy_provider(project_id, budget_item, exclude_request_id))
-        occupied += sum((Decimal(fn(project_id, budget_item, exclude_request_id)) for fn in _extra_providers),
-                        ZERO)
+        occupied = occupancy(project_id, budget_item, exclude_request_id)
         total = occupied + amount_base
         overrun = max(total - limit, ZERO)
-        if total > limit:
-            state = "EXCEEDED"
-        elif limit > 0 and total * 100 >= limit * threshold:
-            state = "WARN"
-        else:
-            state = "OK"
+        state = budget_state(total, limit, threshold)
         return BudgetCheck(has_budget=line is not None, limit=limit, occupied=occupied, available=limit - occupied,
                            requested=amount_base, overrun=overrun, warn_threshold_pct=threshold, state=state)
 

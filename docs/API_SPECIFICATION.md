@@ -691,7 +691,29 @@ AI **не имеет** доступа к командам этого разде�
 | `GET, POST, PATCH /contracts/{cid}/stages[/{sid}]` | только `POST /contracts/{cid}/stages`; этапы читаются в составе договора (`stages`, `amendments`, `effective_amount`) |
 | `GET /projects/{id}/budget`, `POST …/budget/versions`, `…/versions/{vid}/approve` ⚑ | `GET, POST /projects/{id}/budgets` (тело `lines: [{budget_item, amount}]`, `warn_threshold_pct?`), `GET, PATCH /budgets/{id}` (только черновик), `POST /budgets/{id}/approve` — свежий код **не** требуется |
 | `committed_total` в `/projects/{id}/finance` | `GET /projects/{id}/budget-status` → `{"budget_id","version","warn_threshold_pct","items":[{"budget_item","limit","occupied","available","state"}]}`, `state`: `OK`, `WARN`, `EXCEEDED`; `GET, POST /projects/{id}/budget-overruns` — разрешения директора на превышение |
-| `/projects/{id}/finance`, `/project-funding-allocations` | не реализованы |
+| `/projects/{id}/finance` (договор, поступления, задолженность, себестоимость, результат, рентабельность) | **T1-часть реализована 13.12.2026 (D-39)**: бюджет, расходы и резервы по статьям — схема ниже; договор/поступления/задолженность/себестоимость/результат — T2 |
+| `/project-funding-allocations` | не реализовано (T2) |
+
+**`GET /projects/{id}/finance` (T1, D-39; только CEO, остальным и чужой компании — `404` как у несуществующего проекта; только чтение).** Все суммы — строки Decimal в TJS (валютные заявки — по курсу утверждения и `amount_base` операций), формула занятости — `FINANCIAL_MODEL.md` п. 7.3; `occupied`, `available`, `state` совпадают с проверкой лимита при утверждении заявки (одна функция `projects.services.occupancy`).
+
+```json
+{"project_id": "uuid", "currency": "TJS", "budget_id": "uuid|null", "budget_version": 1, "warn_threshold_pct": 80,
+ "items": [{"budget_item": "MATERIALS", "has_budget_line": true,
+            "limit": "50000.00", "occupied": "30000.00", "available": "20000.00", "overrun": "0.00",
+            "state": "OK|WARN|EXCEEDED",
+            "approved": "30000.00", "paid": "12000.00", "expense_recognized": "10000.00",
+            "documents_pending_verification": "0.00", "paid_without_verified_documents": "2000.00",
+            "recognized_unpaid": "0.00", "reserved": "18000.00", "recognized_without_request": "0.00",
+            "requests_count": 1,
+            "breakdown": {"expense_recognized": "10000.00", "paid_without_verified_documents": "2000.00",
+                          "approved_not_executed": "18000.00"}}],
+ "totals": {"limit": "…", "occupied": "…", "available": "…", "approved": "…", "paid": "…",
+            "expense_recognized": "…", "documents_pending_verification": "…",
+            "paid_without_verified_documents": "…", "recognized_unpaid": "…", "reserved": "…",
+            "recognized_without_request": "…"}}
+```
+
+Поля строки: `approved` — Σ действующих утверждённых сумм открытых заявок (A); `paid` — чистая оплата (N, с возвратами и сторно); `expense_recognized` — признано по проверенным документам (E, решение №37); `documents_pending_verification` — документы на проверке (расходом не являются); `paid_without_verified_documents` — сальдо 1210 по заявкам; `recognized_unpaid` — сальдо 2010 по заявкам; `reserved` — активные резервы (`treasury_reservation`); `recognized_without_request` — признанные расходы без заявки (п. 7.3, шаг 8: зарплата `LABOR`); `breakdown` — раскладка п. 7.3, в сумме равна `occupied`. Статья показывается, если есть строка бюджета, заявки или расход без заявки.
 
 Списки отвечают `{"results": [...]}` без курсора. Изменяющие `POST` требуют `Idempotency-Key` (иначе `400 idempotency_key_required`). Суммы — строки Decimal.
 

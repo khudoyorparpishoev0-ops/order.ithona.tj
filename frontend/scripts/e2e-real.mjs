@@ -1627,6 +1627,43 @@ await step("разделы директора на API чтения: журна�
   }
   expect((await c.request.get(`${BASE}/api/v1/payables`)).status() === 404, "кассиру доступна кредиторка");
 });
+await step("D-39: финансы проекта по статьям — заявка проекта, утверждение, оплата; числа в карточке проекта совпадают с API; другим ролям раздела нет", async () => {
+  const projectId = new URL(projectUrl).pathname.split("/").pop();
+  const cats = (await (await ceo.request.get(`${BASE}/api/v1/expense-categories`)).json()).results;
+  const cat = cats.find((c) => c.kind === "PROJECT" && c.is_active);
+  expect(Boolean(cat), `нет категории проекта: ${JSON.stringify(cats.map((c) => c.kind))}`);
+  const sup = (await (await ceo.request.get(`${BASE}/api/v1/suppliers/lookup`)).json()).results[0];
+  const created = await apiPost(ceo, "/payment-requests", { purpose: "E2E D-39 материалы проекта", expense_category_id: cat.id, project_id: projectId, budget_item: "MATERIALS", supplier_id: sup.id, currency: "TJS", requested_amount: "500.00", priority: "NORMAL", comment: "" });
+  expect(created.status() === 201, `создание заявки проекта: HTTP ${created.status()} ${(await created.text()).slice(0, 200)}`);
+  const rid = (await created.json()).id;
+  expect((await apiPost(ceo, `/payment-requests/${rid}/submit`, {})).ok(), "отправка заявки проекта");
+  await ceo.goto(`${BASE}/requests/${rid}`);
+  await ceo.getByTestId("approve-form").getByRole("button", { name: "Утвердить заявку" }).click();
+  await stepUpIfAsked(ceo, ceoSecret);
+  await waitAttr(ceo, "approval", "APPROVED");
+  const c = cashier.page;
+  const acc = (await (await c.request.get(`${BASE}/api/v1/money-accounts`)).json()).results.find((x) => x.currency === "TJS");
+  const paid = await apiPost(c, `/payment-requests/${rid}/payments`, { source_money_account_id: acc.id, recipient_supplier_id: sup.id, amount: "200.00", comment: "" });
+  expect(paid.status() === 201, `оплата 200,00: HTTP ${paid.status()} ${(await paid.text()).slice(0, 200)}`);
+  const api = await (await ceo.request.get(`${BASE}/api/v1/projects/${projectId}/finance`)).json();
+  const mat = api.items.find((i) => i.budget_item === "MATERIALS");
+  expect(mat && mat.approved === "500.00" && mat.paid === "200.00" && mat.paid_without_verified_documents === "200.00", `API по материалам: ${JSON.stringify(mat)}`);
+  expect(mat.reserved === "300.00", `резерв по статье: ${mat.reserved}`);
+  await ceo.goto(projectUrl);
+  await ceo.getByTestId("project-finance").waitFor();
+  const norm = (x) => x.replace(/[\s  ]/g, "").replace(/[^\d,.\-−]/g, "").replace("−", "-").replace(",", ".");
+  const FIELDS = ["limit", "occupied", "available", "approved", "paid", "expense_recognized", "documents_pending_verification", "paid_without_verified_documents", "recognized_unpaid", "reserved", "recognized_without_request"];
+  for (const [key, row] of [["MATERIALS", mat], ["__TOTAL__", api.totals]]) {
+    for (const f of FIELDS) {
+      const shown = norm(await ceo.getByTestId(`fin-${key}-${f}`).innerText());
+      expect(shown === row[f], `${key}.${f}: на экране ${shown}, в API ${row[f]}`);
+    }
+  }
+  const a = accountant.page;
+  expect((await apiStatus(a, `/projects/${projectId}/finance`)) === 404, "бухгалтеру открыт маршрут финансов проекта");
+  expect((await apiStatus(c, `/projects/${projectId}/finance`)) === 404, "кассиру открыт маршрут финансов проекта");
+  expect((await a.request.get(`${BASE}/projects/${projectId}`)).status() === 404, "бухгалтеру открыта карточка проекта");
+});
 await step("директор сбрасывает 2FA кассиру: отметка «2FA не привязана», сессии кассира завершены, при входе — привязка заново", async () => {
   await ceo.goto(`${BASE}/settings/users`);
   await ceo.getByTestId(`reset2fa-${USERS.cashier}`).click();

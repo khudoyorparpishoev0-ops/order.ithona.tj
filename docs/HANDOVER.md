@@ -46,3 +46,7 @@ cd frontend && npm ci && npm test
 - Перед Playwright на имитации — `npm run build`: старый `.next` даёт ложные падения.
 - Каталог таблиц: `DB_NAME=<чистая база> python manage.py db_schema_doc` → `DATABASE_SCHEMA.md` §9.3; тест `test_schema_doc.py` сторожит полноту.
 - Статус CI: `gh api "repos/khudoyorparpishoev0-ops/order.ithona.tj/actions/runs?branch=develop&per_page=3"`.
+
+## Заметки STAGE 2 (13.12.2026)
+- Стабильная версия: `dd1de37` (CI 49131572461 success 5/5). Метки на GitHub отклонены (403) — только локальная `baseline-t1-dd1de37`.
+- Файлы Claude Designer V1.3 и отчёт CP3 не получены; ждём загрузки директором в репозиторий или в сессию.

@@ -3,30 +3,27 @@
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
   "current_task": null,
-  "last_completed": "D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer; D-21 и D-33 приняты; строки матрицы прав admin-budget и fixed-assets",
+  "last_completed": "Вторая независимая приёмка T1: A1-06 принят (протокол clamd через API + лог CI с настоящим clamd); A4-06a — собственный e2e проектов и бюджетов против настоящего backend 9/0, не принят из-за D-39 (нет расходов и резервов в карточке, §9.5); D-07, D-34, D-35 приняты; найдены D-38 (удаление несвязанной загрузки vs матрица, вопрос №101), D-40 (часы БД и приложения в сессиях), D-41 (закрытие месяца в последний день — вопрос директору); матрица 6.1 для задач без приёмки; A5-01/02a/03/09a/10 — «принято координатором (работа AGENT-05)»",
   "remaining": [
-    "реальный Safari / iOS и реальные Android-устройства (О-03)",
-    "антивирус ClamAV на сервере (О-01)",
-    "importer: применение пакета через ledger_opening_source после исправления D-21 (AGENT-02) и разрешения директора; загрузка PDF/изображений (OCR — T3)",
-    "независимая проверка задач AGENT-05 координатором"
+    "D-39: повторить projects-real.sh с проверкой расходов и резервов после реализации",
+    "A1-09 и A4-11 — после решений директора №9/19/52",
+    "реальный Safari и устройства (О-03)",
+    "перекрёстная проверка работы AGENT-05 другим агентом"
   ],
   "changed_files": [
-    "tests/acceptance/test_d28_independent.py",
-    "tests/security/test_confidentiality_oracles.py",
-    "tests/security/test_ceo_recovery_independent.py",
-    "tests/security/test_accountable_only_own_rows.py",
-    "tests/security/rbac_matrix.py",
-    "tests/e2e/mobile-real.mjs",
-    "backend/apps/importer/**",
+    "tests/security/test_antivirus_independent.py",
+    "tests/security/test_unattached_upload_delete.py",
+    "tests/acceptance/test_d07_independent.py",
+    "tests/acceptance/test_d34_independent.py",
+    "tests/e2e/projects-real.sh",
+    "tests/e2e/projects-real.mjs",
+    "tests/e2e/projects_seed.py",
     "docs/AUDIT_FINDINGS.md",
     "docs/T1_ACCEPTANCE_MATRIX.json",
-    "docs/TEST_RESULTS.md",
-    "docs/checkpoints/agent-05.json",
-    "docs/IMPORT_GUIDE.md",
-    "tests/acceptance/test_agent02_d28_attacks.py (принят как есть)"
+    "docs/checkpoints/agent-05.json"
   ],
   "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
-  "test_results": "13.12.2026: ../tests 1909 passed, 3 skipped, 10 xfailed; mobile-real 25/0; vitest 108; mock e2e 74; e2e-real 61/0; importer 16",
+  "test_results": "13.12.2026 на 7c59315+: backend 831 passed, 3 skipped (обычный), 833 passed, 1 skipped (строгий); ../tests 1936 passed, 3 skipped, 13 xfailed; projects-real 9/0; новые файлы в обоих режимах 27 passed, 3 xfailed; ruff чисто; миграций нет",
   "errors_found": [
     "D-02 identity_user и core_company без RLS",
     "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
@@ -52,7 +49,7 @@
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "ожидать проверки задач AGENT-05 координатором; Safari/реальные устройства и ClamAV — на сервере",
+  "next_action": "ждать исправления D-39/D-40 и решений директора; перепроверить",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

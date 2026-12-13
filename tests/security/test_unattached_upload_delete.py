@@ -7,9 +7,8 @@
 """
 
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
-
 from acceptance.flow import pdf
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"

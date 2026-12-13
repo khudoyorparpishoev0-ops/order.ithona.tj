@@ -10,7 +10,9 @@ import uuid
 
 import pytest
 
-pytestmark = pytest.mark.django_db(transaction=True)
+# Как в test_requests_concurrency: serialized_rollback, иначе последующие транзакционные тесты получают
+# дубли django_content_type после очистки БД.
+pytestmark = [pytest.mark.concurrency, pytest.mark.django_db(transaction=True, serialized_rollback=True)]
 API = "/api/v1"
 
 
@@ -74,8 +76,12 @@ def test_parallel_same_key_runs_command_once(ceo, company, api_client_for):
     results = []
 
     def go():
-        c = api_client_for("CEO")
-        results.append(c.post(f"{API}/projects/{pid}/suspend", {"reason": "пауза"}, format="json", **k).status_code)
+        from django.db import connections
+        try:
+            c = api_client_for("CEO")
+            results.append(c.post(f"{API}/projects/{pid}/suspend", {"reason": "пауза"}, format="json", **k).status_code)
+        finally:
+            connections.close_all()
 
     threads = [threading.Thread(target=go) for _ in range(4)]
     for t in threads:

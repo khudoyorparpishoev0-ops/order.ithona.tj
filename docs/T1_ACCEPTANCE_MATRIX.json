@@ -39,7 +39,7 @@
       "accepted_independently": true,
       "tests": "tests/security/test_auth_independent.py; tests/e2e/mobile-real.sh (вход + TOTP на 5 профилях)",
       "commit": "ee5d6077d6bfed0266a3660deae91744fd919cf2",
-      "limitations": "Реальные устройства и Safari не проверялись",
+      "limitations": "Реальные устройства и Safari не проверялись Повторная проверка 13.12.2026 (576fc5f): D-44 закрыт; D-46 открыт.",
       "status": "принято независимо"
     },
     {
@@ -52,7 +52,7 @@
       "accepted_independently": true,
       "tests": "tests/security/test_confidentiality_*.py, test_rls_guard.py, test_confidentiality_oracles.py (прямые ссылки, фильтры, фоновые задачи)",
       "commit": "a4ad63f",
-      "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+      "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026 Повторная проверка 13.12.2026 (576fc5f): D-45 закрыт частично (WITH CHECK у ALL, групповые роли, текстовая проверка).",
       "status": "принято независимо"
     },
     {

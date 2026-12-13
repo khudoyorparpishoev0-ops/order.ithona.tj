@@ -353,8 +353,8 @@ NO_SECTION. Исправлено без ослабления: доступ «в�
 |---|---|---|---|---|---|---|---|---|
 | A1-01 | Фундамент backend | AGENT-01 | да | да | **да** | tests/security/test_api_deny_by_default.py, test_rls_guard.py, test_confidentiality_oracles.py | `bb0097751cf5b009bf8784cf3ca2e8950b39c584` | Docker-контур не собирался (A1-09) |
 | A1-02 | core | AGENT-01 | да | да | **да** | tests/security/test_fx_immutable.py; acceptance FX | `ee5d6077d6bfed0266a3660deae91744fd919cf2` | Загрузка курсов НБТ проверена только на заглушке: сайт НБТ из среды недоступен |
-| A1-03 | identity | AGENT-01 | да | да | **да** | tests/security/test_auth_independent.py; tests/e2e/mobile-real.sh (вход + TOTP на 5 профилях) | `ee5d6077d6bfed0266a3660deae91744fd919cf2` | Реальные устройства и Safari не проверялись |
-| A1-04 | Изоляция данных (RLS), конфиденциальность 1005 / 1010 / dire | AGENT-01 | да | да | **да** | tests/security/test_confidentiality_*.py, test_rls_guard.py, test_confidentiality_oracles.py (прямые ссылки, фильтры, фоновые задачи) | `a4ad63f` | принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026 |
+| A1-03 | identity | AGENT-01 | да | да | **да** | tests/security/test_auth_independent.py; tests/e2e/mobile-real.sh (вход + TOTP на 5 профилях) | `ee5d6077d6bfed0266a3660deae91744fd919cf2` | Реальные устройства и Safari не проверялись  Повторная проверка 13.12.2026 (576fc5f): D-46 открыт. |
+| A1-04 | Изоляция данных (RLS), конфиденциальность 1005 / 1010 / dire | AGENT-01 | да | да | **да** | tests/security/test_confidentiality_*.py, test_rls_guard.py, test_confidentiality_oracles.py (прямые ссылки, фильтры, фоновые задачи) | `a4ad63f` | принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026  Повторная проверка 13.12.2026 (576fc5f): D-45 закрыт частично, 3 пробела проверки остаются. |
 | A1-05 | audit | AGENT-01 | да | да | **да** | tests/security/test_audit_chain.py; tests/backup (anchor=ok) | `ee5d6077d6bfed0266a3660deae91744fd919cf2` | D-03: якорь вне БД — только при резервном копировании |
 | A1-06 | documents | AGENT-01 | да | да | **да** | tests/security/test_antivirus_independent.py (10: протокол clamd INSTREAM через API — EICAR → 422 и ничего не сохранено, clamd недоступен/мусорный ответ → 503 при fail-closed, лимит размера 413, формат по содержимому, fail-closed по умолчанию и clamd в compose); CI 49026784238 (fc0d0be), задание containers: «EICAR_FOUND, CHECK_OK clamd: EICAR отклонён, чистый файл принят» — настоящий clamd с сигнатурами; tests/acceptance/test_coordinator_fixes.py::test_d24_* | `d08e047` | Настоящий clamd проверен только в CI (в среде разработки его нет); D-38 — удаление несвязанной загрузки загрузившим расходится с матрицей (вопрос №101) |
 | A1-07 | Резервное копирование, шифрование, тестовое восстановление | AGENT-01 | да | да | **да** | tests/backup/test_restore_drill.py (локально); docs/BACKUP_RESTORE_GUIDE.md §9 | `13b5539` | В GitHub CI тест падал из-за версии pg_dump (исправляет AGENT-01); время восстановления промышленной базы не подтверждено |
@@ -487,3 +487,33 @@ NO_SECTION. Исправлено без ослабления: доступ «в�
 **Изоляция, коммит `cb6c84d` (AGENT-01).** Мутационный тест AGENT-01 проходит. Моя дополнительная мутация на `importer_import_batch`, файл `tests/security/test_isolation_independent.py`:
 - снятие FORCE обнаруживается — **принято**;
 - **D-45 (средняя, AGENT-01, пилот не блокирует, до эксплуатации исправить):** `rls.db_role_problems` / `check_db_security` не обнаруживает **лишнюю разрешающую политику** (`CREATE POLICY … AS PERMISSIVE USING (true)`) рядом с `company_isolation`. PostgreSQL объединяет разрешающие политики через OR, так что таблица открыта всем компаниям. Предложение: требовать, чтобы каждая PERMISSIVE-политика таблицы содержала условие по `app.company_id`, либо оформить `company_isolation` как RESTRICTIVE. Воспроизведение: `test_d45_extra_permissive_policy_is_detected` — **падает до исправления**, xfail не добавлялся.
+
+## 9. Повторная независимая проверка исправлений D-44 и D-45 (13.12.2026, AGENT-05, интеграция `576fc5f`, коммит AGENT-01 `2faf45d`)
+
+Проверено в обычном и строгом режимах, файлы `tests/security/test_d42_independent.py` и `test_isolation_independent.py`: 9 passed, 4 failed в каждом режиме. Все 4 падения — новые попытки обхода, xfail не добавлялся.
+
+**D-44 — закрыт.** Триггер `user_session_time_bound` (BEFORE INSERT OR UPDATE) обрезает время для любого пути.
+
+| Попытка | Результат |
+|---|---|
+| Выход по HTTP при часах +10 мин | время завершения ≤ `now()` + 120 с |
+| Прямой UPDATE `last_seen_at = now() + 100 дней` ролью `fin_app` с контекстом | обрезан |
+| INSERT сессии с `last_seen_at = now() + 9 дней` | обрезан до +120 с |
+| `SET session_replication_role = replica` ролью приложения | отказ |
+| `ALTER TABLE … DISABLE TRIGGER` ролью приложения | отказ |
+
+**D-42 — закрыт** вместе с D-44.
+
+**D-46 (новый, средняя, AGENT-01; пилот не блокирует, до эксплуатации исправить)** — `test_d46_app_role_cannot_revive_ended_session`, падает:
+- роль приложения при контексте компании выполняет `UPDATE identity_user_session SET ended_at = NULL, end_reason = ''` и возвращает к жизни завершённую сессию (выход или простой);
+- предложение — тот же триггер: запрет менять `ended_at` и `end_reason`, если `OLD.ended_at IS NOT NULL`.
+
+**D-45 — закрыт частично.** Лишняя разрешающая политика `USING (true)` для PUBLIC или роли приложения теперь обнаруживается. Остаются три пробела статической проверки (`rls.db_role_problems`). Каждый требует права владельца схемы, то есть это ошибка конфигурации или миграции, а не атака роли приложения. Но проверка для того и существует, чтобы такие ошибки ловить.
+
+| Тест | Пробел |
+|---|---|
+| `test_d45_all_policy_with_check_true_is_detected` | Политика ALL с `WITH CHECK (true)`: для ALL проверяется только `USING`, так что запись строк в чужую компанию не видна |
+| `test_d45_policy_for_group_role_of_app_is_detected` | Политика `TO <группа>`, в которую входит `fin_app`: проверяются только `public` и `fin_app` напрямую, членство в ролях (`pg_has_role`) не учитывается |
+| `test_d45_textual_mention_of_company_id_is_not_enough` | Условие лишь упоминает `app.company_id` (`… IS NOT NULL OR true`): проверка текстовая (LIKE). Предложение — эталонное выражение политики по канону вместо поиска подстроки, плюс поведенческий зонд AGENT-01 на всех таблицах с `company_id` |
+
+**Матрица T1:** A1-03 и A1-04 остаются принятыми независимо (функциональность T1 работает). Открытые D-46 и остаток D-45 записаны в «Ограничения» этих строк.

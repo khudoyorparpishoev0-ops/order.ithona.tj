@@ -103,3 +103,48 @@ def test_d44_app_role_with_context_cannot_push_last_seen_into_future(users):
             refused, seen = True, None
         cur.execute("ROLLBACK TO SAVEPOINT d44")
     assert refused or seen is None or seen[0] <= now + TOL + dt.timedelta(seconds=5), seen
+
+
+def _as_app(user, sql, params):
+    """Выполняет SQL ролью приложения с контекстом компании; возвращает (ok, rows|ошибка)."""
+    with connection.cursor() as cur:
+        cur.execute("SAVEPOINT d4x")
+        cur.execute(f'SET LOCAL ROLE "{settings.DB_APP_ROLE}"')
+        cur.execute("SELECT set_config('app.company_id', %s, true), set_config('app.user_id', %s, true), "
+                    "set_config('app.role', 'CEO', true)", [str(user.company_id), str(user.pk)])
+        try:
+            cur.execute(sql, params)
+            out = (True, cur.fetchall() if cur.description else cur.rowcount)
+        except Exception as exc:  # noqa: BLE001 — отказ БД проверяется вызывающим
+            out = (False, str(exc))
+        cur.execute("ROLLBACK TO SAVEPOINT d4x")
+    return out
+
+
+@pytest.mark.db_owner("вставка ролью приложения при контексте")
+def test_d44_insert_with_future_time_is_clamped(users):
+    u = users[Role.CEO]
+    ok, rows = _as_app(u, "INSERT INTO identity_user_session (id, user_id, key_hash, last_seen_at, created_at, "
+                          "end_reason, user_agent) VALUES (gen_random_uuid(), %s, %s, now() + interval '9 days', "
+                          "now(), '', '') RETURNING last_seen_at - now()", [u.pk, uuid.uuid4().hex])
+    assert ok and rows[0][0] <= TOL + dt.timedelta(seconds=1), rows
+
+
+@pytest.mark.db_owner("попытки отключить триггер ролью приложения")
+def test_d44_app_role_cannot_disable_time_bound_trigger(users):
+    u = users[Role.CEO]
+    for sql in ("SET LOCAL session_replication_role = replica",
+                "ALTER TABLE identity_user_session DISABLE TRIGGER user_session_time_bound"):
+        ok, err = _as_app(u, sql, None)
+        assert not ok, sql
+
+
+@pytest.mark.db_owner("оживление завершённой сессии ролью приложения")
+def test_d46_app_role_cannot_revive_ended_session(users):
+    """D-46 (найдено AGENT-05): завершённую сессию (выход) нельзя вернуть, обнулив ended_at."""
+    u = users[Role.CEO]
+    row = UserSession.objects.create(user=u, key_hash=uuid.uuid4().hex, last_seen_at=_db_now())
+    _mark(row.key_hash, _db_now(), "logout")
+    ok, rows = _as_app(u, "UPDATE identity_user_session SET ended_at = NULL, end_reason = '' WHERE id = %s "
+                          "RETURNING ended_at", [row.pk])
+    assert not ok or rows == [] or rows[0][0] is not None, "завершённая сессия оживлена"

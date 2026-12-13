@@ -1,0 +1,3316 @@
+{
+ "source": "docs/UI_PAGE_MAP.md",
+ "pages": [
+  {
+   "id": "P-001",
+   "section": 1,
+   "wave": "T1",
+   "route": "/login",
+   "title": "Вход / Sign in / Воридшавӣ",
+   "roles": [],
+   "roles_raw": "аноним",
+   "modals": [],
+   "api": [
+    "POST /auth/login"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-002",
+   "section": 1,
+   "wave": "T1",
+   "route": "/login/2fa",
+   "title": "Код подтверждения / Verification code / Рамзи тасдиқ",
+   "roles": [],
+   "roles_raw": "аноним после P-001",
+   "modals": [],
+   "api": [
+    "POST /auth/2fa/verify"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-003",
+   "section": 1,
+   "wave": "T1",
+   "route": "/setup-2fa",
+   "title": "Подключение 2FA / Set up 2FA / Пайваст кардани 2FA",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все, при первом входе",
+   "modals": [],
+   "api": [
+    "/confirm",
+    "POST /auth/2fa/setup"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-004",
+   "section": 1,
+   "wave": "T1",
+   "route": "/change-password",
+   "title": "Смена пароля / Change password / Иваз кардани рамз",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "modals": [],
+   "api": [
+    "POST /auth/password/change"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-005",
+   "section": 1,
+   "wave": "T1",
+   "route": "/profile",
+   "title": "Профиль / Profile / Профил",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "modals": [
+    "M-002"
+   ],
+   "api": [
+    "GET /auth/me",
+    "PATCH /auth/me/preferences"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-006",
+   "section": 1,
+   "wave": "T1",
+   "route": "/profile/security",
+   "title": "Безопасность / Security / Амният",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "/revoke",
+    "GET /auth/sessions"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-007",
+   "section": 1,
+   "wave": "T1",
+   "route": "/profile/login-history",
+   "title": "История входов / Login history / Таърихи воридшавӣ",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все — свои",
+   "modals": [],
+   "api": [
+    "GET /auth/login-history"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-008",
+   "section": 1,
+   "wave": "T1",
+   "route": "/profile/notifications",
+   "title": "Настройки уведомлений / Notification settings / Танзими огоҳиномаҳо",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все; Telegram — CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "PATCH /notifications/preferences",
+    "POST /notifications/telegram/link"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-009",
+   "section": 1,
+   "wave": "T1",
+   "route": "/locked",
+   "title": "Экран блокировки / Locked / Қулф",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "modals": [],
+   "api": [
+    "POST /auth/step-up"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-010",
+   "section": 2,
+   "wave": "T1",
+   "route": "/dashboard",
+   "title": "Панель директора / CEO dashboard / Лавҳаи директор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-010",
+    "M-020"
+   ],
+   "api": [
+    "/treasury/summary",
+    "GET /dashboard/ceo"
+   ],
+   "fin_actions": [
+    "поступлен",
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-011",
+   "section": 2,
+   "wave": "T1",
+   "route": "/dashboard",
+   "title": "Панель кассира / Cashier dashboard / Лавҳаи хазинадор",
+   "roles": [
+    "CSH"
+   ],
+   "roles_raw": "CSH",
+   "modals": [
+    "M-011",
+    "M-012",
+    "M-021"
+   ],
+   "api": [
+    "GET /dashboard/cashier"
+   ],
+   "fin_actions": [
+    "выдач",
+    "оплат",
+    "передач",
+    "сверк"
+   ]
+  },
+  {
+   "id": "P-012",
+   "section": 2,
+   "wave": "T1",
+   "route": "/dashboard",
+   "title": "Панель бухгалтера / Accountant dashboard / Лавҳаи муҳосиб",
+   "roles": [
+    "ACC"
+   ],
+   "roles_raw": "ACC",
+   "modals": [
+    "M-011",
+    "M-021",
+    "M-024"
+   ],
+   "api": [
+    "GET /dashboard/accountant"
+   ],
+   "fin_actions": [
+    "возврат",
+    "передач"
+   ]
+  },
+  {
+   "id": "P-013",
+   "section": 2,
+   "wave": "T1",
+   "route": "/dashboard",
+   "title": "Панель главного инженера / Chief engineer dashboard / Лавҳаи сармуҳандис",
+   "roles": [
+    "ENG"
+   ],
+   "roles_raw": "ENG",
+   "modals": [],
+   "api": [
+    "GET /dashboard/engineer"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-014",
+   "section": 2,
+   "wave": "T1",
+   "route": "/dashboard",
+   "title": "Мои заявки / My requests / Дархостҳои ман",
+   "roles": [
+    "REQ"
+   ],
+   "roles_raw": "REQ",
+   "modals": [],
+   "api": [
+    "GET /dashboard/requester"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-020",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money",
+   "title": "Деньги компании / Company funds / Маблағҳои ширкат",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-010",
+    "M-013"
+   ],
+   "api": [
+    "/money-accounts",
+    "GET /treasury/summary"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-021",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/ceo-cash",
+   "title": "Деньги у генерального директора / Cash held by the CEO / Пул дар дасти директори генералӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [
+    "M-010",
+    "M-014",
+    "M-020",
+    "M-016"
+   ],
+   "api": [
+    "/operations",
+    "GET /money-accounts/{id}"
+   ],
+   "fin_actions": [
+    "передач",
+    "поступлен",
+    "сверк"
+   ]
+  },
+  {
+   "id": "P-022",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/home-cash",
+   "title": "Домашняя касса / Home cash / Хазинаи хонагӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [
+    "M-010",
+    "M-014",
+    "M-016"
+   ],
+   "api": [],
+   "fin_actions": [
+    "передач",
+    "сверк"
+   ]
+  },
+  {
+   "id": "P-023",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/office-cash",
+   "title": "Офисная касса / Office cash / Хазинаи идора",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CEO, CSH (своя)",
+   "modals": [
+    "M-010",
+    "M-011",
+    "M-016",
+    "M-021"
+   ],
+   "api": [
+    "/operations",
+    "GET /money-accounts/{id}"
+   ],
+   "fin_actions": [
+    "оплат",
+    "передач"
+   ]
+  },
+  {
+   "id": "P-024",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/bank",
+   "title": "Банковские счета / Bank accounts / Ҳисобҳои бонкӣ",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — назначенные, **без остатков**",
+   "modals": [
+    "M-013"
+   ],
+   "api": [
+    "GET /money-accounts"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-025",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/bank/:id",
+   "title": "Банковский счёт / Bank account / Ҳисоби бонкӣ",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — свои платежи",
+   "modals": [
+    "M-021"
+   ],
+   "api": [
+    "GET /money-accounts/{id}/operations"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-026",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/in-transit",
+   "title": "Деньги в пути / Funds in transit / Пул дар роҳ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /transfers?status=…"
+   ],
+   "fin_actions": [
+    "передач"
+   ]
+  },
+  {
+   "id": "P-027",
+   "section": 3,
+   "wave": "T1",
+   "route": "/transfers",
+   "title": "Передачи денег / Transfers / Интиқоли маблағ",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; CSH, ACC — свои",
+   "modals": [
+    "M-010"
+   ],
+   "api": [
+    "GET /transfers"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-028",
+   "section": 3,
+   "wave": "T1",
+   "route": "/transfers/:id",
+   "title": "Передача / Transfer / Интиқол",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "участники, CEO",
+   "modals": [
+    "M-011",
+    "M-012",
+    "M-015"
+   ],
+   "api": [
+    "GET /transfers/{id}"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-029",
+   "section": 3,
+   "wave": "T1",
+   "route": "/reconciliation",
+   "title": "Сверка кассы / Cash reconciliation / Муқоисаи хазина",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CSH (своя); CEO (1005, домашняя; офисная — чтение)",
+   "modals": [
+    "M-016",
+    "M-030"
+   ],
+   "api": [
+    "GET /cash-reconciliations/preview",
+    "POST /cash-reconciliations"
+   ],
+   "fin_actions": [
+    "возврат",
+    "обмен",
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-030",
+   "section": 3,
+   "wave": "T1",
+   "route": "/reconciliation/history",
+   "title": "История сверок / Reconciliation history / Таърихи муқоисаҳо",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CSH (своя), CEO",
+   "modals": [],
+   "api": [
+    "GET /cash-reconciliations"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-031",
+   "section": 3,
+   "wave": "T1",
+   "route": "/fx",
+   "title": "Обмен валют / Currency exchange / Мубодилаи асъор",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO; CSH, ACC — свои",
+   "modals": [
+    "M-017"
+   ],
+   "api": [
+    "GET /fx-exchanges"
+   ],
+   "fin_actions": [
+    "обмен"
+   ]
+  },
+  {
+   "id": "P-032",
+   "section": 3,
+   "wave": "T1",
+   "route": "/fx/rates",
+   "title": "Курсы валют / Exchange rates / Қурби асъор",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO, CSH, ACC — чтение; ввод — CEO",
+   "modals": [
+    "M-018"
+   ],
+   "api": [
+    "GET /fx-rates",
+    "POST /fx-rates"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-033",
+   "section": 3,
+   "wave": "T2",
+   "route": "/fx/revaluation",
+   "title": "Переоценка валюты / Currency revaluation / Азнавбаҳодиҳии асъор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "POST /fx-revaluations"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-034",
+   "section": 3,
+   "wave": "T1",
+   "route": "/reservations",
+   "title": "Резервы / Reserved funds / Маблағҳои захирашуда",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "/reservations/summary",
+    "GET /reservations"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-035",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/accounts",
+   "title": "Справочник денежных счетов / Money accounts / Ҳисобҳои пулӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-013"
+   ],
+   "api": [
+    "POST /money-accounts"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-036",
+   "section": 3,
+   "wave": "T1",
+   "route": "/money/opening-balances",
+   "title": "Начальные остатки / Opening balances / Бақияҳои ибтидоӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-019"
+   ],
+   "api": [
+    "POST /money-accounts/{id}/opening-balance"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-040",
+   "section": 4,
+   "wave": "T1",
+   "route": "/requests",
+   "title": "Заявки / Payment requests / Дархостҳо",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; ACC — свои и назначенные; CSH — к оплате из его кассы; ENG, REQ — свои",
+   "modals": [],
+   "api": [
+    "GET /payment-requests"
+   ],
+   "fin_actions": [
+    "закрыт",
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-041",
+   "section": 4,
+   "wave": "T1",
+   "route": "/requests/new",
+   "title": "Новая заявка / New request / Дархости нав",
+   "roles": [
+    "CEO",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO, ACC, REQ, ENG (при разрешении)",
+   "modals": [
+    "M-022"
+   ],
+   "api": [
+    "/items",
+    "POST /payment-requests"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-042",
+   "section": 4,
+   "wave": "T1",
+   "route": "/requests/:id/edit",
+   "title": "Редактирование заявки / Edit request / Таҳрири дархост",
+   "roles": [
+    "CEO",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO, ACC, REQ, ENG — только инициатор заявки, только `DRAFT` / `RETURNED` (ТЗ §10.5)",
+   "modals": [
+    "M-022"
+   ],
+   "api": [
+    "PATCH /payment-requests/{id}"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-043",
+   "section": 4,
+   "wave": "T1",
+   "route": "/requests/:id",
+   "title": "Карточка заявки / Request / Корти дархост",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам на объект",
+   "modals": [
+    "M-020",
+    "M-029"
+   ],
+   "api": [
+    "/timeline",
+    "GET /payment-requests/{id}"
+   ],
+   "fin_actions": [
+    "оплат",
+    "резерв",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-044",
+   "section": 4,
+   "wave": "T1",
+   "route": "/approvals",
+   "title": "Очередь решений / Approval queue / Навбати тасдиқ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-020",
+    "M-023",
+    "M-031"
+   ],
+   "api": [
+    "/adjustments",
+    "GET /payment-requests?approval_status=SUBMITTED"
+   ],
+   "fin_actions": [
+    "корректир",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-045",
+   "section": 4,
+   "wave": "T1",
+   "route": "/requests/:id/print",
+   "title": "Печатная форма заявки / Printable request / Шакли чопии дархост",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам",
+   "modals": [],
+   "api": [
+    "GET /payment-requests/{id}/print"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-046",
+   "section": 4,
+   "wave": "T1",
+   "route": "/payments/:id",
+   "title": "Оплата / Payment / Пардохт",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам на заявку",
+   "modals": [
+    "M-024",
+    "M-030"
+   ],
+   "api": [
+    "GET /payments/{id}"
+   ],
+   "fin_actions": [
+    "провод"
+   ]
+  },
+  {
+   "id": "P-047",
+   "section": 4,
+   "wave": "T1",
+   "route": "/documents",
+   "title": "Документы / Documents / Ҳуҷҷатҳо",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; ACC, CSH, ENG, REQ — свои",
+   "modals": [
+    "M-024"
+   ],
+   "api": [
+    "GET /documents"
+   ],
+   "fin_actions": [
+    "распредел"
+   ]
+  },
+  {
+   "id": "P-048",
+   "section": 4,
+   "wave": "T1",
+   "route": "/documents/:id",
+   "title": "Документ / Document / Ҳуҷҷат",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам на объект",
+   "modals": [
+    "M-025",
+    "M-026"
+   ],
+   "api": [
+    "/allocations",
+    "/verify",
+    "GET /documents/{id}"
+   ],
+   "fin_actions": [
+    "оплат",
+    "распредел"
+   ]
+  },
+  {
+   "id": "P-049",
+   "section": 4,
+   "wave": "T1",
+   "route": "/documents/verification",
+   "title": "Проверка документов / Document verification / Санҷиши ҳуҷҷатҳо",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC (свои и назначенные), CEO",
+   "modals": [
+    "M-026",
+    "M-027"
+   ],
+   "api": [
+    "/verify",
+    "GET /payment-requests?document_status=COMPLETE"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-050",
+   "section": 4,
+   "wave": "T1",
+   "route": "/settings/document-requirements",
+   "title": "Обязательные документы / Required documents / Ҳуҷҷатҳои ҳатмӣ",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — чтение",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "PUT /document-requirements"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-055",
+   "section": 5,
+   "wave": "T1",
+   "route": "/accountable",
+   "title": "Подотчётные средства / Accountable funds / Маблағҳои зериҳисоб",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; CSH — выданное и возвращённое через его кассу",
+   "modals": [
+    "M-012"
+   ],
+   "api": [
+    "/overdue",
+    "GET /accountable/balances"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-056",
+   "section": 5,
+   "wave": "T1",
+   "route": "/accountable/me",
+   "title": "Мой подотчёт / My accountable funds / Зериҳисоби ман",
+   "roles": [
+    "ACC"
+   ],
+   "roles_raw": "ACC",
+   "modals": [
+    "M-028",
+    "M-029"
+   ],
+   "api": [
+    "/operations",
+    "GET /accountable/employees/{id}"
+   ],
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "P-057",
+   "section": 5,
+   "wave": "T1",
+   "route": "/accountable/employees/:id",
+   "title": "Подотчёт сотрудника / Employee accountable funds / Зериҳисоби корманд",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [],
+   "fin_actions": []
+  },
+  {
+   "id": "P-058",
+   "section": 5,
+   "wave": "T1",
+   "route": "/adjustments",
+   "title": "Корректировки / Adjustments / Ислоҳҳо",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; ACC, CSH — свои запросы",
+   "modals": [
+    "M-030"
+   ],
+   "api": [
+    "GET /adjustments"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-059",
+   "section": 5,
+   "wave": "T1",
+   "route": "/adjustments/:id",
+   "title": "Запрос на корректировку / Adjustment request / Дархости ислоҳ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO; автор",
+   "modals": [
+    "M-031"
+   ],
+   "api": [
+    "GET /adjustments/{id}"
+   ],
+   "fin_actions": [
+    "провод"
+   ]
+  },
+  {
+   "id": "P-060",
+   "section": 5,
+   "wave": "T1",
+   "route": "/accountable/issue",
+   "title": "Выдача под отчёт / Issue accountable funds / Додани маблағи зериҳисоб",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CSH, CEO",
+   "modals": [
+    "M-012"
+   ],
+   "api": [
+    "POST /accountable/issues"
+   ],
+   "fin_actions": [
+    "выдач",
+    "передач",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-065",
+   "section": 6,
+   "wave": "T1",
+   "route": "/projects",
+   "title": "Проекты / Projects / Лоиҳаҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-040"
+   ],
+   "api": [
+    "GET /projects"
+   ],
+   "fin_actions": [
+    "резерв"
+   ]
+  },
+  {
+   "id": "P-066",
+   "section": 6,
+   "wave": "T1",
+   "route": "/projects/:id",
+   "title": "Карточка проекта / Project / Корти лоиҳа",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-040",
+    "M-041",
+    "M-042"
+   ],
+   "api": [
+    "/finance",
+    "GET /projects/{id}"
+   ],
+   "fin_actions": [
+    "поступлен",
+    "резерв",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-067",
+   "section": 6,
+   "wave": "T1",
+   "route": "/projects/:id/contract",
+   "title": "Договор и этапы / Contract and stages / Шартнома ва марҳилаҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-041",
+    "M-043"
+   ],
+   "api": [
+    "/contracts/{cid}/stages",
+    "POST /projects/{id}/contracts"
+   ],
+   "fin_actions": [
+    "оплат",
+    "приёмк"
+   ]
+  },
+  {
+   "id": "P-068",
+   "section": 6,
+   "wave": "T1",
+   "route": "/projects/:id/budget",
+   "title": "Бюджет проекта / Project budget / Буҷети лоиҳа",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-042",
+    "M-044"
+   ],
+   "api": [
+    "/approve",
+    "/versions",
+    "GET /projects/{id}/budget"
+   ],
+   "fin_actions": [
+    "оплат",
+    "резерв",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-069",
+   "section": 6,
+   "wave": "T1",
+   "route": "/budgets",
+   "title": "Контроль бюджетов / Budget control / Назорати буҷет",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /reports/budgets"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-070",
+   "section": 6,
+   "wave": "T1",
+   "route": "/projects/new",
+   "title": "Новый проект / New project / Лоиҳаи нав",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-040"
+   ],
+   "api": [
+    "POST /projects"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-071",
+   "section": 6,
+   "wave": "T2",
+   "route": "/projects/funding",
+   "title": "Межпроектное финансирование / Cross-project funding / Маблағгузории байнилоиҳавӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-045"
+   ],
+   "api": [
+    "POST /project-funding-allocations"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-072",
+   "section": 6,
+   "wave": "T2",
+   "route": "/projects/:id/result",
+   "title": "Финансовый результат проекта / Project result / Натиҷаи молиявии лоиҳа",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /projects/{id}/finance"
+   ],
+   "fin_actions": [
+    "распредел"
+   ]
+  },
+  {
+   "id": "P-075",
+   "section": 7,
+   "wave": "T1",
+   "route": "/customers",
+   "title": "Заказчики / Customers / Фармоишгарон",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-046"
+   ],
+   "api": [
+    "GET /customers"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-076",
+   "section": 7,
+   "wave": "T1",
+   "route": "/customers/:id",
+   "title": "Карточка заказчика / Customer / Корти фармоишгар",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-014",
+    "M-046"
+   ],
+   "api": [
+    "GET /customers/{id}"
+   ],
+   "fin_actions": [
+    "возврат",
+    "поступлен"
+   ]
+  },
+  {
+   "id": "P-077",
+   "section": 7,
+   "wave": "T1",
+   "route": "/receipts",
+   "title": "Поступления / Customer receipts / Воридоти маблағ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-014",
+    "M-071"
+   ],
+   "api": [
+    "GET /customer-receipts"
+   ],
+   "fin_actions": [
+    "поступлен",
+    "распредел"
+   ]
+  },
+  {
+   "id": "P-078",
+   "section": 7,
+   "wave": "T1",
+   "route": "/receipts/:id",
+   "title": "Поступление / Receipt / Воридот",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-047"
+   ],
+   "api": [
+    "GET /customer-receipts/{id}"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-079",
+   "section": 7,
+   "wave": "T1",
+   "route": "/receivables",
+   "title": "Дебиторская задолженность / Receivables / Қарзи дебиторӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-043"
+   ],
+   "api": [
+    "/receivables/aging",
+    "GET /receivables"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-080",
+   "section": 7,
+   "wave": "T2",
+   "route": "/receipts/expected",
+   "title": "Ожидаемые поступления / Expected receipts / Воридоти интизорӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-048"
+   ],
+   "api": [
+    "POST /expected-receipts"
+   ],
+   "fin_actions": [
+    "поступлен"
+   ]
+  },
+  {
+   "id": "P-081",
+   "section": 7,
+   "wave": "T2",
+   "route": "/receipts/refunds",
+   "title": "Возвраты заказчикам / Customer refunds / Баргардониш ба фармоишгарон",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-047"
+   ],
+   "api": [
+    "POST /customer-refunds"
+   ],
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "P-085",
+   "section": 8,
+   "wave": "T1",
+   "route": "/suppliers",
+   "title": "Поставщики / Suppliers / Таъминкунандагон",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — полностью; ACC — карточки без общей задолженности; CSH, ENG, REQ — справочник (название) в формах, отдельной страницы нет",
+   "modals": [
+    "M-049"
+   ],
+   "api": [
+    "POST /suppliers"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-086",
+   "section": 8,
+   "wave": "T1",
+   "route": "/suppliers/:id",
+   "title": "Карточка поставщика / Supplier / Корти таъминкунанда",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — свои накладные и оплаты",
+   "modals": [
+    "M-049"
+   ],
+   "api": [
+    "GET /suppliers/{id}/statement"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-087",
+   "section": 8,
+   "wave": "T2",
+   "route": "/supplier-invoices",
+   "title": "Накладные поставщиков / Supplier invoices / Борномаҳои таъминкунандагон",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "CEO — все; ACC — свои и назначенные",
+   "modals": [
+    "M-050"
+   ],
+   "api": [
+    "GET /supplier-invoices"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-088",
+   "section": 8,
+   "wave": "T2",
+   "route": "/supplier-invoices/:id",
+   "title": "Накладная поставщика / Supplier invoice / Борнома",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам",
+   "modals": [
+    "M-050",
+    "M-021"
+   ],
+   "api": [
+    "GET /supplier-invoices/{id}"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-089",
+   "section": 8,
+   "wave": "T2",
+   "route": "/payables",
+   "title": "Кредиторская задолженность / Payables / Қарзи кредиторӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "/payables/aging",
+    "GET /payables"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-090",
+   "section": 8,
+   "wave": "T2",
+   "route": "/loans",
+   "title": "Займы / Loans / Қарзҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-051"
+   ],
+   "api": [
+    "POST /loans"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-091",
+   "section": 8,
+   "wave": "T2",
+   "route": "/loans/:id",
+   "title": "Карточка займа / Loan / Корти қарз",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-051"
+   ],
+   "api": [
+    "/schedule",
+    "GET /loans/{id}"
+   ],
+   "fin_actions": [
+    "начислен"
+   ]
+  },
+  {
+   "id": "P-092",
+   "section": 8,
+   "wave": "T2",
+   "route": "/supplier-advances",
+   "title": "Авансы поставщикам / Supplier advances / Пешпардохт ба таъминкунандагон",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — свои",
+   "modals": [
+    "M-050"
+   ],
+   "api": [
+    "/offset",
+    "POST /supplier-advances"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-095",
+   "section": 9,
+   "wave": "T2",
+   "route": "/employees",
+   "title": "Сотрудники / Employees / Кормандон",
+   "roles": [
+    "CEO",
+    "ACC",
+    "ENG"
+   ],
+   "roles_raw": "CEO, ACC — со ставками; ENG — производственные, **без ставок и сумм**",
+   "modals": [
+    "M-052"
+   ],
+   "api": [
+    "GET /employees"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-096",
+   "section": 9,
+   "wave": "T2",
+   "route": "/employees/:id",
+   "title": "Карточка сотрудника / Employee / Корти корманд",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC",
+   "modals": [
+    "M-052",
+    "M-053"
+   ],
+   "api": [
+    "GET /employees/{id}/rates"
+   ],
+   "fin_actions": [
+    "выплат",
+    "начислен"
+   ]
+  },
+  {
+   "id": "P-097",
+   "section": 9,
+   "wave": "T2",
+   "route": "/timesheets",
+   "title": "Табели / Timesheets / Табелҳо",
+   "roles": [
+    "CEO",
+    "ACC",
+    "ENG"
+   ],
+   "roles_raw": "ENG — свои; ACC — переданные; CEO",
+   "modals": [
+    "M-054"
+   ],
+   "api": [
+    "GET /timesheets"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-098",
+   "section": 9,
+   "wave": "T2",
+   "route": "/timesheets/:id",
+   "title": "Табель / Timesheet / Табел",
+   "roles": [
+    "CEO",
+    "ACC",
+    "ENG"
+   ],
+   "roles_raw": "ENG (свой); ACC, CEO",
+   "modals": [
+    "M-054",
+    "M-055"
+   ],
+   "api": [
+    "PATCH /timesheets/{id}"
+   ],
+   "fin_actions": [
+    "начислен"
+   ]
+  },
+  {
+   "id": "P-099",
+   "section": 9,
+   "wave": "T2",
+   "route": "/timesheets/import",
+   "title": "Импорт табеля из Excel / Import timesheet / Воридоти табел аз Excel",
+   "roles": [
+    "ENG"
+   ],
+   "roles_raw": "ENG",
+   "modals": [
+    "M-054"
+   ],
+   "api": [
+    "POST /timesheets/import"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-100",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll",
+   "title": "Зарплатные ведомости / Payroll sheets / Варақаҳои музди меҳнат",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CEO",
+   "modals": [
+    "M-056"
+   ],
+   "api": [
+    "GET /payroll-sheets"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-101",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll/:id",
+   "title": "Ведомость / Payroll sheet / Варақа",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CEO",
+   "modals": [
+    "M-056",
+    "M-057",
+    "M-072",
+    "M-073"
+   ],
+   "api": [
+    "GET /payroll-sheets/{id}"
+   ],
+   "fin_actions": [
+    "выплат",
+    "начислен",
+    "провод",
+    "удержан",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-102",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll/debts",
+   "title": "Задолженность по зарплате / Payroll debts / Қарзи музди меҳнат",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC",
+   "modals": [],
+   "api": [
+    "GET /payroll/debts"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-103",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll/advances",
+   "title": "Авансы по зарплате / Salary advances / Пешпардохти музд",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC",
+   "modals": [
+    "M-057"
+   ],
+   "api": [
+    "POST /salary-advances"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-104",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll/fund",
+   "title": "Фонд заработной платы / Payroll fund / Фонди музди меҳнат",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /reports/payroll"
+   ],
+   "fin_actions": [
+    "начислен"
+   ]
+  },
+  {
+   "id": "P-105",
+   "section": 9,
+   "wave": "T2",
+   "route": "/payroll/withholdings",
+   "title": "Удержания по подотчёту / Accountable withholdings / Нигоҳдориҳо аз ҳисоби пулҳои ҳисоботӣ",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — просмотр",
+   "modals": [
+    "M-073",
+    "M-074"
+   ],
+   "api": [
+    "/approve",
+    "POST /payroll-withholdings"
+   ],
+   "fin_actions": [
+    "сторно",
+    "удержан",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-110",
+   "section": 10,
+   "wave": "T1",
+   "route": "/settings/expense-categories",
+   "title": "Категории расходов / Expense categories / Категорияҳои хароҷот",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "POST /expense-categories"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-111",
+   "section": 10,
+   "wave": "T2",
+   "route": "/admin-budget",
+   "title": "Административный бюджет / Administrative budget / Буҷети маъмурӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-044"
+   ],
+   "api": [
+    "GET /admin-budget"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-112",
+   "section": 10,
+   "wave": "T2",
+   "route": "/fixed-assets",
+   "title": "Долгосрочные активы / Fixed assets / Дороиҳои дарозмуддат",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — создание по утверждённой заявке",
+   "modals": [
+    "M-058"
+   ],
+   "api": [
+    "POST /fixed-assets"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-113",
+   "section": 10,
+   "wave": "T2",
+   "route": "/recurring",
+   "title": "Регулярные платежи / Recurring payments / Пардохтҳои мунтазам",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — где он ответственный",
+   "modals": [
+    "M-059"
+   ],
+   "api": [
+    "POST /recurring-schedules"
+   ],
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "P-114",
+   "section": 10,
+   "wave": "T2",
+   "route": "/recurring/:id",
+   "title": "График платежа / Recurring schedule / Ҷадвали пардохт",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO; ответственный",
+   "modals": [
+    "M-059"
+   ],
+   "api": [
+    "GET /recurring-schedules/{id}/occurrences"
+   ],
+   "fin_actions": [
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-115",
+   "section": 10,
+   "wave": "T2",
+   "route": "/director",
+   "title": "Личные средства директора / Director's personal funds / Маблағҳои шахсии директор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [
+    "M-060"
+   ],
+   "api": [
+    "GET /director/summary"
+   ],
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "P-116",
+   "section": 10,
+   "wave": "T2",
+   "route": "/director/operations",
+   "title": "Операции директора / Director's operations / Амалиётҳои директор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [
+    "M-060"
+   ],
+   "api": [
+    "GET /director/operations"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-117",
+   "section": 10,
+   "wave": "T2",
+   "route": "/settings/admin-allocation",
+   "title": "Распределение административных расходов / Overhead allocation / Тақсими хароҷоти маъмурӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "PUT /admin-allocation-method"
+   ],
+   "fin_actions": [
+    "провод",
+    "распредел"
+   ]
+  },
+  {
+   "id": "P-120",
+   "section": 11,
+   "wave": "T3",
+   "route": "/catalog",
+   "title": "Справочник товаров / Product catalogue / Феҳристи молҳо",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC",
+   "modals": [
+    "M-061"
+   ],
+   "api": [
+    "GET /products"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-121",
+   "section": 11,
+   "wave": "T3",
+   "route": "/catalog/:id",
+   "title": "Карточка товара / Product / Корти мол",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — свои закупки",
+   "modals": [
+    "M-061",
+    "M-062"
+   ],
+   "api": [
+    "/price-stats",
+    "GET /products/{id}/purchases"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-122",
+   "section": 11,
+   "wave": "T3",
+   "route": "/catalog/prices",
+   "title": "Анализ закупочных цен / Purchase price analysis / Таҳлили нархи харид",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /reports/purchase-prices",
+    "POST /price-analysis/compare"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-123",
+   "section": 11,
+   "wave": "T3",
+   "route": "/catalog/merge-proposals",
+   "title": "Объединение дублей / Merge proposals / Якҷоякунии такрорҳо",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC предлагает, CEO утверждает",
+   "modals": [
+    "M-062"
+   ],
+   "api": [
+    "POST /products/merge-proposals"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-130",
+   "section": 12,
+   "wave": "T2",
+   "route": "/reports",
+   "title": "Отчёты / Reports / Ҳисоботҳо",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все — только доступные роли",
+   "modals": [],
+   "api": [
+    "GET /reports"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-131",
+   "section": 12,
+   "wave": "T2",
+   "route": "/reports/:code",
+   "title": "Отчёт / Report / Ҳисобот",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по матрице `REPORTS_SPEC.md` §1.2",
+   "modals": [
+    "M-063"
+   ],
+   "api": [
+    "GET /reports/{report_code}"
+   ],
+   "fin_actions": [
+    "сверк"
+   ]
+  },
+  {
+   "id": "P-132",
+   "section": 12,
+   "wave": "T2",
+   "route": "/reports/exports",
+   "title": "Мои экспорты / My exports / Содироти ман",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все — свои",
+   "modals": [],
+   "api": [
+    "GET /exports/{id}"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-133",
+   "section": 12,
+   "wave": "T2",
+   "route": "/calendar",
+   "title": "Платёжный календарь / Payment calendar / Тақвими пардохтҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-048"
+   ],
+   "api": [
+    "GET /payment-calendar"
+   ],
+   "fin_actions": [
+    "поступлен"
+   ]
+  },
+  {
+   "id": "P-134",
+   "section": 12,
+   "wave": "T2",
+   "route": "/reports/expense-recognition",
+   "title": "Расходы: признано и оплачено / Expenses: recognised vs paid / Хароҷот: эътирофшуда ва пардохтшуда",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /reports/expense-recognition"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-140",
+   "section": 13,
+   "wave": "T1",
+   "route": "/periods",
+   "title": "Финансовые периоды / Financial periods / Давраҳои молиявӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /periods"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-141",
+   "section": 13,
+   "wave": "T2",
+   "route": "/periods/:id/close",
+   "title": "Закрытие периода / Close period / Бастани давра",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-064"
+   ],
+   "api": [
+    "/close",
+    "GET /periods/{id}/close-check"
+   ],
+   "fin_actions": [
+    "закрыт",
+    "корректир"
+   ]
+  },
+  {
+   "id": "P-142",
+   "section": 13,
+   "wave": "T2",
+   "route": "/periods/:id/reopen",
+   "title": "Повторное открытие периода / Reopen period / Аз нав кушодани давра",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-064"
+   ],
+   "api": [
+    "POST /periods/{id}/reopen"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-143",
+   "section": 13,
+   "wave": "T1",
+   "route": "/ledger",
+   "title": "Журнал проводок / Journal / Журнали интиқолҳои муҳосибӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /ledger/entries"
+   ],
+   "fin_actions": [
+    "провод",
+    "сторно"
+   ]
+  },
+  {
+   "id": "P-144",
+   "section": 13,
+   "wave": "T1",
+   "route": "/ledger/entries/:id",
+   "title": "Проводка / Journal entry / Интиқол",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /ledger/entries/{id}"
+   ],
+   "fin_actions": [
+    "сторно"
+   ]
+  },
+  {
+   "id": "P-145",
+   "section": 13,
+   "wave": "T1",
+   "route": "/ledger/accounts",
+   "title": "План счетов и обороты / Chart of accounts / Нақшаи ҳисобҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "/trial-balance",
+    "GET /ledger/accounts"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-160",
+   "section": 13,
+   "wave": "T2",
+   "route": "/history-2026",
+   "title": "История 2026 / 2026 history / Таърихи соли 2026",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC, CSH — свои пакеты",
+   "modals": [
+    "M-065"
+   ],
+   "api": [
+    "/history/summary",
+    "GET /import/batches"
+   ],
+   "fin_actions": [
+    "сверк"
+   ]
+  },
+  {
+   "id": "P-161",
+   "section": 13,
+   "wave": "T1",
+   "route": "/history-2026/import/:id",
+   "title": "Мастер импорта / Import wizard / Устои воридот",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "автор, CEO; подтверждение — только CEO",
+   "modals": [
+    "M-065",
+    "M-066"
+   ],
+   "api": [
+    "/import/batches/{id}/"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-162",
+   "section": 13,
+   "wave": "T2",
+   "route": "/history-2026/operations",
+   "title": "Операции 2026 / 2026 operations / Амалиётҳои соли 2026",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC, CSH — свои",
+   "modals": [],
+   "api": [
+    "GET /ledger/entries?is_historical=true"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-163",
+   "section": 13,
+   "wave": "T2",
+   "route": "/history-2026/reconciliation",
+   "title": "Сверка на 31.12.2026 / Reconciliation at 31 Dec 2026 / Муқоиса дар 31.12.2026",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-067"
+   ],
+   "api": [
+    "/approve",
+    "GET /history/reconciliation"
+   ],
+   "fin_actions": [
+    "провод",
+    "сверк",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-164",
+   "section": 13,
+   "wave": "T2",
+   "route": "/history-2026/opening-source",
+   "title": "Источник начальных остатков 2027 / 2027 opening balance source / Манбаи бақияҳои ибтидоии 2027",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-067"
+   ],
+   "api": [
+    "POST /history/switch-opening-source"
+   ],
+   "fin_actions": [
+    "провод",
+    "сторно",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "P-170",
+   "section": 14,
+   "wave": "T2",
+   "route": "/ai/audit",
+   "title": "AI-аудит / AI audit / Аудити AI",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — находки по своим документам (AI-01, AI-05)",
+   "modals": [
+    "M-068"
+   ],
+   "api": [
+    "GET /ai/findings"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-171",
+   "section": 14,
+   "wave": "T3",
+   "route": "/ai/chat",
+   "title": "AI-чат директора / CEO AI chat / Чати AI-и директор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [],
+   "api": [
+    "/ai/chat/sessions",
+    "/messages"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-172",
+   "section": 14,
+   "wave": "T3",
+   "route": "/ai/daily-reports",
+   "title": "Ежедневные AI-отчёты / Daily AI reports / Ҳисоботи ҳаррӯзаи AI",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [],
+   "api": [
+    "GET /ai/daily-reports"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-173",
+   "section": 14,
+   "wave": "T3",
+   "route": "/ai/daily-reports/:date",
+   "title": "AI-отчёт за день / Daily AI report / Ҳисоботи рӯзона",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "**только CEO**",
+   "modals": [],
+   "api": [
+    "GET /ai/daily-reports/{date}"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-174",
+   "section": 14,
+   "wave": "T2",
+   "route": "/settings/ai",
+   "title": "Настройки AI / AI settings / Танзимоти AI",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "/ai/status",
+    "PATCH /ai/settings"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-175",
+   "section": 14,
+   "wave": "T3",
+   "route": "/ai/request-log",
+   "title": "Журнал AI-запросов / AI request log / Журнали дархостҳои AI",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /ai/request-log"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-180",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings",
+   "title": "Настройки / Settings / Танзимот",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [],
+   "fin_actions": []
+  },
+  {
+   "id": "P-181",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/company",
+   "title": "Компания / Company / Ширкат",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "GET /company"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-182",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/finance",
+   "title": "Финансовые правила / Financial rules / Қоидаҳои молиявӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001",
+    "M-069"
+   ],
+   "api": [
+    "PATCH /settings"
+   ],
+   "fin_actions": [
+    "закрыт",
+    "обмен",
+    "передач"
+   ]
+  },
+  {
+   "id": "P-183",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/users",
+   "title": "Пользователи / Users / Корбарон",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-070"
+   ],
+   "api": [
+    "POST /users"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-184",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/users/:id",
+   "title": "Пользователь / User / Корбар",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-070",
+    "M-001"
+   ],
+   "api": [
+    "/users/{id}/"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-185",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/currencies",
+   "title": "Валюты / Currencies / Асъорҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "/activate",
+    "GET /currencies"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-186",
+   "section": 15,
+   "wave": "T1",
+   "route": "/audit",
+   "title": "Журнал аудита / Audit log / Журнали аудит",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /audit/events",
+    "POST /audit/verify-integrity"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-187",
+   "section": 15,
+   "wave": "T1",
+   "route": "/audit/security",
+   "title": "События безопасности / Security events / Ҳодисаҳои амниятӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /audit/security-events"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-188",
+   "section": 15,
+   "wave": "T1",
+   "route": "/settings/backups",
+   "title": "Резервные копии / Backups / Нусхаҳои эҳтиётӣ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [],
+   "fin_actions": []
+  },
+  {
+   "id": "P-189",
+   "section": 15,
+   "wave": "T2",
+   "route": "/settings/telegram",
+   "title": "Telegram директора / CEO Telegram / Telegram-и директор",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [
+    "M-001"
+   ],
+   "api": [
+    "POST /notifications/telegram/link"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-900",
+   "section": 16,
+   "wave": "T1",
+   "route": "/notifications",
+   "title": "Уведомления / Notifications / Огоҳиномаҳо",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /notifications"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-901",
+   "section": 16,
+   "wave": "T1",
+   "route": "/search",
+   "title": "Поиск / Search / Ҷустуҷӯ",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [
+    "GET /search"
+   ],
+   "fin_actions": []
+  },
+  {
+   "id": "P-902",
+   "section": 16,
+   "wave": "T2",
+   "route": "/n/:code",
+   "title": "Переход из уведомления / Notification link / Гузариш аз огоҳинома",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [],
+   "fin_actions": []
+  },
+  {
+   "id": "P-903",
+   "section": 16,
+   "wave": "T1",
+   "route": "/404",
+   "title": "Не найдено / Not found / Ёфт нашуд",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [],
+   "fin_actions": []
+  },
+  {
+   "id": "P-904",
+   "section": 16,
+   "wave": "T1",
+   "route": "/error",
+   "title": "Ошибка / Error / Хато",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "modals": [],
+   "api": [],
+   "fin_actions": []
+  }
+ ],
+ "modals": [
+  {
+   "id": "M-001",
+   "title": "Подтверждение кодом 2FA",
+   "called_from": "чувствительные команды",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "fin_actions": []
+  },
+  {
+   "id": "M-002",
+   "title": "Сессия истекла",
+   "called_from": "любая страница",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
+   ],
+   "roles_raw": "все",
+   "fin_actions": []
+  },
+  {
+   "id": "M-010",
+   "title": "Новая передача",
+   "called_from": "P-020…P-027",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO, CSH, ACC",
+   "fin_actions": [
+    "передач"
+   ]
+  },
+  {
+   "id": "M-011",
+   "title": "Подтверждение получения",
+   "called_from": "P-028, панели",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "получатель",
+   "fin_actions": []
+  },
+  {
+   "id": "M-012",
+   "title": "Выдача под отчёт",
+   "called_from": "P-023, P-055, P-060",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CSH, CEO",
+   "fin_actions": [
+    "выдач"
+   ]
+  },
+  {
+   "id": "M-013",
+   "title": "Денежный счёт",
+   "called_from": "P-020, P-035",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-014",
+   "title": "Поступление от заказчика",
+   "called_from": "P-021, P-077",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "поступлен"
+   ]
+  },
+  {
+   "id": "M-071",
+   "title": "Распределение поступления (решение №82)",
+   "called_from": "M-014 при открытой дебиторке заказчика, P-078",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "оплат",
+    "поступлен",
+    "распредел"
+   ]
+  },
+  {
+   "id": "M-015",
+   "title": "Расхождение при получении",
+   "called_from": "P-028",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "получатель",
+   "fin_actions": []
+  },
+  {
+   "id": "M-016",
+   "title": "Сверка: фактический остаток",
+   "called_from": "P-029",
+   "roles": [
+    "CEO",
+    "CSH"
+   ],
+   "roles_raw": "CSH, CEO",
+   "fin_actions": [
+    "сверк"
+   ]
+  },
+  {
+   "id": "M-017",
+   "title": "Обмен валют",
+   "called_from": "P-031",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO, CSH, ACC",
+   "fin_actions": [
+    "обмен"
+   ]
+  },
+  {
+   "id": "M-018",
+   "title": "Ручной курс",
+   "called_from": "P-032",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-019",
+   "title": "Начальный остаток",
+   "called_from": "P-036",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-020",
+   "title": "Решение по заявке",
+   "called_from": "P-043, P-044",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "резерв",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "M-021",
+   "title": "Регистрация оплаты",
+   "called_from": "P-043, P-023",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CSH, ACC, CEO",
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "M-022",
+   "title": "Позиция заявки",
+   "called_from": "P-041, P-042",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "инициатор",
+   "fin_actions": []
+  },
+  {
+   "id": "M-023",
+   "title": "Дополнительное согласование",
+   "called_from": "P-043, P-044",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC запрашивает, CEO решает",
+   "fin_actions": []
+  },
+  {
+   "id": "M-024",
+   "title": "Загрузка документа",
+   "called_from": "P-043, P-047",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по правам",
+   "fin_actions": []
+  },
+  {
+   "id": "M-025",
+   "title": "Распределение суммы документа",
+   "called_from": "P-048",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CEO",
+   "fin_actions": [
+    "оплат",
+    "распредел"
+   ]
+  },
+  {
+   "id": "M-026",
+   "title": "Результат проверки документов",
+   "called_from": "P-048, P-049",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-027",
+   "title": "Закрытие заявки",
+   "called_from": "P-043, P-049",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC (в пределах лимита), CEO",
+   "fin_actions": [
+    "закрыт"
+   ]
+  },
+  {
+   "id": "M-028",
+   "title": "Возврат от поставщика",
+   "called_from": "P-043, P-056",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CSH, CEO",
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "M-029",
+   "title": "Возврат в кассу",
+   "called_from": "P-056",
+   "roles": [
+    "ACC"
+   ],
+   "roles_raw": "ACC",
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "M-030",
+   "title": "Запрос на корректировку",
+   "called_from": "любая проведённая операция",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC, CSH",
+   "fin_actions": [
+    "корректир"
+   ]
+  },
+  {
+   "id": "M-031",
+   "title": "Решение по корректировке",
+   "called_from": "P-059, P-044",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "корректир",
+    "сторно"
+   ]
+  },
+  {
+   "id": "M-040",
+   "title": "Проект",
+   "called_from": "P-065, P-070",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-041",
+   "title": "Этап договора",
+   "called_from": "P-067",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "M-042",
+   "title": "Строка бюджета",
+   "called_from": "P-068",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-043",
+   "title": "Приёмка работ (v0.2)",
+   "called_from": "P-067, P-079",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "оплат",
+    "приёмк"
+   ]
+  },
+  {
+   "id": "M-044",
+   "title": "Утверждение бюджета",
+   "called_from": "P-068, P-111",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "утвержд"
+   ]
+  },
+  {
+   "id": "M-045",
+   "title": "Межпроектное финансирование",
+   "called_from": "P-071",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-046",
+   "title": "Заказчик",
+   "called_from": "P-075",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-047",
+   "title": "Возврат заказчику",
+   "called_from": "P-078, P-081",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "возврат"
+   ]
+  },
+  {
+   "id": "M-048",
+   "title": "Ожидаемое поступление",
+   "called_from": "P-080, P-133",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "поступлен"
+   ]
+  },
+  {
+   "id": "M-049",
+   "title": "Поставщик",
+   "called_from": "P-085",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC",
+   "fin_actions": []
+  },
+  {
+   "id": "M-050",
+   "title": "Накладная поставщика / аванс / зачёт",
+   "called_from": "P-087, P-092",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "ACC, CEO",
+   "fin_actions": [
+    "оплат"
+   ]
+  },
+  {
+   "id": "M-051",
+   "title": "Операция по займу",
+   "called_from": "P-091",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  },
+  {
+   "id": "M-052",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-053",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-054",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-055",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-056",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-057",
+   "title": "Сотрудник, ставка, табель, возврат табеля, ведомость, выплата",
+   "called_from": "раздел 9",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": [
+    "возврат",
+    "выплат"
+   ]
+  },
+  {
+   "id": "M-072",
+   "title": "Окончательное утверждение ведомости (решение №83)",
+   "called_from": "P-101",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "выплат",
+    "начислен",
+    "провод",
+    "удержан",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "M-073",
+   "title": "Удержание долга по подотчёту (решение №84)",
+   "called_from": "P-105, P-101",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO утверждает; ACC — только просмотр",
+   "fin_actions": [
+    "удержан"
+   ]
+  },
+  {
+   "id": "M-074",
+   "title": "Сторно удержания",
+   "called_from": "P-105",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "корректир",
+    "сторно",
+    "удержан"
+   ]
+  },
+  {
+   "id": "M-058",
+   "title": "Актив, график платежа, операция директора, товар, объединение дублей",
+   "called_from": "разделы 10–11",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": []
+  },
+  {
+   "id": "M-059",
+   "title": "Актив, график платежа, операция директора, товар, объединение дублей",
+   "called_from": "разделы 10–11",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": []
+  },
+  {
+   "id": "M-060",
+   "title": "Актив, график платежа, операция директора, товар, объединение дублей",
+   "called_from": "разделы 10–11",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": []
+  },
+  {
+   "id": "M-061",
+   "title": "Актив, график платежа, операция директора, товар, объединение дублей",
+   "called_from": "разделы 10–11",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": []
+  },
+  {
+   "id": "M-062",
+   "title": "Актив, график платежа, операция директора, товар, объединение дублей",
+   "called_from": "разделы 10–11",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по ролям",
+   "fin_actions": []
+  },
+  {
+   "id": "M-063",
+   "title": "Экспорт отчёта",
+   "called_from": "P-131",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "по матрице",
+   "fin_actions": []
+  },
+  {
+   "id": "M-064",
+   "title": "Закрытие / повторное открытие периода",
+   "called_from": "P-141, P-142",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "закрыт"
+   ]
+  },
+  {
+   "id": "M-065",
+   "title": "Новый пакет импорта",
+   "called_from": "P-160",
+   "roles": [
+    "CEO",
+    "CSH",
+    "ACC"
+   ],
+   "roles_raw": "CEO, ACC, CSH",
+   "fin_actions": []
+  },
+  {
+   "id": "M-066",
+   "title": "Решение по дубликату строки",
+   "called_from": "P-161",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "автор",
+   "fin_actions": []
+  },
+  {
+   "id": "M-067",
+   "title": "Утверждение сверки / смена источника остатков",
+   "called_from": "P-163, P-164",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "провод",
+    "сверк",
+    "утвержд"
+   ]
+  },
+  {
+   "id": "M-068",
+   "title": "Обработка находки AI",
+   "called_from": "P-170",
+   "roles": [
+    "CEO",
+    "ACC"
+   ],
+   "roles_raw": "CEO; ACC — свои",
+   "fin_actions": []
+  },
+  {
+   "id": "M-069",
+   "title": "Изменение лимита самостоятельного закрытия",
+   "called_from": "P-182",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": [
+    "закрыт"
+   ]
+  },
+  {
+   "id": "M-070",
+   "title": "Пользователь",
+   "called_from": "P-183, P-184",
+   "roles": [
+    "CEO"
+   ],
+   "roles_raw": "CEO",
+   "fin_actions": []
+  }
+ ],
+ "totals": {
+  "pages": 131,
+  "T1": 79,
+  "T2": 44,
+  "T3": 8,
+  "modals": 59
+ }
+}

@@ -98,3 +98,13 @@ def reversal_guard(entry):
     from . import services
 
     return services.reversal_block_reason(entry)
+
+
+def director_employee():
+    """Карточка сотрудника — самого генерального директора (его зарплата ведётся в модуле director).
+    Только для CEO; для остальных ролей — None."""
+    if current_role() != "CEO":
+        return None
+    from django.contrib.auth import get_user_model
+    ceo_ids = get_user_model().objects.filter(role="CEO").values_list("pk", flat=True)
+    return Employee.objects.filter(user_id__in=list(ceo_ids), is_active=True).order_by("created_at").first()

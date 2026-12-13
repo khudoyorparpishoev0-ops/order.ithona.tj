@@ -83,6 +83,16 @@ EOF
   age -r "$recipient" -o "$BASE/base/base.tar.gz.age" "$BASE/base/tmp/base.tar.gz"
   rm -rf "$BASE/base/tmp"
   PITR_BATCH=B PITR_COUNT="$COUNT" manage shell -c "exec(open('../infra/backup/pitr_seed.py').read())"
+  # Файлы документов (только в режиме полной потери сервера): синтетические файлы в локальном хранилище,
+  # записи с sha256 в БД до точки T; каталог архивируется (tar + age) и вместе с ключом уходит во «внешнее» хранилище.
+  local docs_n=0
+  if [ "${PITR_CLEAN_SERVER:-0}" = 1 ]; then
+    docs_n="${PITR_DOCS:-20}"
+    mkdir -p "$BASE/documents"
+    DOCUMENTS_ROOT="$BASE/documents" PITR_DOCS="$docs_n" manage shell -c "exec(open('../infra/backup/pitr_seed_docs.py').read())"
+    tar -C "$BASE/documents" -czf - . | age -r "$recipient" -o "$BASE/base/documents.tar.gz.age"
+    (cd "$BASE/documents" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$BASE/base/documents.sha256"
+  fi
 
   # Точка T: момент сразу после партии B (время сервера); отпечаток БД на T — эталон для сравнения.
   sleep 1
@@ -112,9 +122,9 @@ EOF
     src="${PITR_EXTERNAL:-/var/tmp/fin_pitr_external}"
     rm -rf "$src"; mkdir -p "$src"
     mv "$BASE/wal" "$BASE/base" "$BASE/key.txt" "$src/"
-    rm -rf "$BASE/data"
+    rm -rf "$BASE/data" "$BASE/documents"
     chown -R "$PGUSER_OS" "$src" 2>/dev/null || true; chmod 700 "$src"
-    [ ! -e "$BASE/data" ] || { echo "PITR_DRILL_FAILED: исходный каталог данных не удалён" >&2; exit 1; }
+    [ ! -e "$BASE/data" ] && [ ! -e "$BASE/documents" ] || { echo "PITR_DRILL_FAILED: исходный каталог данных не удалён" >&2; exit 1; }
   fi
 
   # ---- восстановление (RTO отсчитывается отсюда) ----
@@ -144,8 +154,27 @@ EOF
     GROUP BY entry_id HAVING sum(CASE WHEN side='DEBIT' THEN amount_base ELSE -amount_base END) <> 0) x")"
   [ "$unbalanced" = 0 ] || { echo "PITR_DRILL_FAILED: несбалансированных проводок $unbalanced" >&2; exit 1; }
   manage db_fingerprint --compare "$BASE/fingerprint_T.txt"
-  mkdir -p "$BASE/no-documents"
-  manage verify_restore --documents-root "$BASE/no-documents"
+  local docs_root="$BASE/no-documents"
+  mkdir -p "$docs_root"
+  if [ "$docs_n" -gt 0 ]; then
+    docs_root="$BASE/documents-restored"; mkdir -p "$docs_root"
+    age -d -i "$src/key.txt" "$src/base/documents.tar.gz.age" | tar -xz -C "$docs_root"
+    (cd "$docs_root" && sha256sum --quiet -c "$src/base/documents.sha256") \
+      || { echo "PITR_DRILL_FAILED: хеши файлов архива документов не совпали с манифестом" >&2; exit 1; }
+  fi
+  manage verify_restore --documents-root "$docs_root"
+  # Контролируемая порча: подменить один восстановленный файл — сверка с sha256 из БД обязана упасть.
+  if [ "$docs_n" -gt 0 ]; then
+    local victim; victim="$(find "$docs_root" -type f | sort | head -1)"
+    cp "$victim" "$BASE/victim.bak"; printf 'X' | dd of="$victim" bs=1 seek=0 conv=notrunc status=none
+    if manage verify_restore --documents-root "$docs_root" >"$BASE/corrupt.log" 2>&1; then
+      echo "PITR_DRILL_FAILED: подменённый файл не обнаружен" >&2; exit 1
+    fi
+    grep -q "sha256 не совпадает" "$BASE/corrupt.log" || { echo "PITR_DRILL_FAILED: нет причины sha256" >&2; exit 1; }
+    echo "CORRUPTION_DETECTED_OK file=${victim#$docs_root/}"
+    mv "$BASE/victim.bak" "$victim"
+    manage verify_restore --documents-root "$docs_root" >/dev/null
+  fi
   # Права роли приложения после восстановления: соединение под fin_app (без SUPERUSER/BYPASSRLS, RLS FORCE).
   (cd "$ROOT/backend" && DB_HOST=127.0.0.1 DB_PORT="$PORT" DB_NAME=fin_dev DB_USER=fin_owner DB_PASSWORD="$OWNER_PW" \
     DB_APP_USER=fin_app DB_APP_PASSWORD="$APP_PW" DJANGO_DEBUG=1 DB_APP_ROLE_LOGIN=1 "$PY" manage.py check_db_security)
@@ -155,7 +184,7 @@ EOF
   db_size="$(psql_su -d fin_dev -c "SELECT pg_size_pretty(sum(pg_database_size(datname))) FROM pg_database")"
   wal_files="$(find "$src/wal" -name '*.age' | wc -l)"
   base_size="$(du -h "$src/base/base.tar.gz.age" | cut -f1)"
-  echo "PITR_RESULT run=$run entries=$((COUNT * 3)) restored_entries=$((a + b)) cluster_size='$db_size' base_backup=$base_size wal_segments=$wal_files archive_timeout_s=$ARCHIVE_TIMEOUT rpo_s=$rpo archive_detect_lag_s=$arch_lag rto_s=$rto clean_server=${PITR_CLEAN_SERVER:-0}"
+  echo "PITR_RESULT run=$run entries=$((COUNT * 3)) restored_entries=$((a + b)) cluster_size='$db_size' base_backup=$base_size wal_segments=$wal_files archive_timeout_s=$ARCHIVE_TIMEOUT rpo_s=$rpo archive_detect_lag_s=$arch_lag rto_s=$rto clean_server=${PITR_CLEAN_SERVER:-0} documents=$docs_n"
 }
 
 for r in $(seq 1 "$RUNS"); do one_run "$r"; done

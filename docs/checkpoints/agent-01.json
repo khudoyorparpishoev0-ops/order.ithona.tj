@@ -2,17 +2,16 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "STAGE 2: ждёт независимой проверки D-42 (AGENT-05)",
+  "current_task": "MASTER NIGHT COMMAND §8 + §4 (мутационная изоляция)",
   "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
   "remaining_tasks": [
     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
   ],
   "changed_files": [
-    "backend/apps/identity/migrations/0008_session_mark_bounded_time.py",
-    "backend/config/settings.py",
-    "backend/apps/identity/tests/test_session_mark_d42.py",
     "infra/backup/pitr_drill.sh",
-    "docs/DEPLOYMENT_GUIDE.md",
+    "infra/backup/pitr_seed_docs.py",
+    "backend/apps/core/rls.py",
+    "backend/apps/core/tests/test_isolation_mutation.py",
     "docs/BACKUP_RESTORE_GUIDE.md"
   ],
   "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
@@ -36,9 +35,9 @@
   "dependencies": [
     "решение директора о размещении сервера и внешнем хранилище копий"
   ],
-  "next_action": "AGENT-05: независимая проверка D-42",
+  "next_action": "A1-07b — учения на реальном сервере после решения №9/№17",
   "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "D-42 + DEPLOYMENT_GUIDE варианты сервера + BACKUP_RESTORE_GUIDE §10.6",
+  "last_completed": "Учения чистый сервер с документами и порчей; мутационный тест изоляции; check_db_security проверяет политику по app.company_id",
   "remaining": [
     "A1-07b"
   ],

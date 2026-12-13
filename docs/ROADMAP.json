@@ -1814,9 +1814,11 @@
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "",
-   "commits": [],
+   "verified": true,
+   "tests": "director 34/34 normal+strict; RBAC director 60 passed",
+   "commits": [
+    "639c64d"
+   ],
    "blocked_reason": "",
    "kind": "code",
    "accepted": false,

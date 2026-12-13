@@ -1,7 +1,7 @@
 {
- "generated": "2026-12-12",
+ "generated": "2026-12-13",
  "by": "AGENT-05",
- "base_commit": "6462e1e",
+ "base_commit": "fc0d0be (+ d76e729/c9ab894 AGENT-03)",
  "tasks": [
   {
    "id": "A1-01",
@@ -13,7 +13,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_api_deny_by_default.py, test_rls_guard.py, test_confidentiality_oracles.py",
    "commit": "bb0097751cf5b009bf8784cf3ca2e8950b39c584",
-   "limitations": "Docker-контур не собирался (A1-09)"
+   "limitations": "Docker-контур не собирался (A1-09)",
+   "status": "принято независимо"
   },
   {
    "id": "A1-02",
@@ -25,7 +26,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_fx_immutable.py; acceptance FX",
    "commit": "ee5d6077d6bfed0266a3660deae91744fd919cf2",
-   "limitations": "Загрузка курсов НБТ проверена только на заглушке: сайт НБТ из среды недоступен"
+   "limitations": "Загрузка курсов НБТ проверена только на заглушке: сайт НБТ из среды недоступен",
+   "status": "принято независимо"
   },
   {
    "id": "A1-03",
@@ -37,7 +39,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_auth_independent.py; tests/e2e/mobile-real.sh (вход + TOTP на 5 профилях)",
    "commit": "ee5d6077d6bfed0266a3660deae91744fd919cf2",
-   "limitations": "Реальные устройства и Safari не проверялись"
+   "limitations": "Реальные устройства и Safari не проверялись",
+   "status": "принято независимо"
   },
   {
    "id": "A1-04",
@@ -49,7 +52,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_confidentiality_*.py, test_rls_guard.py, test_confidentiality_oracles.py (прямые ссылки, фильтры, фоновые задачи)",
    "commit": "a4ad63f",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A1-05",
@@ -61,7 +65,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_audit_chain.py; tests/backup (anchor=ok)",
    "commit": "ee5d6077d6bfed0266a3660deae91744fd919cf2",
-   "limitations": "D-03: якорь вне БД — только при резервном копировании"
+   "limitations": "D-03: якорь вне БД — только при резервном копировании",
+   "status": "принято независимо"
   },
   {
    "id": "A1-06",
@@ -70,10 +75,11 @@
    "owner": "AGENT-01",
    "implemented": true,
    "verified_by_orchestrator": true,
-   "accepted_independently": false,
-   "tests": "tests/acceptance/test_coordinator_fixes.py::test_d24_*",
+   "accepted_independently": true,
+   "tests": "tests/security/test_antivirus_independent.py (10: протокол clamd INSTREAM через API — EICAR → 422 и ничего не сохранено, clamd недоступен/мусорный ответ → 503 при fail-closed, лимит размера 413, формат по содержимому, fail-closed по умолчанию и clamd в compose); CI 49026784238 (fc0d0be), задание containers: «EICAR_FOUND, CHECK_OK clamd: EICAR отклонён, чистый файл принят» — настоящий clamd с сигнатурами; tests/acceptance/test_coordinator_fixes.py::test_d24_*",
    "commit": "d08e047",
-   "limitations": "Антивирус (ClamAV) в среде отсутствует — проверка не выполнена; удаление свободной загрузки расходится с матрицей (вопрос директору)"
+   "limitations": "Настоящий clamd проверен только в CI (в среде разработки его нет); D-38 — удаление несвязанной загрузки загрузившим расходится с матрицей (вопрос №101)",
+   "status": "принято независимо"
   },
   {
    "id": "A1-07",
@@ -85,7 +91,8 @@
    "accepted_independently": true,
    "tests": "tests/backup/test_restore_drill.py (локально); docs/BACKUP_RESTORE_GUIDE.md §9",
    "commit": "13b5539",
-   "limitations": "В GitHub CI тест падал из-за версии pg_dump (исправляет AGENT-01); время восстановления промышленной базы не подтверждено"
+   "limitations": "В GitHub CI тест падал из-за версии pg_dump (исправляет AGENT-01); время восстановления промышленной базы не подтверждено",
+   "status": "принято независимо"
   },
   {
    "id": "A1-08",
@@ -97,7 +104,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_ceo_recovery_independent.py (новый, 4 теста)",
    "commit": "ee5d6077d6bfed0266a3660deae91744fd919cf2",
-   "limitations": "Проверено как команда на сервере; процедура хранения офлайн-ключа — организационная"
+   "limitations": "Проверено как команда на сервере; процедура хранения офлайн-ключа — организационная",
+   "status": "принято независимо"
   },
   {
    "id": "A1-09",
@@ -109,7 +117,12 @@
    "accepted_independently": false,
    "tests": "—",
    "commit": "6c8507b",
-   "limitations": "Не завершено: Docker в среде нет; сборка образов — в GitHub CI (AGENT-01)"
+   "limitations": "Не завершено: Docker в среде нет; сборка образов — в GitHub CI (AGENT-01)",
+   "status": "не реализовано",
+   "reason": "Промышленный контур на сервере не развёрнут: нет решения о размещении (вопрос №9); контейнеры проверены только в CI",
+   "checks": "развёртывание на выделенном сервере, настоящий TLS-сертификат, резервное копирование во внешнее хранилище, учения восстановления на сервере с замером RTO, сканирование уязвимостей сервера",
+   "deps": "решения директора №9, №17, №100; A1-07b",
+   "done_criteria": "контур поднят на сервере компании, все проверки задания containers повторены там, учения восстановления пройдены, независимая проверка AGENT-05"
   },
   {
    "id": "A2-01",
@@ -121,7 +134,8 @@
    "accepted_independently": true,
    "tests": "tests/financial/test_ledger_invariants.py",
    "commit": "7ae4b67",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A2-02",
@@ -133,7 +147,8 @@
    "accepted_independently": true,
    "tests": "tests/financial/test_treasury_invariants.py, tests/security/test_confidentiality_treasury.py",
    "commit": "0d7c4dc",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "R-01",
@@ -145,7 +160,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_requests_*.py, test_d28_independent.py, test_coordinator_fixes.py",
    "commit": "d76e729",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-28 и D-33 приняты независимо 13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-28 и D-33 приняты независимо 13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "R-02",
@@ -157,7 +173,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_accountable_flow.py, test_coordinator_fixes.py::test_d22_*",
    "commit": "d76e729",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "R-03",
@@ -169,7 +186,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_requests_flow.py, test_coordinator_fixes.py::test_d24_*",
    "commit": "e6d2c57",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A2-06",
@@ -181,7 +199,8 @@
    "accepted_independently": true,
    "tests": "tests/financial/test_treasury_invariants.py",
    "commit": "d3c193b",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-12, D-18 ждут решения директора"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-12, D-18 ждут решения директора",
+   "status": "принято независимо"
   },
   {
    "id": "A2-07",
@@ -193,7 +212,8 @@
    "accepted_independently": true,
    "tests": "acceptance FX",
    "commit": "d3c193b",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; курс НБТ — заглушка"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; курс НБТ — заглушка",
+   "status": "принято независимо"
   },
   {
    "id": "A2-08",
@@ -205,7 +225,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_adjustments_periods.py",
    "commit": "e91f800",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A2-10",
@@ -217,7 +238,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_opening_source.py",
    "commit": "d3c193b",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-21 исправлен (5f82155) и принят 13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026; D-21 исправлен (5f82155) и принят 13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A3-01",
@@ -229,7 +251,8 @@
    "accepted_independently": true,
    "tests": "tests/security/test_confidentiality_a03.py; AUDIT_FINDINGS §4.1",
    "commit": "6462e1e",
-   "limitations": "Принято по §4.1 (независимая приёмка counterparties) и полному прогону"
+   "limitations": "Принято по §4.1 (независимая приёмка counterparties) и полному прогону",
+   "status": "принято независимо"
   },
   {
    "id": "A3-02",
@@ -241,7 +264,8 @@
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1; tests/financial/test_budget_control_independent.py",
    "commit": "6462e1e",
-   "limitations": "D-07 (низкая) — статусные команды не сохраняют ключ идемпотентности"
+   "limitations": "D-07 (низкая) — статусные команды не сохраняют ключ идемпотентности",
+   "status": "принято независимо"
   },
   {
    "id": "A3-02b",
@@ -253,7 +277,8 @@
    "accepted_independently": true,
    "tests": "tests/financial/test_budget_control_independent.py, tests/acceptance/test_budget_occupancy.py",
    "commit": "6462e1e",
-   "limitations": "Формула занятости — решение №28"
+   "limitations": "Формула занятости — решение №28",
+   "status": "принято независимо"
   },
   {
    "id": "A3-03",
@@ -265,7 +290,8 @@
    "accepted_independently": true,
    "tests": "tests/acceptance/test_receivables_flow.py, test_director_decisions_82_84.py",
    "commit": "d76e729",
-   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026"
+   "limitations": "принято ранее (AUDIT_FINDINGS §4.1–4.5) и перепроверено полным прогоном ../tests 12–13.12.2026",
+   "status": "принято независимо"
   },
   {
    "id": "A3-05a",
@@ -277,7 +303,8 @@
    "accepted_independently": true,
    "tests": "AUDIT_FINDINGS §4.1 (expenses)",
    "commit": "6462e1e",
-   "limitations": "Только категории; бюджет администрации — T2"
+   "limitations": "Только категории; бюджет администрации — T2",
+   "status": "принято независимо"
   },
   {
    "id": "A4-01",
@@ -289,7 +316,8 @@
    "accepted_independently": true,
    "tests": "Проверка паритета ключей messages/ru|en|tg.json (1265 = 1265 = 1265), LOCALES = ru/en/tg",
    "commit": "b160e6c82d76efa92b27885d365f384dcc36275d",
-   "limitations": "Качество таджикского перевода требует проверки носителем языка (24 строки совпадают с русскими)"
+   "limitations": "Качество таджикского перевода требует проверки носителем языка (24 строки совпадают с русскими)",
+   "status": "принято независимо"
   },
   {
    "id": "A4-02",
@@ -301,7 +329,8 @@
    "accepted_independently": true,
    "tests": "tests/e2e/mobile-real.sh: вход паролем + TOTP, своя панель для 4 ролей на 5 профилях",
    "commit": "f70afbf",
-   "limitations": "Эмуляция Chromium, не Safari"
+   "limitations": "Эмуляция Chromium, не Safari",
+   "status": "принято независимо"
   },
   {
    "id": "A4-03",
@@ -313,7 +342,8 @@
    "accepted_independently": true,
    "tests": "tests/e2e/mobile-real.sh (касса, передачи, тайны 1005/1010 не видны)",
    "commit": "05207f3",
-   "limitations": "Эмуляция Chromium"
+   "limitations": "Эмуляция Chromium",
+   "status": "принято независимо"
   },
   {
    "id": "A4-04",
@@ -325,7 +355,8 @@
    "accepted_independently": true,
    "tests": "tests/e2e/mobile-real.sh (создание, утверждение CEO, оплата, документ с телефона); mock e2e 74/74; e2e-real 61/61",
    "commit": "86e07e3",
-   "limitations": "D-32 исправлен (59efd26) и принят 13.12.2026; эмуляция Chromium, не Safari"
+   "limitations": "D-32 исправлен (59efd26) и принят 13.12.2026; эмуляция Chromium, не Safari",
+   "status": "принято независимо"
   },
   {
    "id": "A4-05a",
@@ -337,7 +368,8 @@
    "accepted_independently": true,
    "tests": "tests/e2e/mobile-real.sh (панель директора, нет тайн у других ролей)",
    "commit": "832f9cf",
-   "limitations": "Визуальный дизайн не утверждён (A4-11)"
+   "limitations": "Визуальный дизайн не утверждён (A4-11)",
+   "status": "принято независимо"
   },
   {
    "id": "A4-06a",
@@ -347,9 +379,14 @@
    "implemented": true,
    "verified_by_orchestrator": true,
    "accepted_independently": false,
-   "tests": "e2e-real AGENT-04 перепрогнан AGENT-05 (61/61), включая 6 сценариев распределения №82",
+   "tests": "tests/e2e/projects-real.sh — собственный сценарий AGENT-05 против настоящего backend: 9 passed, 0 failed; e2e-real AGENT-04 61/61 (6 сценариев распределения поступлений)",
    "commit": "bd47a72",
-   "limitations": "Сценарии написаны владельцем модуля; собственного независимого сценария проектов и бюджетов в браузере у AGENT-05 нет"
+   "limitations": "D-39",
+   "status": "не принято",
+   "reason": "Сценарий проектов и бюджетов зелёный, но требование канона §9.5 «расходы и резервы по проекту в карточке» не реализовано: карточка показывает только занятость бюджета по статьям (max из утверждено/оплачено/признано), `/projects/{id}/finance` в API не реализован — D-39",
+   "checks": "после исправления D-39: карточка проекта показывает раздельно расходы (признано), оплачено, резервы по проекту; права — только CEO; повтор projects-real.sh",
+   "deps": "AGENT-03 (API `/projects/{id}/finance` по API_SPECIFICATION §11), AGENT-04 (экран)",
+   "done_criteria": "projects-real.sh зелёный с проверкой расходов и резервов в карточке; D-39 закрыт независимо"
   },
   {
    "id": "A4-11",
@@ -361,7 +398,12 @@
    "accepted_independently": false,
    "tests": "—",
    "commit": "6462e1e",
-   "limitations": "Заблокировано: нет утверждённого дизайна"
+   "limitations": "Заблокировано: нет утверждённого дизайна",
+   "status": "заблокировано",
+   "reason": "Нет утверждённого дизайна Claude Designer и цветов брендбука",
+   "checks": "соответствие UI_ACCEPTANCE_CHECKLIST, ru/en/tg, светлая/тёмная темы, телефон/планшет/desktop, axe без critical/serious, e2e-real и mobile-real без регрессий",
+   "deps": "решения директора №19, №52; работа Claude Designer",
+   "done_criteria": "все пункты UI_ACCEPTANCE_CHECKLIST выполнены, утверждение директора, независимая проверка"
   },
   {
    "id": "A5-01",
@@ -373,7 +415,13 @@
    "accepted_independently": false,
    "tests": "собственная работа AGENT-05",
    "commit": "a4ad63f",
-   "limitations": "Собственную работу AGENT-05 не принимает — нужна проверка координатора или другого агента"
+   "limitations": "Собственную работу AGENT-05 не принимает — нужна проверка координатора или другого агента",
+   "accepted_by_orchestrator": true,
+   "status": "принято координатором (работа AGENT-05)",
+   "reason": "Работа самого AGENT-05: независимым проверяющим для неё AGENT-05 быть не может; координатор принял своим прогоном `../tests` (1909 passed, 3 skipped, 10 xfailed, ede3c72)",
+   "checks": "перекрёстная проверка другим агентом (обзор тестов на ослабление: нет xfail без причины, нет пропусков, нет подмены ожиданий) — по решению координатора",
+   "deps": "назначение проверяющего координатором",
+   "done_criteria": "вердикт другого агента или осознанное решение координатора считать проверку координатора достаточной"
   },
   {
    "id": "A5-02a",
@@ -385,7 +433,13 @@
    "accepted_independently": false,
    "tests": "собственная работа AGENT-05",
    "commit": "a4ad63f",
-   "limitations": "то же"
+   "limitations": "то же",
+   "accepted_by_orchestrator": true,
+   "status": "принято координатором (работа AGENT-05)",
+   "reason": "Работа самого AGENT-05: независимым проверяющим для неё AGENT-05 быть не может; координатор принял своим прогоном `../tests` (1909 passed, 3 skipped, 10 xfailed, ede3c72)",
+   "checks": "перекрёстная проверка другим агентом (обзор тестов на ослабление: нет xfail без причины, нет пропусков, нет подмены ожиданий) — по решению координатора",
+   "deps": "назначение проверяющего координатором",
+   "done_criteria": "вердикт другого агента или осознанное решение координатора считать проверку координатора достаточной"
   },
   {
    "id": "A5-03",
@@ -397,7 +451,13 @@
    "accepted_independently": false,
    "tests": "собственная работа AGENT-05",
    "commit": "a4ad63f",
-   "limitations": "то же"
+   "limitations": "то же",
+   "accepted_by_orchestrator": true,
+   "status": "принято координатором (работа AGENT-05)",
+   "reason": "Работа самого AGENT-05: независимым проверяющим для неё AGENT-05 быть не может; координатор принял своим прогоном `../tests` (1909 passed, 3 skipped, 10 xfailed, ede3c72)",
+   "checks": "перекрёстная проверка другим агентом (обзор тестов на ослабление: нет xfail без причины, нет пропусков, нет подмены ожиданий) — по решению координатора",
+   "deps": "назначение проверяющего координатором",
+   "done_criteria": "вердикт другого агента или осознанное решение координатора считать проверку координатора достаточной"
   },
   {
    "id": "A5-09a",
@@ -406,10 +466,16 @@
    "owner": "AGENT-05",
    "implemented": true,
    "verified_by_orchestrator": true,
-   "accepted_independently": true,
+   "accepted_independently": false,
    "tests": "tests/e2e/mobile-real.sh",
    "commit": "6c8507b",
-   "limitations": "Принято ранее координатором как независимая проверка; Safari не проверялся"
+   "limitations": "Принято ранее координатором как независимая проверка; Safari не проверялся",
+   "accepted_by_orchestrator": true,
+   "status": "принято координатором (работа AGENT-05)",
+   "reason": "Работа самого AGENT-05: независимым проверяющим для неё AGENT-05 быть не может; координатор принял своим прогоном `../tests` (1909 passed, 3 skipped, 10 xfailed, ede3c72)",
+   "checks": "перекрёстная проверка другим агентом (обзор тестов на ослабление: нет xfail без причины, нет пропусков, нет подмены ожиданий) — по решению координатора",
+   "deps": "назначение проверяющего координатором",
+   "done_criteria": "вердикт другого агента или осознанное решение координатора считать проверку координатора достаточной"
   },
   {
    "id": "A5-10",
@@ -421,7 +487,19 @@
    "accepted_independently": false,
    "tests": "собственная работа AGENT-05",
    "commit": "6c8507b",
-   "limitations": "то же"
+   "limitations": "то же",
+   "accepted_by_orchestrator": true,
+   "status": "принято координатором (работа AGENT-05)",
+   "reason": "Работа самого AGENT-05: независимым проверяющим для неё AGENT-05 быть не может; координатор принял своим прогоном `../tests` (1909 passed, 3 skipped, 10 xfailed, ede3c72)",
+   "checks": "перекрёстная проверка другим агентом (обзор тестов на ослабление: нет xfail без причины, нет пропусков, нет подмены ожиданий) — по решению координатора",
+   "deps": "назначение проверяющего координатором",
+   "done_criteria": "вердикт другого агента или осознанное решение координатора считать проверку координатора достаточной"
   }
- ]
+ ],
+ "summary": {
+  "total": 35,
+  "accepted_independently": 27,
+  "accepted_by_orchestrator_agent05_work": 5,
+  "not_accepted": 3
+ }
 }

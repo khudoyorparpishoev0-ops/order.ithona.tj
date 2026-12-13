@@ -1,82 +1,61 @@
 {
-  "agent": "AGENT-04",
-  "branch": "agent/04-frontend",
-  "updated": "2026-12-13",
-  "current_task": null,
-  "last_completed": "D-32; распределение поступления против настоящего backend (6 сценариев); пересчёт комплекта Claude Designer; axe-core",
-  "remaining": [
-    "Интеграция утверждённого дизайна (ждёт директора и цветов брендбука)",
-    "Проверка Safari на реальном устройстве"
-  ],
-  "changed_files": [
-    "frontend/src/components/screens/requests/RequestScreens.tsx",
-    "frontend/src/lib/hooks/useResource.ts",
-    "frontend/src/components/ui/Table.tsx",
-    "frontend/tests/e2e/requests.spec.ts",
-    "frontend/tests/e2e/axe.spec.ts",
-    "frontend/scripts/e2e-real.mjs",
-    "frontend/package.json",
-    "frontend/package-lock.json",
-    "tools/count_ui_map.py",
-    "docs/UI_PAGE_MAP.md",
-    "docs/MASTER_DESIGN_PROMPT.md",
-    "docs/DESIGN_HANDOFF.md",
-    "docs/UI_ACCEPTANCE_CHECKLIST.md",
-    "docs/AUDIT_FINDINGS.md"
-  ],
-  "commits": [
-    "<итоговый коммит — см. git log ветки agent/04-frontend>",
-    "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
-    "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
-    "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
-  ],
-  "counts": {
-    "pages": 130,
-    "modals": 46,
-    "T1": 79,
-    "T2": 43,
-    "T3": 8
-  },
-  "test_results": {
-    "frontend_build": "ok",
-    "lint": "No ESLint warnings or errors",
-    "tsc": "ok",
-    "vitest": "Tests 108 passed (108)",
-    "playwright_mock": "64 passed (1.7m)",
-    "e2e_real": "e2e-real: 61 passed, 0 failed",
-    "backend_reports_notifications": "48 passed",
-    "backend_strict_a04s": "48 passed"
-  },
-  "known_issues": [
-    "Таджикские названия — рабочий перевод, глоссарий не утверждён",
-    "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
-    "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
-    "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
-    "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
-    "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
-    "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
-    "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
-    "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
-    "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
-  ],
-  "dependencies": [
-    "Цвета брендбука и утверждение дизайна — директор"
-  ],
-  "next_action": "Независимая проверка D-32 AGENT-05; интеграция дизайна после утверждения",
-  "tests": {
-    "tsc": "ok",
-    "lint": "No ESLint warnings or errors",
-    "build": "ok",
-    "vitest": "108 passed",
-    "playwright_mock": "74 passed",
-    "e2e_real": "61 passed, 0 failed",
-    "backend_normal": "48 passed",
-    "backend_strict": "48 passed",
-    "ui_map_counts": "UI_PAGE_MAP_COUNTS_OK",
-    "npm_audit_prod": "found 0 vulnerabilities"
-  },
-  "errors": [
-    "npm audit (dev): 11 (tinypool/vitest и др.), production — 0; не исправлялось --force"
-  ],
-  "worktree": "/home/user/wt/a04"
+ "agent": "AGENT-04",
+ "branch": "agent/04-frontend",
+ "updated": "2026-12-13",
+ "current_task": "—",
+ "last_completed": "Комплект Claude Designer v1.2 (13.12.2026): Concept A §0.1, разделы изменений, README_DESIGNER, архив",
+ "remaining": [
+  "A4-11 — применение утверждённого дизайна (ждёт директора)"
+ ],
+ "changed_files": [
+  "docs/MASTER_DESIGN_PROMPT.md",
+  "docs/UI_PAGE_MAP.md",
+  "docs/DESIGN_HANDOFF.md",
+  "docs/DESIGN_SYSTEM.md",
+  "docs/UI_ACCEPTANCE_CHECKLIST.md",
+  "docs/README_DESIGNER.md",
+  "deliverables/IT-HONA_FINANCE_CLAUDE_DESIGNER_FINAL.zip"
+ ],
+ "commits": [
+  "<итоговый коммит — см. git log ветки agent/04-frontend>",
+  "86e07e3 A4: курсы валют, печатная форма заявки, документы заявки на серверных файлах (file_ids)",
+  "bd47a72 A4: карточки поставщика, заказчика, пользователя, поступления; разрешение превышения бюджета; макет и тесты экранов контроля",
+  "9eb1f33 A4: экраны корректировок, периодов, финансовых правил; e2e-real: подотчёт, возврат поставщика, обмен, 390 px"
+ ],
+ "counts": {
+  "pages": 130,
+  "modals": 46,
+  "T1": 79,
+  "T2": 43,
+  "T3": 8
+ },
+ "test_results": {
+  "frontend_build": "ok",
+  "lint": "No ESLint warnings or errors",
+  "tsc": "ok",
+  "vitest": "Tests 108 passed (108)",
+  "playwright_mock": "64 passed (1.7m)",
+  "e2e_real": "e2e-real: 61 passed, 0 failed",
+  "backend_reports_notifications": "48 passed",
+  "backend_strict_a04s": "48 passed"
+ },
+ "known_issues": [
+  "Таджикские названия — рабочий перевод, глоссарий не утверждён",
+  "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
+  "Язык и тема хранятся только в cookie браузера: команды сохранения предпочтений в API identity нет",
+  "P-085 «Поставщики»: по UI_PAGE_MAP страница для всех ролей, по коду backend (строгий вариант вопроса 35) — только CEO и ACCOUNTANT; frontend следует backend (уточнение в src/lib/nav/access.ts)",
+  "treasury: маршруты с IsCEO (/treasury/summary, /reservations и др.) отвечают не-CEO 403 вместо 404 — вопрос AGENT-01/AGENT-02; данных в ответе нет",
+  "treasury/summary: balance_total не включает деньги в пути — вопрос директору, что считать общим денежным остатком",
+  "Списки treasury: limit/offset без курсора — клиент показывает первые 200 записей",
+  "e2e-real по умолчанию пересоздаёт базу fin_e2e_a04: два одновременных прогона (например, агента и координатора) ломают друг друга — задавайте E2E_DB_NAME=fin_e2e_<своё имя>; прогон занимает около 5 минут",
+  "P-033, P-163, P-164 открыты директору раньше своей волны (EARLY_RELEASED в access.ts) — ждёт подтверждения координатора",
+  "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
+ ],
+ "dependencies": [
+  "цвета брендбука и утверждение промпта (вопросы №19, №52)"
+ ],
+ "next_action": "ждать утверждения дизайна директором",
+ "tests": "код не менялся; tools/count_ui_map.py --check → UI_PAGE_MAP_COUNTS_OK",
+ "errors": [],
+ "worktree": "/home/user/wt/a04"
 }

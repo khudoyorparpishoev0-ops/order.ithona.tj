@@ -85,6 +85,9 @@ def test_app_clock_ahead_beyond_tolerance_is_clamped_through_request(users, busi
     """Часы приложения впереди БД на 10 минут (больше допуска): касание через запрос пишет не время приложения,
     а now() БД + допуск. Сессия от этого лишь раньше простаивает (безопасный отказ), а не продлевается вперёд."""
     user = users[Role.CASHIER]
+    # Сессия создаётся по часам, совпадающим с БД: иначе смещение прогона (D-34, до ~12 ч вечером)
+    # плюс прыжок вперёд превышает абсолютный срок жизни сессии, и тест зависит от времени суток.
+    business_clock.set(_db_now())
     client = client_for(user)
     assert client.get("/api/v1/auth/me").status_code == 200
     db_now = _db_now()

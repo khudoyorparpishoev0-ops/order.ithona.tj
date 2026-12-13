@@ -1821,8 +1821,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
-   "areas": []
+   "accepted": true,
+   "areas": [],
+   "accepted_by": "AGENT-05"
   },
   {
    "id": "A3-11",
@@ -1958,8 +1959,8 @@
    "actual_start": "",
    "actual_end": "",
    "critical": false,
-   "verified": false,
-   "tests": "каркас: apps/importer 16 passed (без моделей и записи в БД)",
+   "verified": true,
+   "tests": "importer 22/22 normal+strict",
    "commits": [],
    "blocked_reason": "",
    "kind": "code",

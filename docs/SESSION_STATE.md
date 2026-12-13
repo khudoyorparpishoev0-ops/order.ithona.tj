@@ -1,11 +1,11 @@
 # Состояние сессии
 
-Собрано автоматически (`tools/session_state.py`): 13.12.2026 16:20 UTC.
+Собрано автоматически (`tools/session_state.py`): 13.12.2026 16:39 UTC.
 
 - **Этап:** STAGE 1 — разработка T1 (решения директора №82–84 от 12.12.2026 реализованы и приняты)
-- **Координатор сейчас:** Итоговая приёмка 13.12: dd1de37, ../tests 1943 passed 12 xfailed; T1 принято независимо 28/35; ждёт итоговый CI 49131572461
-- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `dd1de37`
-- **Незакоммиченное в интеграционном каталоге:** 4 файлов
+- **Координатор сейчас:** Итоговая приёмка завершена: CI 49131572461 на dd1de37 success 5/5; архивы пересобраны
+- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `e6c0f9b`
+- **Незакоммиченное в интеграционном каталоге:** 2 файлов
 
 ## Агенты
 
@@ -29,6 +29,7 @@
 ## Последние коммиты интеграционной ветки
 
 ```
+e6c0f9b Morning report §19 final integration acceptance; status, next actions (docs only) [skip ci]
 dd1de37 Merge AGENT-05: D-37/D-39/D-40 and A4-06a accepted; D-42; tools lint
 3341621 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
 b6b2b52 AGENT-05: D-39 и A4-06a приняты независимо, D-37 и D-40 проверены
@@ -40,7 +41,6 @@ a880c30 Register: D-37, D-40 fixed; D-39 backend done (screen pending)
 6fc765b Merge branch 'agent/03-business-finance' into agent/04-frontend
 f7575bd Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
 576fa4b D-39: GET /projects/{id}/finance — budget, expenses and reserves per budget item (T1, CEO only, read-only)
-a113b5b D-40: session touch/end uses application clock (identity 0007); D-37: bootstrap_company sets company context before save (non-superuser owner)
 ```
 
 Порядок восстановления — `docs/HANDOVER.md`; ближайшие действия — `docs/NEXT_ACTIONS.md`.

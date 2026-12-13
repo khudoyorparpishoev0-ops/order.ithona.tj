@@ -338,7 +338,19 @@ AGENT-04 · `9d88af8` контейнеры в CI.
 
 ### 19.1. Итоговый CI
 
-ИТОГ_CI_ФИНАЛ
+Прогон [49131572461](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/actions/runs/49131572461) на итоговом коммите с кодом **`dd1de37`** (интеграционная ветка): **success, 5 из 5 заданий**.
+
+| Задание | Итог | Фактические результаты (лог GitHub) |
+|---|---|---|
+| backend | success | обычный режим: 849 passed, 3 skipped; под ролью приложения: 850 passed, 2 skipped; строгий: 851 passed, 1 skipped; `tests/`: 1943 passed, 3 skipped, 12 xfailed |
+| frontend | success |  Tests 108 passed (108);  79 passed (1.5m) |
+| infra | success | разбор compose, hadolint, shellcheck |
+| security | success | поиск секретов, аудит зависимостей |
+| containers | success | сборка и запуск образов, миграции, права БД, celery, clamd/EICAR, сохранение данных, отсутствие секретов в образах |
+
+Предыдущий прогон 49126618037 (`56b5aba`) завершился failure: в матрице прав не было строки нового маршрута `GET /projects/{id}/finance`. AGENT-05 добавил её в `dd1de37`. Последующий коммит `e6c0f9b` содержит только документы, CI для него не запускался (`[skip ci]`).
+
+Координатор локально на `dd1de37`: `../tests` 1943 passed, 3 skipped, 12 xfailed — совпадает с CI.
 
 ### 19.2. Исправлено и независимо принято
 

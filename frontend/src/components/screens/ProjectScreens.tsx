@@ -27,6 +27,11 @@ interface BudgetLine { budget_item: string; amount: string }
 interface Budget { id: string; version: number; status: string; warn_threshold_pct: number; lines: BudgetLine[]; total: string; approved_at: string | null }
 interface BudgetStatus { budget_id: string | null; version: number | null; warn_threshold_pct: number | null; items: { budget_item: string; limit: string; occupied: string; available: string; state: string }[] }
 interface List<T> { results: T[] }
+// GET /projects/{id}/finance (D-39, канон §9.5) — docs/API_SPECIFICATION.md. Все суммы — строки Decimal в TJS.
+const FIN_FIELDS = ["approved", "paid", "expense_recognized", "documents_pending_verification", "paid_without_verified_documents", "recognized_unpaid", "reserved", "recognized_without_request"] as const;
+type FinField = (typeof FIN_FIELDS)[number];
+interface FinanceRow extends Record<FinField, string> { budget_item: string; limit: string; occupied: string; available: string; overrun?: string; state?: string }
+interface ProjectFinanceData { project_id: string; currency: string; budget_id: string | null; budget_version: number | null; warn_threshold_pct: number | null; items: FinanceRow[]; totals: Omit<FinanceRow, "budget_item" | "state" | "overrun"> }
 
 // Статьи бюджета проекта (канон §5; «Оплата труда» добавлена решением директора №8).
 export const BUDGET_ITEMS = ["LABOR", "EQUIPMENT", "MATERIALS", "INSTALLATION", "SUBCONTRACTORS", "TRANSPORT", "MEALS", "TRAVEL", "EQUIPMENT_RENTAL", "OTHER"] as const;
@@ -125,6 +130,47 @@ function BudgetStatusTable({ status }: { status: BudgetStatus }) {
   );
 }
 
+const TOTAL_KEY = "__TOTAL__";
+
+/** D-39: раздельно по статьям — бюджет, занятость, утверждено, оплачено, признано, на проверке, 1210, 2010, резервы. */
+function ProjectFinanceTable({ data }: { data: ProjectFinanceData }) {
+  const t = useTranslations();
+  const cur = data.currency || BASE_CURRENCY;
+  const rows: FinanceRow[] = [...data.items, { ...data.totals, budget_item: TOTAL_KEY }];
+  function money(k: keyof FinanceRow, colored = false) {
+    return function FinanceMoneyCell(r: FinanceRow) {
+      return <span data-testid={`fin-${r.budget_item}-${String(k)}`}><Money value={String(r[k] ?? "0.00")} currency={cur} colored={colored} /></span>;
+    };
+  }
+  const columns: Column<FinanceRow>[] = [
+    { key: "item", header: t("budget.item"), cell: (r) => (r.budget_item === TOTAL_KEY ? <strong>{t("budget.total")}</strong> : t(`budget.items.${r.budget_item}`)) },
+    { key: "limit", header: t("budget.limit"), numeric: true, cell: money("limit") },
+    { key: "occupied", header: t("budget.occupied"), numeric: true, cell: money("occupied") },
+    { key: "available", header: t("budget.available"), numeric: true, cell: money("available", true) },
+    { key: "state", header: t("budget.stateLabel"), cell: (r) => (r.state ? <BudgetStateBadge state={r.state} /> : null) },
+    ...FIN_FIELDS.map((f) => ({ key: f, header: t(`projectFinance.${f}`), numeric: true, cell: money(f) })),
+  ];
+  if (data.items.length === 0) return <p className="text-sm text-text-secondary" data-testid="project-finance-empty">{data.budget_id ? t("projectFinance.empty") : t("budget.noApproved")}</p>;
+  return (
+    <div className="flex flex-col gap-2" data-testid="project-finance">
+      <Table caption={t("projectFinance.title")} columns={columns} rows={rows} rowKey={(r) => r.budget_item} />
+      <p className="text-xs text-text-secondary">{t("projectFinance.hint")}</p>
+    </div>
+  );
+}
+
+/** Раздел финансов проекта. Закрытый маршрут (404) не показывается вовсе: ни раздела, ни сообщения об ошибке. */
+function ProjectFinance({ id }: { id: string }) {
+  const t = useTranslations();
+  const fin = useResource<ProjectFinanceData>(`/projects/${id}/finance`);
+  if (fin.state.phase === "error" && fin.state.error?.kind === "not_found") return null;
+  return (
+    <Card title={t("projectFinance.title")}>
+      <Loaded state={fin.state} reload={fin.reload}>{(d) => <ProjectFinanceTable data={d} />}</Loaded>
+    </Card>
+  );
+}
+
 /** P-066: карточка проекта — статус, команды статуса, занятость бюджета. */
 export function ProjectCard({ id }: { id: string }) {
   const t = useTranslations();
@@ -166,6 +212,7 @@ export function ProjectCard({ id }: { id: string }) {
           <Card title={t("budget.control")}>
             <Loaded state={status.state} reload={status.reload}>{(s) => <BudgetStatusTable status={s} />}</Loaded>
           </Card>
+          <ProjectFinance id={p.id} />
         </div>
       )}
     </Loaded>

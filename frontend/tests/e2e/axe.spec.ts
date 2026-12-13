@@ -5,7 +5,7 @@ import { login, type RoleName } from "./helpers";
 // Автоматическая проверка доступности (axe-core, WCAG 2.1 A/AA) главных страниц каждой роли в обеих темах.
 // Тест падает на нарушениях уровня critical и serious; остальные выводятся в журнал.
 const PAGES: Partial<Record<RoleName, string[]>> = {
-  CEO: ["/dashboard", "/money", "/requests", "/approvals", "/receipts", "/receivables", "/projects", "/reports", "/adjustments"],
+  CEO: ["/dashboard", "/money", "/requests", "/approvals", "/receipts", "/receivables", "/projects", "/projects/40000000-0000-4000-8000-000000000001", "/reports", "/adjustments"],
   ACCOUNTANT: ["/dashboard", "/requests", "/accountable", "/documents/verification"],
   CASHIER: ["/dashboard", "/money/office-cash", "/transfers", "/reconciliation"],
   CHIEF_ENGINEER: ["/dashboard", "/requests"],

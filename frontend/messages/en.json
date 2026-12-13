@@ -1577,5 +1577,18 @@
     "debt": "Debt",
     "overdue": "Overdue",
     "noDueDate": "No due date"
+  },
+  "projectFinance": {
+    "title": "Project finance by budget item",
+    "approved": "Approved",
+    "paid": "Paid",
+    "expense_recognized": "Expense recognized",
+    "documents_pending_verification": "Documents under review",
+    "paid_without_verified_documents": "Paid without verified documents (1210)",
+    "recognized_unpaid": "Recognized, unpaid (2010)",
+    "reserved": "Reserved",
+    "recognized_without_request": "Expense without request",
+    "empty": "No requests or expenses on this project yet.",
+    "hint": "Expense is recognized only from verified documents. A reservation is not an expense. Occupied is computed the same way as the request limit check."
   }
 }

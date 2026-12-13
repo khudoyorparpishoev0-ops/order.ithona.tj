@@ -1,11 +1,11 @@
 # Состояние сессии
 
-Собрано автоматически (`tools/session_state.py`): 13.12.2026 15:16 UTC.
+Собрано автоматически (`tools/session_state.py`): 13.12.2026 16:20 UTC.
 
 - **Этап:** STAGE 1 — разработка T1 (решения директора №82–84 от 12.12.2026 реализованы и приняты)
-- **Координатор сейчас:** D-39: API 576fa4b + экран 4c1f134 слиты и проверены координатором (vitest 108, mock 79, e2e-real 62/0). Ждём вердикт AGENT-05 по D-39, D-37, D-40, A4-06a.
-- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `73d00f0`
-- **Незакоммиченное в интеграционном каталоге:** 1 файлов
+- **Координатор сейчас:** Итоговая приёмка 13.12: dd1de37, ../tests 1943 passed 12 xfailed; T1 принято независимо 28/35; ждёт итоговый CI 49131572461
+- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `dd1de37`
+- **Незакоммиченное в интеграционном каталоге:** 4 файлов
 
 ## Агенты
 
@@ -15,7 +15,7 @@
 | AGENT-02 | `agent/02-financial-core` | `5898e2d` | 0 | — | D-34: управляемое тестовое время (conftest.BUSINESS_CLOCK), модульные TODAY заменены, тесты полуночи | ждать вердикта AGENT-05 по D-34 | {'full_normal': '713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)', 'strict_ledger_treasury_adjustments': '169 passed in 449.72s (0:07:29)', 'ruff': 'All checks passed!', 'migrations': 'No changes detected'} |
 | AGENT-03 | `agent/03-business-finance` | `576fa4b` | 0 | — | D-39: GET /projects/{id}/finance (T1: бюджет, расходы, резервы по статьям) | AGENT-04: экран карточки проекта; AGENT-05: независимая проверка D-39 | projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent |
 | AGENT-04 | `agent/04-frontend` | `4c1f134` | 0 | — | D-39 экран: финансы проекта по статьям в карточке проекта (CEO) | независимая проверка D-39 AGENT-05 | {'frontend_build': 'ok', 'lint': 'No ESLint warnings or errors', 'tsc': 'ok', 'vitest': 'Tests 108 passed (108)', 'playwright_mock': '64 passed (1.7m)', 'e2e_real': 'e2e-real: 61 passed, 0 failed', 'backend_reports_notifications': '48 passed', 'backend_strict_a04s': '48 passed'} |
-| AGENT-05 | `agent/05-ai-audit-qa` | `73d00f0` | 0 | None | Вторая независимая приёмка T1: A1-06 принят (протокол clamd через API + лог CI с настоящим clamd); A4-06a — собственный e2e проектов и бюджетов против настоящего backend 9/0, не принят из-за D-39 (нет расходов и резервов в карточке, §9.5); D-07, D-34, D-35 приняты; найдены D-38 (удаление несвязанной загрузки vs матрица, вопрос №101), D-40 (часы БД и приложения в сессиях), D-41 (закрытие месяца в последний день — вопрос директору); матрица 6.1 для задач без приёмки; A5-01/02a/03/09a/10 — «принято координатором (работа AGENT-05)» | ждать исправления D-39/D-40 и решений директора; перепроверить | 13.12.2026 на 7c59315+: backend 831 passed, 3 skipped (обычный), 833 passed, 1 skipped (строгий); ../tests 1936 passed, 3 skipped, 13 xfailed; projects-real 9/0; новые файлы в обоих режимах 27 passed, 3 xfailed; ruff чисто; миграций нет |
+| AGENT-05 | `agent/05-ai-audit-qa` | `b6b2b52` | 0 | нет — задача координатора (D-39/A4-06a, D-37, D-40) завершена | D-39 принят (projects-real 15/0, карточка = API = книга 1210/2010), A4-06a принят независимо (28/35), D-37 принят, D-40 принят с замечанием о p_at | ждать задачу координатора | {'backend_normal': '849 passed, 3 skipped', 'backend_strict': '851 passed, 1 skipped', 'tests': '1943 passed, 3 skipped, 12 xfailed', 'projects_real': '15 passed, 0 failed', 'ruff_backend_tests': 'All checks passed!', 'migrations': 'No changes detected'} |
 
 ## Задачи в работе и на проверке
 
@@ -29,6 +29,10 @@
 ## Последние коммиты интеграционной ветки
 
 ```
+dd1de37 Merge AGENT-05: D-37/D-39/D-40 and A4-06a accepted; D-42; tools lint
+3341621 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
+b6b2b52 AGENT-05: D-39 и A4-06a приняты независимо, D-37 и D-40 проверены
+56b5aba Session state after D-39 screen verification
 73d00f0 Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49
 4c1f134 AGENT-04: D-39 project finance by budget item on project card (CEO only, hidden on 404), ru/en/tg, mock, Playwright + axe, e2e-real step comparing screen with API
 a880c30 Register: D-37, D-40 fixed; D-39 backend done (screen pending)
@@ -37,10 +41,6 @@ a880c30 Register: D-37, D-40 fixed; D-39 backend done (screen pending)
 f7575bd Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
 576fa4b D-39: GET /projects/{id}/finance — budget, expenses and reserves per budget item (T1, CEO only, read-only)
 a113b5b D-40: session touch/end uses application clock (identity 0007); D-37: bootstrap_company sets company context before save (non-superuser owner)
-7e949f2 Control center: T1 independent acceptance and design integration metrics; AGENT-05 own tasks marked coordinator-accepted
-304f551 Merge AGENT-05 acceptance (A1-06, D-07, D-34, D-35 accepted; D-38..D-41); register cross-reference
-4357633 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
-87c9273 AGENT-05: D-34 independent check (product sees controlled clock; 2FA on real time; D-40 session clock mixing strict xfail), D-41 director question, transactional test isolation fix, checkpoint
 ```
 
 Порядок восстановления — `docs/HANDOVER.md`; ближайшие действия — `docs/NEXT_ACTIONS.md`.

@@ -133,6 +133,7 @@ MATRIX: dict[tuple[str, str], dict] = {
     (P + "projects/lookup", "GET"): {"access": ALL},
     (P + "projects/<uuid:pk>", "GET"): {"access": CEO_ONLY, "obj": "project"},
     (P + "projects/<uuid:pk>", "PATCH"): {"access": CEO_ONLY, "obj": "project", "body": {"description": "уточнение"}},
+    (P + "projects/<uuid:pk>/finance", "GET"): {"access": CEO_ONLY, "obj": "project"},
     (P + "projects/<uuid:pk>/activate", "POST"): {"access": CEO_ONLY, "obj": "project_planned"},
     (P + "projects/<uuid:pk>/suspend", "POST"): {"access": CEO_ONLY, "obj": "project", "body": {"reason": "пауза"}},
     (P + "projects/<uuid:pk>/resume", "POST"): {"access": CEO_ONLY, "obj": "project_suspended"},

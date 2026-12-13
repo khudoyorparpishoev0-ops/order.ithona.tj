@@ -82,7 +82,7 @@ def test_totp_and_mfa_freshness_use_real_time_not_shifted_clock(business_clock):
 
 
 # D-40 исправлен (identity 0007): касание сессии пишет время приложения. Тест проверяет путь продукта.
-def test_session_touch_and_idle_check_use_one_clock(users):
+def test_session_touch_and_idle_check_use_one_clock(users, business_clock, monkeypatch):
     from django.db import connection
     from django.utils import timezone
 
@@ -97,3 +97,11 @@ def test_session_touch_and_idle_check_use_one_clock(users):
     with connection.cursor() as cur:  # двухаргументной функции, пишущей now() БД, больше нет
         cur.execute("SELECT count(*) FROM pg_proc WHERE proname = 'fin_auth_session_mark' AND pronargs = 2")
         assert cur.fetchone()[0] == 0
+    # AGENT-05: главное следствие — после касания простой снова наступает по часам приложения.
+    from django.conf import settings
+    business_clock.set(timezone.now())
+    sessions._mark(row)
+    business_clock.advance(dt.timedelta(seconds=settings.SESSION_IDLE_TIMEOUT + 1))
+    monkeypatch.setattr(sessions, "current", lambda r: UserSession.objects.get(pk=row.pk))
+    assert sessions.validate(object()) is False
+    assert UserSession.objects.get(pk=row.pk).end_reason == "idle_timeout"

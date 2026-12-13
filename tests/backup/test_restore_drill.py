@@ -94,6 +94,37 @@ def test_dump_restore_roundtrip_and_audit_chain(restored, company, other_company
                 conn.execute(f"UPDATE {table} SET created_at = now()")
 
 
+def test_restored_db_keeps_app_role_rights_and_isolation(restored, company, other_company):
+    """После восстановления: роль приложения без SUPERUSER/BYPASSRLS, RLS с FORCE на таблицах компаний,
+    гранты роли приложения на месте и она видит только свою компанию (замечание AGENT-02)."""
+    from django.conf import settings
+
+    proc, dst = restored
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    app = settings.DB_APP_ROLE
+    with _connect(dst) as conn:
+        role = conn.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = %s", [app]).fetchone()
+        assert role == {"rolsuper": False, "rolbypassrls": False}
+        weak = conn.execute(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
+        ).fetchall()
+        assert weak == [], weak
+        for table in ("audit_event", "core_fx_rate", "core_sequence"):
+            got = conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT') AS ok", [app, table]).fetchone()
+            assert got["ok"], f"{table}: права роли приложения потеряны при восстановлении"
+        with conn.transaction():
+            conn.execute(f'SET LOCAL ROLE "{app}"')
+            conn.execute("SELECT set_config('app.company_id', %s, true), set_config('app.role', 'CEO', true)",
+                         [str(company.pk)])
+            seen = conn.execute("SELECT DISTINCT company_id FROM core_fx_rate").fetchall()
+            foreign = conn.execute("SELECT count(*) AS n FROM audit_event WHERE company_id = %s",
+                                   [other_company.pk]).fetchone()
+        assert {r["company_id"] for r in seen} == {company.pk}
+        assert foreign["n"] == 0
+
+
 def test_drill_detects_divergence(restored):
     """Отрицательный контроль: сверка действительно сравнивает данные, а не всегда говорит «ОК»."""
     proc, dst = restored

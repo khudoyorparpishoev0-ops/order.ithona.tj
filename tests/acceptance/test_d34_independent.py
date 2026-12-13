@@ -24,16 +24,32 @@ def _key():
     return {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}
 
 
-def test_project_code_year_follows_dushanbe_new_year_through_api(business_clock, api_client_for):
-    """Код проекта PRJ-<год>: год берётся продуктом из бизнес-даты. 31.12 23:59:59 и 01.01 00:00:01 по Душанбе."""
-    business_clock.set(dt.datetime(2026, 12, 31, 18, 59, 59, tzinfo=UTC))
-    ceo = api_client_for("CEO")  # вход на тех же часах: иначе сессия «простаивает» с начала прогона (это верно)
-    a = ceo.post(f"{API}/projects", {"name": "D-34 до полуночи"}, format="json", **_key())
-    business_clock.set(dt.datetime(2026, 12, 31, 19, 0, 1, tzinfo=UTC))
-    b = ceo.post(f"{API}/projects", {"name": "D-34 после полуночи"}, format="json", **_key())
-    assert a.status_code == 201 and b.status_code == 201, (a.content[:200], b.content[:200])
-    codes = (a.json()["code"], b.json()["code"])
-    assert codes[0].startswith("PRJ-2026-") and codes[1].startswith("PRJ-2027-"), codes
+def test_project_code_year_follows_dushanbe_new_year(business_clock, users):
+    """Код проекта PRJ-<год>: год берётся продуктом из бизнес-даты. 31.12 23:59:59 и 01.01 00:00:01 по Душанбе.
+
+    D-47: проверка идёт через сервис, а не HTTP-сессию. Часы приложения здесь на 18 дней впереди часов БД,
+    а триггер D-44 обрезает время активности сессии до now() БД + 120 с — живой сессии на таком смещении нет
+    (так и должно быть). Что API берёт год из того же источника, проверяет тест ниже на текущих часах."""
+    from apps.core.context import company_context
+    from apps.projects import services as projects
+
+    ceo = users["CEO"]
+    with company_context(ceo.company_id, ceo.pk, "CEO"):
+        business_clock.set(dt.datetime(2026, 12, 31, 18, 59, 59, tzinfo=UTC))
+        a, _ = projects.create_project(name="D-34 до полуночи", idempotency_key=f"d34-{uuid.uuid4()}")
+        business_clock.set(dt.datetime(2026, 12, 31, 19, 0, 1, tzinfo=UTC))
+        b, _ = projects.create_project(name="D-34 после полуночи", idempotency_key=f"d34-{uuid.uuid4()}")
+    assert a.code.startswith("PRJ-2026-") and b.code.startswith("PRJ-2027-"), (a.code, b.code)
+
+
+def test_project_code_year_through_api_uses_business_date(business_clock, api_client_for):
+    """Через API на часах, совпадающих с БД: год кода — год бизнес-даты Душанбе (тот же источник, что выше)."""
+    from apps.ledger.services import business_today
+
+    ceo = api_client_for("CEO")
+    r = ceo.post(f"{API}/projects", {"name": "D-34 через API"}, format="json", **_key())
+    assert r.status_code == 201, r.content[:200]
+    assert r.json()["code"].startswith(f"PRJ-{business_today().year}-"), r.json()["code"]
 
 
 def test_download_link_ttl_is_enforced_on_controlled_clock(business_clock, api_client_for, settings):

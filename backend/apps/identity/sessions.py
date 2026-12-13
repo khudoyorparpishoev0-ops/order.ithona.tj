@@ -44,7 +44,8 @@ def current(request) -> UserSession | None:
 def _mark(row: UserSession, end_reason: str = "") -> None:
     """Продление или завершение сессии по хешу ключа — до контекста компании (проверка в middleware)."""
     with connection.cursor() as cur:
-        cur.execute("SELECT fin_auth_session_mark(%s, %s)", [row.key_hash, end_reason])
+        # D-40: время — из приложения, как и в проверке простоя (validate), а не now() базы данных.
+        cur.execute("SELECT fin_auth_session_mark(%s, %s, %s)", [row.key_hash, end_reason, timezone.now()])
 
 
 def rotate(request, *, mfa_passed: bool = False) -> None:

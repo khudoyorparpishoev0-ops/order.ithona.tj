@@ -164,3 +164,21 @@ def test_api_rate_limit_for_anonymous_and_user(monkeypatch, anon_client, users):
     assert codes == [200, 200, 200, 200, 429]
     other = client_for(users[Role.ACCOUNTANT])  # счётчик — по учётной записи
     assert other.get("/api/v1/auth/me").status_code == 200
+
+
+def test_d40_touch_and_idle_check_use_application_clock(users, settings, business_clock):
+    """D-40: касание пишет время приложения; простой после касания фиксируется и при часах, отличных от БД."""
+    from apps.identity.sessions import TOUCH_INTERVAL
+
+    user = users[Role.CASHIER]
+    client = client_for(user)
+    assert client.get("/api/v1/auth/me").status_code == 200
+    moment = timezone.now() - dt.timedelta(days=30)  # часы приложения заметно расходятся с now() БД
+    business_clock.set(moment)
+    UserSession.objects.filter(user=user).update(last_seen_at=moment - TOUCH_INTERVAL - dt.timedelta(seconds=1))
+    assert client.get("/api/v1/auth/me").status_code == 200  # касание
+    row = UserSession.objects.get(user=user)
+    assert abs(row.last_seen_at - moment) < dt.timedelta(seconds=5), (row.last_seen_at, moment)
+    business_clock.advance(dt.timedelta(seconds=settings.SESSION_IDLE_TIMEOUT + 1))
+    assert client.get("/api/v1/auth/me").status_code == 403
+    assert UserSession.objects.get(user=user).end_reason == "idle_timeout"

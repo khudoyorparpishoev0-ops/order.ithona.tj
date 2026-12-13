@@ -81,11 +81,7 @@ def test_totp_and_mfa_freshness_use_real_time_not_shifted_clock(business_clock):
     assert "time.time() - float(at)" in src_perm
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "D-40: касание сессии (fin_auth_session_mark) пишет last_seen_at функцией БД now(), а проверка простоя "
-    "сравнивает с timezone.now() приложения. В тестах часы приложения сдвинуты назад (≤ 0), поэтому после "
-    "касания last_seen_at «в будущем» и простой не наступает — сдвиг маскирует проверку простоя после касания; "
-    "в эксплуатации — чувствительность к расхождению часов сервера приложения и БД."))
+# D-40 исправлен (identity 0007): касание сессии пишет время приложения. Тест проверяет путь продукта.
 def test_session_touch_and_idle_check_use_one_clock(users):
     from django.db import connection
     from django.utils import timezone
@@ -93,7 +89,11 @@ def test_session_touch_and_idle_check_use_one_clock(users):
     from apps.identity.models import UserSession
 
     row = UserSession.objects.create(user=users["CEO"], key_hash=uuid.uuid4().hex, last_seen_at=timezone.now())
-    with connection.cursor() as cur:
-        cur.execute("SELECT fin_auth_session_mark(%s, '')", [row.key_hash])
+    from apps.identity import sessions
+
+    sessions._mark(row)
     row.refresh_from_db()
     assert row.last_seen_at <= timezone.now() + dt.timedelta(seconds=1), (row.last_seen_at, timezone.now())
+    with connection.cursor() as cur:  # двухаргументной функции, пишущей now() БД, больше нет
+        cur.execute("SELECT count(*) FROM pg_proc WHERE proname = 'fin_auth_session_mark' AND pronargs = 2")
+        assert cur.fetchone()[0] == 0

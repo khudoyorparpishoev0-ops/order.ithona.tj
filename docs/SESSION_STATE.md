@@ -1,21 +1,21 @@
 # Состояние сессии
 
-Собрано автоматически (`tools/session_state.py`): 13.12.2026 13:13 UTC.
+Собрано автоматически (`tools/session_state.py`): 13.12.2026 15:16 UTC.
 
 - **Этап:** STAGE 1 — разработка T1 (решения директора №82–84 от 12.12.2026 реализованы и приняты)
-- **Координатор сейчас:** POST-NIGHT: CI fc0d0be success 5/5; AGENT-04 v1.2 и AGENT-03 карточки 100–102 слиты; AGENT-01 PITR слит, учения повторены координатором (PITR_DRILL_OK). Ждём AGENT-02 (D-34), AGENT-05.
-- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `7cfde43`
-- **Незакоммиченное в интеграционном каталоге:** 5 файлов
+- **Координатор сейчас:** D-39: API 576fa4b + экран 4c1f134 слиты и проверены координатором (vitest 108, mock 79, e2e-real 62/0). Ждём вердикт AGENT-05 по D-39, D-37, D-40, A4-06a.
+- **Интеграционная ветка:** `develop` = рабочая ветка сессии `claude/magical-pasteur-brkj49`, HEAD `73d00f0`
+- **Незакоммиченное в интеграционном каталоге:** 1 файлов
 
 ## Агенты
 
 | Агент | Ветка | HEAD | Не слито коммитов | Текущая задача | Последняя завершённая | Следующее действие | Тесты |
 |---|---|---|---|---|---|---|---|
-| AGENT-01 | `agent/01-architecture-security` | `50af025` | 0 | — | PITR/WAL: план (BACKUP_RESTORE_GUIDE §10.5) и учения infra/backup/pitr_drill.sh на демо-кластере 5433 | ждать решений №9/№17 | {'local_normal': '761 passed, 3 skipped', 'local_strict': '763 passed, 1 skipped', 'ruff': 'All checks passed!', 'makemigrations_check': 'No changes detected', 'ci_run_49013601008_836074e_backend': "760/761/762 passed; tests/ 1822 passed, 3 skipped, 17 xfailed (restore drill passes, нет пропусков 'нужны age и pg_dump')", 'ci_run_49015276573_948e16a_backend': '761/762/763 passed; tests/ 1822 passed, 3 skipped, 17 xfailed', 'ci_run_49018499594_9d88af8_containers': 'success, CONTAINERS_SMOKE_OK', 'ci_run_49018499594_9d88af8': 'ALL GREEN: backend 761/762/763 passed, tests/ 1822 passed 3 skipped 17 xfailed; frontend, infra, security, containers success'} |
-| AGENT-02 | `agent/02-financial-core` | `fc0d0be` | 0 | None | Волна 8: матрица проводок по решениям №82–84, R2 (погашение валютной дебиторки по курсу дня), фоновая загрузка курсов НБТ под SYSTEM | Координатор: принять D-21, назначить номер находке D-33 и передать AGENT-03; AGENT-05 — независимо проверить D-21 | {'full_normal': '713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)', 'strict_ledger_treasury_adjustments': '169 passed in 449.72s (0:07:29)', 'ruff': 'All checks passed!', 'migrations': 'No changes detected'} |
-| AGENT-03 | `agent/03-business-finance` | `c9ab894` | 0 | — | Карточки решений №100–102 (docs/DECISION_CARDS_100-102.md); D-07 закреплён тестом | Ждать решений №100–102; независимая проверка D-07 — AGENT-05 | projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent |
-| AGENT-04 | `agent/04-frontend` | `754ceff` | 0 | — | Комплект Claude Designer v1.2 (13.12.2026): Concept A §0.1, разделы изменений, README_DESIGNER, архив | ждать утверждения дизайна директором | {'frontend_build': 'ok', 'lint': 'No ESLint warnings or errors', 'tsc': 'ok', 'vitest': 'Tests 108 passed (108)', 'playwright_mock': '64 passed (1.7m)', 'e2e_real': 'e2e-real: 61 passed, 0 failed', 'backend_reports_notifications': '48 passed', 'backend_strict_a04s': '48 passed'} |
-| AGENT-05 | `agent/05-ai-audit-qa` | `c615b39` | 0 | None | D-28 и D-32 приняты независимо; каналы конфиденциальности (прямые ссылки, фильтры, сообщения об ошибках, фоновые задачи); восстановление доступа CEO; матрица приёмки 35 задач T1 (27/35); единый реестр дефектов; вердикт по D-23 (подотчёт — только свой); мобильные 5 профилей против backend; каркас importer; D-21 и D-33 приняты; строки матрицы прав admin-budget и fixed-assets | ожидать проверки задач AGENT-05 координатором; Safari/реальные устройства и ClamAV — на сервере | 13.12.2026: ../tests 1909 passed, 3 skipped, 10 xfailed; mobile-real 25/0; vitest 108; mock e2e 74; e2e-real 61/0; importer 16 |
+| AGENT-01 | `agent/01-architecture-security` | `a113b5b` | 0 | — | D-40 (часы сессий: время приложения в fin_auth_session_mark, identity 0007) и D-37 (bootstrap_company ставит контекст до сохранения компании) | ждёт координатора; A1-09 после решения о сервере | {'local_normal': '761 passed, 3 skipped', 'local_strict': '763 passed, 1 skipped', 'ruff': 'All checks passed!', 'makemigrations_check': 'No changes detected', 'ci_run_49013601008_836074e_backend': "760/761/762 passed; tests/ 1822 passed, 3 skipped, 17 xfailed (restore drill passes, нет пропусков 'нужны age и pg_dump')", 'ci_run_49015276573_948e16a_backend': '761/762/763 passed; tests/ 1822 passed, 3 skipped, 17 xfailed', 'ci_run_49018499594_9d88af8_containers': 'success, CONTAINERS_SMOKE_OK', 'ci_run_49018499594_9d88af8': 'ALL GREEN: backend 761/762/763 passed, tests/ 1822 passed 3 skipped 17 xfailed; frontend, infra, security, containers success'} |
+| AGENT-02 | `agent/02-financial-core` | `5898e2d` | 0 | — | D-34: управляемое тестовое время (conftest.BUSINESS_CLOCK), модульные TODAY заменены, тесты полуночи | ждать вердикта AGENT-05 по D-34 | {'full_normal': '713 passed, 3 skipped, 2 warnings in 1563.58s (0:26:03)', 'strict_ledger_treasury_adjustments': '169 passed in 449.72s (0:07:29)', 'ruff': 'All checks passed!', 'migrations': 'No changes detected'} |
+| AGENT-03 | `agent/03-business-finance` | `576fa4b` | 0 | — | D-39: GET /projects/{id}/finance (T1: бюджет, расходы, резервы по статьям) | AGENT-04: экран карточки проекта; AGENT-05: независимая проверка D-39 | projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent |
+| AGENT-04 | `agent/04-frontend` | `4c1f134` | 0 | — | D-39 экран: финансы проекта по статьям в карточке проекта (CEO) | независимая проверка D-39 AGENT-05 | {'frontend_build': 'ok', 'lint': 'No ESLint warnings or errors', 'tsc': 'ok', 'vitest': 'Tests 108 passed (108)', 'playwright_mock': '64 passed (1.7m)', 'e2e_real': 'e2e-real: 61 passed, 0 failed', 'backend_reports_notifications': '48 passed', 'backend_strict_a04s': '48 passed'} |
+| AGENT-05 | `agent/05-ai-audit-qa` | `73d00f0` | 0 | None | Вторая независимая приёмка T1: A1-06 принят (протокол clamd через API + лог CI с настоящим clamd); A4-06a — собственный e2e проектов и бюджетов против настоящего backend 9/0, не принят из-за D-39 (нет расходов и резервов в карточке, §9.5); D-07, D-34, D-35 приняты; найдены D-38 (удаление несвязанной загрузки vs матрица, вопрос №101), D-40 (часы БД и приложения в сессиях), D-41 (закрытие месяца в последний день — вопрос директору); матрица 6.1 для задач без приёмки; A5-01/02a/03/09a/10 — «принято координатором (работа AGENT-05)» | ждать исправления D-39/D-40 и решений директора; перепроверить | 13.12.2026 на 7c59315+: backend 831 passed, 3 skipped (обычный), 833 passed, 1 skipped (строгий); ../tests 1936 passed, 3 skipped, 13 xfailed; projects-real 9/0; новые файлы в обоих режимах 27 passed, 3 xfailed; ruff чисто; миграций нет |
 
 ## Задачи в работе и на проверке
 
@@ -29,18 +29,18 @@
 ## Последние коммиты интеграционной ветки
 
 ```
-7cfde43 Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
-50af025 PITR: WAL archive plan and drill script (encrypted WAL + base backup, recovery to target time, checks), measured RPO/RTO on demo cluster
-c615b39 Merge branch 'agent/03-business-finance' into claude/magical-pasteur-brkj49
-c9ab894 AGENT-03: decision cards 100-102 (storage, unattached file deletion, admin budget control); D-07 pinned by replay tests
-54f3102 Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49
-754ceff Design kit v1.2: Concept A continuation (not redesign), change sections, README_DESIGNER, RBAC_MATRIX in kit, archive
-26a54df Morning report §11: final integration CI results (fc0d0be, develop 6872bcf)
-fc0d0be Morning report 2026-12-13, status/agents/next actions/handover, acceptance report update, two archives
-6872bcf Control center: independent acceptance levels, backup and history-import metrics, A1-07b PITR task, defect register D-34..D-36
-01969a1 Fix importer test params: fixed fictitious ids so xdist workers collect identical tests (CI collection error)
-ede3c72 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
-d94a9ec Coordinator: regenerate DATABASE_SCHEMA §9.3 catalog (89 tables incl. admin budget)
+73d00f0 Merge branch 'agent/04-frontend' into claude/magical-pasteur-brkj49
+4c1f134 AGENT-04: D-39 project finance by budget item on project card (CEO only, hidden on 404), ru/en/tg, mock, Playwright + axe, e2e-real step comparing screen with API
+a880c30 Register: D-37, D-40 fixed; D-39 backend done (screen pending)
+03b17b4 Merge branch 'agent/03-business-finance' into claude/magical-pasteur-brkj49
+6fc765b Merge branch 'agent/03-business-finance' into agent/04-frontend
+f7575bd Merge branch 'agent/01-architecture-security' into claude/magical-pasteur-brkj49
+576fa4b D-39: GET /projects/{id}/finance — budget, expenses and reserves per budget item (T1, CEO only, read-only)
+a113b5b D-40: session touch/end uses application clock (identity 0007); D-37: bootstrap_company sets company context before save (non-superuser owner)
+7e949f2 Control center: T1 independent acceptance and design integration metrics; AGENT-05 own tasks marked coordinator-accepted
+304f551 Merge AGENT-05 acceptance (A1-06, D-07, D-34, D-35 accepted; D-38..D-41); register cross-reference
+4357633 Merge branch 'agent/05-ai-audit-qa' into claude/magical-pasteur-brkj49
+87c9273 AGENT-05: D-34 independent check (product sees controlled clock; 2FA on real time; D-40 session clock mixing strict xfail), D-41 director question, transactional test isolation fix, checkpoint
 ```
 
 Порядок восстановления — `docs/HANDOVER.md`; ближайшие действия — `docs/NEXT_ACTIONS.md`.

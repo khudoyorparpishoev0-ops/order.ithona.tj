@@ -8,10 +8,11 @@ import datetime as dt
 import uuid
 
 import pytest
-from apps.identity.models import Role, UserSession
 from backend_fixtures import client_for
 from django.conf import settings
 from django.db import connection
+
+from apps.identity.models import Role, UserSession
 
 pytestmark = pytest.mark.django_db
 TOL = dt.timedelta(seconds=settings.SESSION_CLOCK_SKEW_TOLERANCE)

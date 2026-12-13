@@ -225,9 +225,23 @@ AGENT-05 принял 27 из 35 задач T1 (`docs/T1_ACCEPTANCE_MATRIX.json`
 | 48974209783 | develop, 41697d8 (до ночи) | failure: копии на PG16, compose |
 | 49018499594 | agent/01, 9d88af8 | **success, 5 из 5 заданий** (backend 761/762/763 passed, `tests/` 1822 passed) |
 | 49023652520 | сессия, ede3c72 | failure: backend — разный сбор тестов импорта между процессами (D-35); infra, security, frontend, containers — success |
-| 49025093363 / 49026023331 | сессия / develop, 6872bcf | см. ниже |
+| 49024965664 | сессия, 01969a1 (исправление D-35) | **success**, 5 из 5 |
+| 49025093363 | сессия, 6872bcf | **success**, 5 из 5 |
+| 49026023331 | `develop`, 6872bcf | **success**, 5 из 5 — [ссылка](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/actions/runs/49026023331) |
+| **49026784238** | **сессия, fc0d0be — последний интеграционный коммит** | **success**, 5 из 5 — [ссылка](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/actions/runs/49026784238) |
 
-ИТОГ_CI_6872bcf
+Успех CI ветки AGENT-01 (49018499594) не считается подтверждением интеграции. Подтверждением служат прогоны на
+интеграционном коммите `fc0d0be` и на `develop` (`6872bcf`; отличие `fc0d0be` — только документы и архивы).
+
+Задания интеграционного прогона 49026784238, цифры из логов GitHub:
+
+| Задание | Итог | Фактические результаты |
+|---|---|---|
+| backend | success | обычный режим: 821 passed, 3 skipped; под ролью приложения: 822 passed, 2 skipped; строгий: 823 passed, 1 skipped; `tests/`: 1909 passed, 3 skipped, 10 xfailed |
+| frontend | success | vitest: 108 passed; Playwright на имитации: 74 passed |
+| infra | success | разбор compose (с образцом настроек окружения), hadolint, shellcheck |
+| security | success | поиск секретов, npm audit (рабочие зависимости, уровень high), аудит Python-зависимостей |
+| containers | success | `DB_SECURITY_OK`; celery `pong`, beat запущен; `EICAR_FOUND` — clamd отклонил EICAR, чистый файл принят; `CONTAINERS_SMOKE_OK` |
 
 ## 12. Состояние безопасности
 

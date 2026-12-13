@@ -890,6 +890,8 @@ AI **не имеет** доступа к командам этого разде�
 | POST | `/director/company-expense-payments` **$** | директор оплатил расход компании личными деньгами (v0.2): Дт 1210 Кт 2060; расход признаётся отдельно по документу (канон §9.2); `payment_request_id?`, `supplier_id?`, `amount`, `currency`, `paid_at` |
 | POST | `/director/repayments-to-company` **$** | директор возвращает деньги компании (v0.2): Дт деньги Кт 2060; `money_account_id`, `amount`, `currency`, `basis` |
 
+> **Реализовано (A3-09, 13.12.2026, AGENT-03):** `GET /director/summary`, `GET /director/operations` (`date_from`, `date_to`), `POST /director/contributions`, `/director/contribution-returns` (не больше сальдо 3010), `/director/personal-expenses`, `/director/repayments-to-company`. Тело команд: `money_account_id`, `amount`, `operation_date` (необязательно), `basis` (обязательно); валюта берётся из счёта. Заголовок `Idempotency-Key` обязателен; повтор — та же проводка, тот же ключ с другим телом — 409. Для остальных ролей — 404. Пока не реализованы: займы собственника (2050), зарплата директора, оплата директором расходов компании — требуют интеграции с `loans`, `payroll`, `requests`.
+
 ---
 
 ## 20. `catalog` — товары, история закупок, цены (AGENT-03)

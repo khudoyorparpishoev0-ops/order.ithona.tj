@@ -181,6 +181,7 @@ def append_only_tables(cur, event_bit: int = 8) -> list[str]:
 
 def db_role_problems(using: str = "default") -> list[str]:
     """Проверка перед запуском: под какой ролью соединено приложение и все ли таблицы компании под RLS."""
+    from django.conf import settings
     from django.db import connections
 
     problems = []
@@ -205,6 +206,21 @@ def db_role_problems(using: str = "default") -> list[str]:
             "AND coalesce(p.qual, '') LIKE '%%app.company_id%%')"
         )
         problems += [f"таблица {r[0]}: нет политики изоляции по app.company_id" for r in cur.fetchall()]
+        # D-45: разрешающие (PERMISSIVE) политики объединяются через OR — одна лишняя политика USING (true)
+        # открывает таблицу всем компаниям. Каждая разрешающая политика таблицы с company_id, действующая для
+        # PUBLIC или роли приложения, обязана ограничивать по app.company_id (для INSERT — в WITH CHECK).
+        cur.execute(
+            "SELECT p.tablename, p.policyname FROM pg_policies p JOIN pg_class c ON c.relname = p.tablename "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = p.schemaname "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
+            "WHERE p.schemaname = 'public' AND c.relkind = 'r' AND p.permissive = 'PERMISSIVE' "
+            "AND (p.roles && ARRAY['public', %s]::name[]) "
+            "AND coalesce(CASE WHEN p.cmd = 'INSERT' THEN p.with_check ELSE p.qual END, '') "
+            "NOT LIKE '%%app.company_id%%' ORDER BY 1, 2",
+            [settings.DB_APP_ROLE],
+        )
+        problems += [f"таблица {t}: разрешающая политика {pol} не ограничивает по app.company_id"
+                     for t, pol in cur.fetchall()]
         for table in ("core_company", "identity_totp_device", "identity_recovery_code", "identity_user_session",
                       "identity_login_attempt"):
             cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table])

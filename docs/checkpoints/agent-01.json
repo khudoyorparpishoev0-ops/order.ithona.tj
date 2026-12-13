@@ -2,17 +2,14 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "MASTER NIGHT COMMAND §8 + §4 (мутационная изоляция)",
+  "current_task": "D-44, D-45",
   "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
   "remaining_tasks": [
     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
   ],
   "changed_files": [
-    "infra/backup/pitr_drill.sh",
-    "infra/backup/pitr_seed_docs.py",
-    "backend/apps/core/rls.py",
-    "backend/apps/core/tests/test_isolation_mutation.py",
-    "docs/BACKUP_RESTORE_GUIDE.md"
+    "backend/apps/identity/migrations/0009_session_time_bound_trigger.py",
+    "backend/apps/core/rls.py"
   ],
   "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
   "test_results": {
@@ -35,9 +32,9 @@
   "dependencies": [
     "решение директора о размещении сервера и внешнем хранилище копий"
   ],
-  "next_action": "A1-07b — учения на реальном сервере после решения №9/№17",
+  "next_action": "независимая проверка D-44/D-45 AGENT-05; тест D-45 AGENT-05 использует importer_import_batch — пройдёт после слияния импорта",
   "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "Учения чистый сервер с документами и порчей; мутационный тест изоляции; check_db_security проверяет политику по app.company_id",
+  "last_completed": "D-44: триггер identity_user_session обрезает last_seen_at/ended_at до now()+допуск (миграция identity/0009); D-45: db_role_problems требует, чтобы каждая PERMISSIVE-политика (PUBLIC/fin_app) таблицы с company_id ограничивала по app.company_id",
   "remaining": [
     "A1-07b"
   ],

@@ -56,7 +56,7 @@ def test_82_partial_split_between_debt_and_advance_one_entry(flow):
     assert flow.bal("1200") == D("1000.00") and flow.bal("2020") == D("-2000.00")
     assert flow.bal("4010") == D("-4000.00"), "поступление не меняет выручку"
     assert JournalEntry.unscoped.filter(company_id=flow.company.pk).count() == n + 1
-    assert book_is_balanced(flow.company)
+    assert book_is_balanced(flow.company, expect={'CUST_PAYMENT': 1, 'OPENING_PROVISIONAL': 6, 'REVENUE_ACCEPT': 1})
 
 
 def test_82_allocation_must_equal_receipt_and_not_exceed_debt(flow):

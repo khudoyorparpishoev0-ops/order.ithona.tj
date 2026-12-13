@@ -50,7 +50,12 @@ def test_issue_is_not_expense_and_money_is_never_in_two_places(flow):
         assert flow.bal(code) == 0, f"выдача под отчёт не должна задевать {code}"
     t = flow.totals(rid)
     assert t["paid"] == 0 and t["expense_recognized"] == 0
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'ADV_ISSUE_RECEIVE': 1,
+        'ADV_ISSUE_SEND': 1,
+        'OPENING_PROVISIONAL': 6,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_pay_from_accountable_refund_and_return_to_cashier(flow):
@@ -90,7 +95,16 @@ def test_pay_from_accountable_refund_and_return_to_cashier(flow):
     assert b["balance"] == 0 and b["must_return_to_cash"] == 0
     t = flow.totals(rid)
     assert t["paid"] == D("320.00") and t["refunded"] == D("30.00")
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'ADV_ISSUE_RECEIVE': 1,
+        'ADV_ISSUE_SEND': 1,
+        'ADV_RETURN_RECEIVE': 1,
+        'ADV_RETURN_SEND': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_ACCOUNTABLE': 1,
+        'SUP_REFUND_ACC': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_accountable_money_of_one_request_cannot_pay_another(flow):
@@ -198,4 +212,14 @@ def test_request_is_not_closed_while_accountable_money_is_not_returned(flow):
     flow.ok("CASHIER", "POST", f"/accountable/returns/{ret['id']}/confirm-receipt")
     assert flow.bal("1100") == 0 and flow.bal("1040") == 0
     assert flow.ok("CEO", "POST", f"/payment-requests/{rid}/close")["is_closed"] is True
-    assert book_is_balanced(flow.company)
+    expected_ops = {
+        'ADV_ISSUE_RECEIVE': 1,
+        'ADV_ISSUE_SEND': 1,
+        'ADV_RETURN_RECEIVE': 1,
+        'ADV_RETURN_SEND': 1,
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_ACCOUNTABLE': 1,
+        'SUP_OFFSET': 1,
+    }
+    assert book_is_balanced(flow.company, expect=expected_ops)

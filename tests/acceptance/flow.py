@@ -50,13 +50,50 @@ def ledger_balance(company, code, *, request_id=None, project_id=None, counterpa
     return total
 
 
-def book_is_balanced(company) -> bool:
-    from apps.ledger.models import EntryLine
+def ledger_ops(company):
+    """Счётчик проводок компании по operation_type (проведённые и сторнированные)."""
+    from collections import Counter
 
+    from apps.ledger.models import JournalEntry
+
+    return Counter(JournalEntry.unscoped.filter(company_id=company.pk).values_list("operation_type", flat=True))
+
+
+def book_is_balanced(company, expect=None) -> bool:
+    """Строгая проверка главной книги (замечание AGENT-02 к A5-01: прежняя версия проходила при нуле проводок).
+
+    Требует: проводки есть; в каждой не меньше двух строк с положительными суммами; каждая проводка
+    сбалансирована в TJS отдельно; строки в TJS имеют курс 1 и amount == amount_base; книга сбалансирована.
+    expect — {operation_type: количество}: количество проводок каждого перечисленного типа совпадает точно.
+    Нарушение — AssertionError с причиной, а не тихое False.
+    """
+    from apps.ledger.models import EntryLine, JournalEntry
+
+    entries = list(JournalEntry.unscoped.filter(company_id=company.pk).values_list("id", "operation_type"))
+    assert entries, "в книге нет ни одной проводки: баланс пустой книги ничего не доказывает"
+    per_entry = {}
     total = D("0.00")
-    for side, amount_base in EntryLine.unscoped.filter(company_id=company.pk).values_list("side", "amount_base"):
-        total += amount_base if side == "DEBIT" else -amount_base
-    return total == 0
+    rows = EntryLine.unscoped.filter(company_id=company.pk).values_list(
+        "entry_id", "side", "currency", "amount", "amount_base", "fx_rate"
+    )
+    for entry_id, side, cur, amount, base, rate in rows:
+        assert amount > 0 and base > 0, (entry_id, amount, base)
+        if cur == "TJS":
+            assert amount == base and rate == 1, (entry_id, amount, base, rate)
+        n, bal = per_entry.get(entry_id, (0, D("0.00")))
+        signed = base if side == "DEBIT" else -base
+        per_entry[entry_id] = (n + 1, bal + signed)
+        total += signed
+    for entry_id, op in entries:
+        n, bal = per_entry.get(entry_id, (0, D("0.00")))
+        assert n >= 2, f"проводка {op} {entry_id}: строк {n}"
+        assert bal == 0, f"проводка {op} {entry_id} не сбалансирована: {bal}"
+    assert total == 0, total
+    if expect:
+        ops = ledger_ops(company)
+        wrong = {op: (ops.get(op, 0), want) for op, want in expect.items() if ops.get(op, 0) != want}
+        assert not wrong, f"количество проводок (факт, ожидалось): {wrong}"
+    return True
 
 
 class Flow:

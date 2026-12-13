@@ -60,7 +60,16 @@ def test_d22_after_partial_spend_and_return_cash_can_pay_exactly_the_rest(flow):
     flow.ok("CASHIER", "POST", f"/accountable/returns/{ret['id']}/confirm-receipt")
     flow.pay(rid, "200.01", expect=(409, 422))
     flow.pay(rid, "200.00", confirm_not_duplicate=True, comment="QA: остаток")
-    assert flow.totals(rid)["paid"] == D("300.00") and book_is_balanced(flow.company)
+    expected_ops = {
+        'ADV_ISSUE_RECEIVE': 1,
+        'ADV_ISSUE_SEND': 1,
+        'ADV_RETURN_RECEIVE': 1,
+        'ADV_RETURN_SEND': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_ACCOUNTABLE': 1,
+        'PAY_CASHIER': 1,
+    }
+    assert flow.totals(rid)["paid"] == D("300.00") and book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_d22_supplier_refund_into_accountable_keeps_money_with_accountant(flow):

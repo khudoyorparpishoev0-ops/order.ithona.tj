@@ -14,6 +14,8 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from security.rbac_matrix import ROLES
 
+from conftest import use_default_company
+
 from .flow import Flow, book_is_balanced
 
 AMOUNT = st.sampled_from(["0.01", "49.99", "100.00", "150.00", "300.00", "450.00"])
@@ -110,6 +112,7 @@ def _run(flow, ops):
 @given(ops=OPS)
 def test_request_totals_always_equal_ledger(db, api_client_for, ops):
     company = make_company(f"ООО «Сверка-{uuid.uuid4().hex[:8]}»")
+    use_default_company(company)
     users = {r: make_user(company, r) for r in ROLES}
     _run(Flow(company, users, api_client_for), ops)
 

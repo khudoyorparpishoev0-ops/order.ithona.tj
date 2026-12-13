@@ -61,7 +61,11 @@ def test_cash_shortage_is_fixed_only_by_ceo_approved_adjustment(flow, api_client
     done = flow.ok("CEO", "POST", f"/adjustments/{adj['id']}/approve", {"comment": "согласен"})
     assert done["status"] == "POSTED"
     assert flow.account_balance("office") == office - D("25.00")
-    assert flow.bal("6090") == D("25.00") and book_is_balanced(flow.company)
+    expected_ops = {
+        'CASH_SHORTAGE': 1,
+        'OPENING_PROVISIONAL': 6,
+    }
+    assert flow.bal("6090") == D("25.00") and book_is_balanced(flow.company, expect=expected_ops)
     assert JournalEntry.unscoped.filter(company_id=flow.company.pk).count() == entries + 1
     row = AdjustmentRequest.unscoped.get(pk=adj["id"])
     assert (row.requested_by_id, row.decided_by_id) == (flow.users["CASHIER"].pk, flow.users["CEO"].pk)
@@ -143,7 +147,7 @@ def test_request_payment_is_corrected_only_through_ceo_approved_adjustment(flow)
     assert entries.count() == 1
     original = JournalEntry.unscoped.get(pk=entries.get().reversal_of_id)
     assert original.status == "REVERSED" and EntryLine.unscoped.filter(entry=original).count() == 2
-    assert book_is_balanced(flow.company)
+    assert book_is_balanced(flow.company, expect={'OPENING_PROVISIONAL': 6, 'PAY_CASHIER': 1, 'REVERSAL': 1})
     # сторнированную операцию нельзя исправить повторно; заявка снова оплачивается штатно
     flow.call("CASHIER", "POST", path, body, expect=(404, 409, 422))
     flow.pay(rid, "300.00")
@@ -164,7 +168,15 @@ def test_recognition_reversal_restores_advance_and_budget_occupancy(flow):
     assert t["expense_recognized"] == 0 and t["paid"] == D("300.00")
     assert t["paid_without_verified_documents"] == D("300.00") == flow.bal("1210", request_id=rid)
     assert t["recognized_unpaid"] == 0 == flow.bal("2010", request_id=rid)
-    assert flow.bal("5010", request_id=rid) == 0 and book_is_balanced(flow.company)
+    expected_ops = {
+        'CORRECTION': 1,
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 1,
+        'REVERSAL': 1,
+        'SUP_OFFSET': 1,
+    }
+    assert flow.bal("5010", request_id=rid) == 0 and book_is_balanced(flow.company, expect=expected_ops)
     data = flow.ok("CEO", "GET", f"/projects/{flow.w['project'].pk}/budget-status")
     row = next(i for i in data["items"] if i["budget_item"] == "MATERIALS")
     assert D(row["occupied"]) == D("300.00")  # max(утверждено 300, оплачено 300, признано 0)
@@ -260,7 +272,13 @@ def test_month_close_blocks_backdated_operations_and_only_ceo_reopens(flow, api_
     assert "исправление акта" in str(events["ledger.period_reopened"].data)
     rid2 = flow.approved(who="ACCOUNTANT", amount="300.00")["id"]
     flow.pay(rid2, "100.00", paid_on="2026-10-15")  # после открытия операция октября принимается
-    assert flow.totals(rid2)["paid"] == D("100.00") and book_is_balanced(flow.company)
+    expected_ops = {
+        'EXPENSE_RECOGNIZE': 1,
+        'OPENING_PROVISIONAL': 6,
+        'PAY_CASHIER': 2,
+        'SUP_OFFSET': 1,
+    }
+    assert flow.totals(rid2)["paid"] == D("100.00") and book_is_balanced(flow.company, expect=expected_ops)
 
 
 def test_close_check_reports_open_items_and_never_hides_them(flow):

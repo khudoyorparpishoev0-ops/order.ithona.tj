@@ -1,6 +1,7 @@
 """Независимая проверка журнала аудита: неизменяемость и обнаружение подмены."""
 
 import pytest
+from backend_fixtures import as_owner
 from django.db import connection, transaction
 from django.db.utils import DatabaseError
 
@@ -12,12 +13,18 @@ TRIGGER = "audit_event_immutable"
 
 
 def _fill(company, n=5):
-    return [audit.record(f"probe.{i}", company_id=company.pk, data={"i": i}) for i in range(n)]
+    with rls_context(company.pk, role="CEO"):  # запись событий — в контексте своей компании, как в приложении
+        return [audit.record(f"probe.{i}", company_id=company.pk, data={"i": i}) for i in range(n)]
+
+
+def _verify(company):
+    with rls_context(company.pk, role="CEO"):
+        return audit.verify_chain(company.pk)
 
 
 def _tamper(sql, params):
     """Действия злоумышленника с правами владельца БД: снять триггер, изменить, вернуть."""
-    with connection.cursor() as cur:
+    with as_owner(), connection.cursor() as cur:
         cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
         cur.execute(f"ALTER TABLE audit_event DISABLE TRIGGER {TRIGGER}")
         cur.execute(sql, params)
@@ -27,7 +34,7 @@ def _tamper(sql, params):
 @pytest.mark.django_db
 def test_chain_is_valid_after_normal_writes(company):
     _fill(company, 7)
-    res = audit.verify_chain(company.pk)
+    res = _verify(company)
     assert res.ok and res.checked == 7
 
 
@@ -38,7 +45,7 @@ def test_chain_is_valid_after_normal_writes(company):
 def test_update_delete_forbidden_for_owner(company, stmt):
     ev = _fill(company, 2)[0]
     with pytest.raises(DatabaseError, match="immutable_row"):
-        with transaction.atomic(), connection.cursor() as cur:
+        with as_owner(), transaction.atomic(), connection.cursor() as cur:  # именно права владельца схемы
             cur.execute(stmt, [ev.pk])
 
 
@@ -70,7 +77,7 @@ def test_app_role_cannot_disable_trigger_or_truncate(company):
 def test_content_tampering_is_detected(company):
     evs = _fill(company, 5)
     _tamper("UPDATE audit_event SET data = '{\"i\": 100}'::jsonb WHERE id = %s", [evs[2].pk])
-    res = audit.verify_chain(company.pk)
+    res = _verify(company)
     assert not res.ok and res.broken_seq == evs[2].seq
 
 
@@ -78,7 +85,7 @@ def test_content_tampering_is_detected(company):
 def test_row_deletion_is_detected(company):
     evs = _fill(company, 5)
     _tamper("DELETE FROM audit_event WHERE id = %s", [evs[1].pk])
-    res = audit.verify_chain(company.pk)
+    res = _verify(company)
     assert not res.ok and res.broken_seq == evs[2].seq
 
 
@@ -86,11 +93,12 @@ def test_row_deletion_is_detected(company):
 def test_rehashed_single_row_is_detected_by_next_link(company):
     """Злоумышленник меняет запись и пересчитывает её собственный хеш — ломается связь следующей записи."""
     evs = _fill(company, 4)
-    target = AuditEvent.objects.get(pk=evs[1].pk)
+    with as_owner():
+        target = AuditEvent.objects.get(pk=evs[1].pk)
     target.action = "probe.forged"
     forged = audit.compute_hash(target)
     _tamper("UPDATE audit_event SET action = 'probe.forged', hash = %s WHERE id = %s", [forged, target.pk])
-    res = audit.verify_chain(company.pk)
+    res = _verify(company)
     assert not res.ok and res.broken_seq == evs[2].seq
 
 
@@ -103,7 +111,7 @@ def test_tail_truncation_is_not_detected_without_external_anchor(company):
     """
     evs = _fill(company, 4)
     _tamper("DELETE FROM audit_event WHERE id = %s", [evs[-1].pk])
-    res = audit.verify_chain(company.pk)
+    res = _verify(company)
     assert res.ok and res.checked == 3
 
 
@@ -112,5 +120,5 @@ def test_chains_of_companies_are_independent(company, other_company):
     _fill(company, 3)
     b = _fill(other_company, 3)
     _tamper("UPDATE audit_event SET action = 'x' WHERE id = %s", [b[0].pk])
-    assert audit.verify_chain(company.pk).ok
-    assert not audit.verify_chain(other_company.pk).ok
+    assert _verify(company).ok
+    assert not _verify(other_company).ok

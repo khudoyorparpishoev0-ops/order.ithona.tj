@@ -89,6 +89,9 @@ def test_failed_login_is_audited_without_password(ceo):
 
     c, token = _csrf_client()
     c.post(LOGIN, {"email": ceo.email, "password": "wrong-password-000"}, format="json", HTTP_X_CSRFTOKEN=token)
-    ev = AuditEvent.objects.filter(action="auth.login_failed").order_by("-seq").first()
+    from backend_fixtures import as_owner
+
+    with as_owner():  # наблюдатель читает системное событие (company_id IS NULL скрыто RLS от fin_app)
+        ev = AuditEvent.objects.filter(action="auth.login_failed").order_by("-seq").first()
     assert ev is not None, "неудачный вход не попал в журнал"
     assert "wrong-password-000" not in str(ev.data)

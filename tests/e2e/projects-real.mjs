@@ -165,6 +165,98 @@ await step("директор: карточка проекта в интерфе�
   expect((await r2.getByTestId("budget-state").getAttribute("data-state")) === "EXCEEDED", "общий контроль не показывает превышение");
 });
 
+// D-39: числа карточки проекта (интерфейс) = GET /projects/{id}/finance = главной книге (1210 / 2010) на каждом шаге
+// жизненного цикла заявки проекта: оплата → возврат поставщика → ошибочная оплата и её сторно → документ на проверке →
+// проверка и признание расхода. Проверяющий сверяет три источника независимо друг от друга.
+const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+let officeId = "", wrongPaymentId = "", docId = "";
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dushanbe" }).format(new Date());
+const norm = (s) => s.replace(/[^0-9,.\-\u2212]/g, "").replace("\u2212", "-").replace(",", "."); // «150,00 TJS» → «150.00»
+async function book() {
+  const r = await ceoApi("GET", `/trial-balance?date_from=2026-01-01&date_to=${today}`);
+  expect(r.status === 200, `книга: ${r.status} ${JSON.stringify(r.body)}`);
+  const get = (code) => Number(r.body.results.find((x) => x.code === code)?.closing ?? 0).toFixed(2);
+  return { a1210: get("1210"), a2010: get("2010") };
+}
+async function threeWay(label, expected) {
+  const fin = await ceoApi("GET", `/projects/${projectId}/finance`);
+  expect(fin.status === 200, `${label}: finance ${fin.status}`);
+  const mat = fin.body.items.find((i) => i.budget_item === "MATERIALS");
+  for (const [k, v] of Object.entries(expected)) expect(mat[k] === v, `${label}: API ${k}=${mat[k]}, ожидалось ${v}`);
+  const b = await book();
+  expect(b.a1210 === Number(fin.body.totals.paid_without_verified_documents).toFixed(2), `${label}: книга 1210=${b.a1210}, API=${fin.body.totals.paid_without_verified_documents}`);
+  expect(b.a2010 === Number(fin.body.totals.recognized_unpaid).toFixed(2), `${label}: книга 2010=${b.a2010}, API=${fin.body.totals.recognized_unpaid}`);
+  const ceo = sessions["p-ceo"];
+  await ceo.goto(`${BASE}/projects/${projectId}`);
+  const table = ceo.getByTestId("project-finance");
+  await table.waitFor();
+  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((h) => h.trim());
+  const row = table.getByRole("row").filter({ hasText: "Материалы" });
+  const cells = await row.getByRole("cell").allInnerTexts();
+  const off = cells.length - headers.length; // первая ячейка строки может быть заголовком строки
+  const ui = {};
+  for (const [i, f] of ["approved", "paid", "expense_recognized", "documents_pending_verification", "paid_without_verified_documents", "recognized_unpaid", "reserved", "recognized_without_request"].entries()) {
+    const col = headers.length - 8 + i;
+    ui[f] = norm(cells[col + off] ?? "");
+  }
+  for (const [k, v] of Object.entries(expected)) expect(ui[k] === v, `${label}: интерфейс ${k}=«${ui[k]}», API=${mat[k]} (заголовки: ${headers.join(" | ")})`);
+}
+
+await step("D-39: до исполнения — утверждено 150,00, оплат и признания нет; интерфейс = API = книга", async () => {
+  await threeWay("до оплаты", { approved: "150.00", paid: "0.00", expense_recognized: "0.00", paid_without_verified_documents: "0.00", recognized_unpaid: "0.00" });
+});
+
+await step("D-39: кассир оплачивает 100,00 без документа — «оплачено без проверенных документов» 100,00 = сальдо 1210", async () => {
+  const cash = await login("p-cash");
+  const acc = await api(cash, "GET", "/money-accounts");
+  officeId = (acc.body.results ?? acc.body).find((a) => a.kind === "OFFICE_CASH")?.id;
+  expect(officeId, `офисная касса не найдена: ${JSON.stringify(acc.body).slice(0, 200)}`);
+  const p = await api(cash, "POST", `/payment-requests/${requestId}/payments`, { source_money_account_id: officeId, amount: "100.00", recipient_supplier_id: SEED.supplier });
+  expect(p.status === 201, `оплата: ${p.status} ${JSON.stringify(p.body)}`);
+  await threeWay("после оплаты", { paid: "100.00", paid_without_verified_documents: "100.00", recognized_unpaid: "0.00" });
+});
+
+await step("D-39: возврат поставщика 30,00 — оплачено 70,00, 1210 = 70,00", async () => {
+  const r = await api(sessions["p-cash"], "POST", `/payment-requests/${requestId}/supplier-refunds`, { money_account_id: officeId, amount: "30.00" });
+  expect(r.status === 201, `возврат: ${r.status} ${JSON.stringify(r.body)}`);
+  await threeWay("после возврата", { paid: "70.00", paid_without_verified_documents: "70.00" });
+});
+
+await step("D-39: ошибочная оплата 10,00 и её сторно через корректировку директора — показатели возвращаются к 70,00", async () => {
+  const cash = sessions["p-cash"];
+  const p = await api(cash, "POST", `/payment-requests/${requestId}/payments`, { source_money_account_id: officeId, amount: "10.00", recipient_supplier_id: SEED.supplier, confirm_not_duplicate: true });
+  expect(p.status === 201, `ошибочная оплата: ${p.status} ${JSON.stringify(p.body)}`);
+  wrongPaymentId = p.body.payment.id;
+  await threeWay("после ошибочной оплаты", { paid: "80.00", paid_without_verified_documents: "80.00" });
+  const c = await api(cash, "POST", `/payment-requests/${requestId}/corrections`, { kind: "PAYMENT", operation_id: wrongPaymentId, reason: "QA: ошибочная оплата" });
+  expect(c.status === 201, `запрос сторно: ${c.status} ${JSON.stringify(c.body)}`);
+  await threeWay("сторно запрошено, не проведено", { paid: "80.00" });
+  const a = await ceoApi("POST", `/adjustments/${c.body.adjustment_id}/approve`, { comment: "QA" });
+  expect(a.status === 200 && a.body.status === "POSTED", `утверждение сторно: ${a.status} ${JSON.stringify(a.body)}`);
+  await threeWay("после сторно", { paid: "70.00", paid_without_verified_documents: "70.00", recognized_unpaid: "0.00" });
+});
+
+await step("D-39: кассир регистрирует накладную 120,00 — «на проверке» 120,00, расход не признан, книга не меняется", async () => {
+  const acc = sessions["p-cash"]; // бухгалтер видит только свои и назначенные заявки (visible_requests)
+  const up = await acc.request.fetch(`${BASE}/api/v1/documents/files`, { method: "POST",
+    headers: { "X-CSRFToken": await csrf(acc), Referer: `${BASE}/` },
+    multipart: { file: { name: "nakladnaya.pdf", mimeType: "application/pdf", buffer: PDF } } });
+  expect(up.status() === 201, `загрузка: ${up.status()} ${await up.text()}`);
+  const fileId = (await up.json()).id;
+  const d = await api(acc, "POST", `/payment-requests/${requestId}/documents`, { file_ids: [fileId], doc_type: "WAYBILL",
+    number: `QA-${randomUUID().slice(0, 8)}`, document_date: today, received_on: today, amount: "120.00", supplier_id: SEED.supplier });
+  expect(d.status === 201, `документ: ${d.status} ${JSON.stringify(d.body)}`);
+  docId = d.body.document.id;
+  await threeWay("документ на проверке", { documents_pending_verification: "120.00", expense_recognized: "0.00", paid_without_verified_documents: "70.00", recognized_unpaid: "0.00" });
+});
+
+await step("D-39: директор проверяет документ — расход 120,00 признан, аванс 70,00 зачтён (1210 = 0), признано не оплачено 50,00 = 2010", async () => {
+  const v = await ceoApi("POST", `/payment-requests/${requestId}/documents/${docId}/verify`, { result: "VERIFIED", received_on: today });
+  expect(v.status === 200, `проверка: ${v.status} ${JSON.stringify(v.body)}`);
+  await threeWay("после признания", { expense_recognized: "120.00", documents_pending_verification: "0.00", paid: "70.00", paid_without_verified_documents: "0.00", recognized_unpaid: "50.00" });
+  await sessions["p-cash"].context().close();
+});
+
 for (const [email, role] of [["p-acc", "бухгалтер"], ["p-eng", "главный инженер"], ["p-cash", "кассир"]]) {
   await step(`${role}: проект, бюджет, разрешения превышения и общий контроль — 404 по странице и API; краткий справочник — только id и название`, async () => {
     const page = await login(email);

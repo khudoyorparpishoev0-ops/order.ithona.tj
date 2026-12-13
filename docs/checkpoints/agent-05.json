@@ -2,13 +2,11 @@
   "agent": "AGENT-05",
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
-  "current_task": null,
-  "last_completed": "Вторая независимая приёмка T1: A1-06 принят (протокол clamd через API + лог CI с настоящим clamd); A4-06a — собственный e2e проектов и бюджетов против настоящего backend 9/0, не принят из-за D-39 (нет расходов и резервов в карточке, §9.5); D-07, D-34, D-35 приняты; найдены D-38 (удаление несвязанной загрузки vs матрица, вопрос №101), D-40 (часы БД и приложения в сессиях), D-41 (закрытие месяца в последний день — вопрос директору); матрица 6.1 для задач без приёмки; A5-01/02a/03/09a/10 — «принято координатором (работа AGENT-05)»",
+  "current_task": "нет — задача координатора (D-39/A4-06a, D-37, D-40) завершена",
+  "last_completed": "D-39 принят (projects-real 15/0, карточка = API = книга 1210/2010), A4-06a принят независимо (28/35), D-37 принят, D-40 принят с замечанием о p_at",
   "remaining": [
-    "D-39: повторить projects-real.sh с проверкой расходов и резервов после реализации",
-    "A1-09 и A4-11 — после решений директора №9/19/52",
-    "реальный Safari и устройства (О-03)",
-    "перекрёстная проверка работы AGENT-05 другим агентом"
+    "A1-09 и A4-11 — без независимой приёмки (см. AUDIT_FINDINGS §6.1)",
+    "D-38/№101, D-41 — вопросы директору"
   ],
   "changed_files": [
     "tests/security/test_antivirus_independent.py",
@@ -23,7 +21,14 @@
     "docs/checkpoints/agent-05.json"
   ],
   "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
-  "test_results": "13.12.2026 на 7c59315+: backend 831 passed, 3 skipped (обычный), 833 passed, 1 skipped (строгий); ../tests 1936 passed, 3 skipped, 13 xfailed; projects-real 9/0; новые файлы в обоих режимах 27 passed, 3 xfailed; ruff чисто; миграций нет",
+  "test_results": {
+    "backend_normal": "849 passed, 3 skipped",
+    "backend_strict": "851 passed, 1 skipped",
+    "tests": "1943 passed, 3 skipped, 12 xfailed",
+    "projects_real": "15 passed, 0 failed",
+    "ruff_backend_tests": "All checks passed!",
+    "migrations": "No changes detected"
+  },
   "errors_found": [
     "D-02 identity_user и core_company без RLS",
     "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
@@ -49,7 +54,7 @@
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "ждать исправления D-39/D-40 и решений директора; перепроверить",
+  "next_action": "ждать задачу координатора",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

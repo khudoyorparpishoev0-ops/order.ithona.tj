@@ -13,13 +13,15 @@ from apps.audit.models import AuditEvent
 from apps.ledger import selectors as ledger_selectors
 from apps.ledger.exceptions import AdjustmentNotApproved, InsufficientFunds, UnbalancedEntry
 from apps.ledger.models import JournalEntry
-from apps.ledger.services import business_today, post_entry
+from apps.ledger.services import post_entry
 from apps.ledger.tests.helpers import D, post, simple_lines, uid
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import as_user, bal, fund, key
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+from conftest import TEST_TODAY  # noqa: E402
+
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 
 
 def request(user, target_type, target_id, reason="Ошибка в сумме", corrected=None, k=None):

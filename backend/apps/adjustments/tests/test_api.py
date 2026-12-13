@@ -5,13 +5,12 @@ import uuid
 import pytest
 
 from apps.ledger.models import JournalEntry
-from apps.ledger.services import business_today
 from apps.ledger.tests.helpers import post as post_entry_helper
 from apps.ledger.tests.helpers import simple_lines
-from conftest import client_for
+from conftest import TEST_TODAY, client_for
 
 pytestmark = pytest.mark.django_db
-TODAY = business_today()
+TODAY = TEST_TODAY  # D-34: бизнес-дата управляемых часов прогона (conftest.BUSINESS_CLOCK)
 
 
 def post(client, url, body=None, key=True):

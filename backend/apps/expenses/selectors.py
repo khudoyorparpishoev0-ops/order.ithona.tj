@@ -8,6 +8,10 @@ def get_category(category_id):
     return ExpenseCategory.objects.filter(pk=category_id).first()
 
 
+def category_by_code(code):
+    return ExpenseCategory.objects.filter(code=code).first()
+
+
 def active_categories():
     return ExpenseCategory.objects.filter(is_active=True)
 

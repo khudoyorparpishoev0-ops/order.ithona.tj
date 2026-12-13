@@ -162,3 +162,63 @@ def test_d46_ended_session_cannot_be_recreated_with_same_key(users):
            "(id, user_id, key_hash, last_seen_at, created_at, end_reason, user_agent) "
            "SELECT gen_random_uuid(), %s, d.key_hash, now(), now(), '', '' FROM d RETURNING ended_at", [row.pk, u.pk])
     assert not ok or rows == [], f"завершённая сессия пересоздана открытой: {rows}"
+
+
+def _ended(u):
+    row = UserSession.objects.create(user=u, key_hash=uuid.uuid4().hex, last_seen_at=_db_now())
+    _mark(row.key_hash, _db_now(), "logout")
+    return row
+
+
+@pytest.mark.db_owner("попытки обхода D-48 ролью приложения")
+@pytest.mark.parametrize("sql", [
+    "TRUNCATE identity_user_session",
+    "TRUNCATE identity_ended_session_key",
+    "DELETE FROM identity_ended_session_key WHERE key_hash = %(key)s",
+    "UPDATE identity_ended_session_key SET key_hash = 'zz' WHERE key_hash = %(key)s",
+    "DELETE FROM identity_user_session WHERE id = %(id)s",
+])
+def test_d48_app_role_cannot_erase_ended_session_or_registry(users, sql):
+    u = users[Role.CEO]
+    row = _ended(u)
+    ok, out = _as_app(u, sql, {"key": row.key_hash, "id": row.pk})
+    assert not ok or out == 0, (sql, out)
+
+
+@pytest.mark.db_owner("смена ключа открытой сессии на ключ завершённой")
+def test_d48_open_session_cannot_take_ended_key(users):
+    u = users[Role.CEO]
+    ended = _ended(u)
+    live = UserSession.objects.create(user=u, key_hash=uuid.uuid4().hex, last_seen_at=_db_now())
+    # ключ завершённой строки освобождаем (сама строка остаётся завершённой), затем пробуем отдать его живой
+    ok, out = _as_app(u, "UPDATE identity_user_session SET key_hash = 'freed-' || id WHERE id = %s; "
+                         "UPDATE identity_user_session SET key_hash = %s WHERE id = %s RETURNING ended_at",
+                      [ended.pk, ended.key_hash, live.pk])
+    assert not ok, f"живая сессия получила ключ завершённой: {out}"
+
+
+@pytest.mark.db_owner("права на реестр у PUBLIC")
+def test_d48_registry_not_writable_by_public():
+    with connection.cursor() as cur:
+        for priv in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "SELECT"):
+            cur.execute("SELECT has_table_privilege('public', 'identity_ended_session_key', %s)", [priv])
+            assert cur.fetchone()[0] is False, priv
+        cur.execute("SELECT has_table_privilege(%s, 'identity_ended_session_key', 'DELETE') OR "
+                    "has_table_privilege(%s, 'identity_ended_session_key', 'UPDATE')",
+                    [settings.DB_APP_ROLE, settings.DB_APP_ROLE])
+        assert cur.fetchone()[0] is False
+
+
+@pytest.mark.db_owner("полная цепочка обхода D-48")
+def test_d48_full_chain_cannot_revive_ended_session(users):
+    """Удалить ключ из реестра, удалить завершённую строку, вставить открытую с тем же ключом."""
+    u = users[Role.CEO]
+    row = _ended(u)
+    ok, rows = _as_app(
+        u, "DELETE FROM identity_ended_session_key WHERE key_hash = %s; "  # отдельные команды: новый снимок
+           "DELETE FROM identity_user_session WHERE id = %s; "
+           "INSERT INTO identity_user_session "
+           "(id, user_id, key_hash, last_seen_at, created_at, end_reason, user_agent) "
+           "VALUES (gen_random_uuid(), %s, %s, now(), now(), '', '') RETURNING ended_at",
+        [row.key_hash, row.pk, u.pk, row.key_hash])
+    assert not ok, f"завершённая сессия пересоздана открытой (вставлено строк: {rows})"

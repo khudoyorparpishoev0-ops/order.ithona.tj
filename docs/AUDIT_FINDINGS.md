@@ -599,3 +599,26 @@ NO_SECTION. Исправлено без ослабления: доступ «в�
 - отдельно не принимать INSERT с ключом, который уже был завершён.
 
 Воспроизведение: `tests/security/test_d42_independent.py::test_d46_ended_session_cannot_be_recreated_with_same_key` — падает до исправления, xfail не добавлялся.
+
+## 11. Повторная проверка D-48 (13.12.2026, AGENT-05, интеграция `a0b218f`, коммиты AGENT-01 `4e85228`, `a0b218f`)
+
+Свои тесты — `tests/security/test_d42_independent.py`, тесты `test_d48_*`, новая база (`--create-db`), оба режима.
+
+| Попытка ролью `fin_app` с контекстом компании | Результат |
+|---|---|
+| `TRUNCATE identity_user_session`, `TRUNCATE identity_ended_session_key` | отказ — **принято** |
+| Перевод живой сессии на ключ завершённой (с освобождением ключа у завершённой строки) | `session_key_ended` — **принято** |
+| `DELETE` + `INSERT` с тем же ключом одной командой (CTE) | отклонено реестром — **принято** |
+| `DELETE FROM identity_user_session` | **проходит (1 строка)** — отзыв DELETE не действует |
+| `DELETE` / `UPDATE` в `identity_ended_session_key` | **проходит** |
+| Полная цепочка отдельными командами: удалить ключ из реестра → удалить завершённую строку → вставить открытую с тем же ключом | **сессия ожила** |
+
+**Вердикт: D-48 не закрыт, D-46 не закрыт** (D-46 закрыт только для UPDATE, см. §10).
+
+**D-49 (высокая для этой серии, AGENT-01; корень D-48; пилот не блокирует, исправить до эксплуатации).** Сигнал `post_migrate` → `apps.core.rls.grant_app_role` после **каждого** `migrate` выдаёт роли приложения `SELECT, INSERT, UPDATE, DELETE ON ALL TABLES` и отзывает права выборочно: только по триггерам `*_immutable`, у `core_company` и `core_currency`. Поэтому REVOKE из миграции 0011 сразу перекрывается — и в тестовой базе, и на сервере при любом обновлении. То же грозит любому будущему точечному REVOKE в миграциях модулей.
+
+Предложение:
+- либо `grant_app_role` берёт отзывы из единого реестра (например, `APP_ROLE_DENY = {"identity_user_session": "DELETE", "identity_ended_session_key": "UPDATE, DELETE"}`), либо таблицы защищаются триггером `<таблица>_immutable`, который `grant_app_role` уже понимает;
+- плюс тест: после `migrate` фактические привилегии `fin_app` совпадают с реестром (проверка `has_table_privilege` после `post_migrate`, а не после миграции).
+
+Почему тесты AGENT-01 этого не видят: проверки привилегий нужно выполнять в базе, прошедшей `post_migrate` (pytest `--create-db`). Мои `test_d48_app_role_cannot_erase_ended_session_or_registry[…DELETE…/…UPDATE…]`, `test_d48_registry_not_writable_by_public` и `test_d48_full_chain_cannot_revive_ended_session` падают в обоих режимах. Xfail не добавлялся.

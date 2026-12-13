@@ -195,6 +195,16 @@ def db_role_problems(using: str = "default") -> list[str]:
             "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
         )
         problems += [f"таблица {r[0]}: RLS не включена полностью" for r in cur.fetchall()]
+        # Включённая RLS без политики по компании (или с политикой USING (true)) изоляцию не даёт:
+        # у каждой таблицы с company_id должна быть политика, условие которой ссылается на app.company_id.
+        cur.execute(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT EXISTS (SELECT 1 FROM pg_policies p "
+            "WHERE p.schemaname = 'public' AND p.tablename = c.relname "
+            "AND coalesce(p.qual, '') LIKE '%%app.company_id%%')"
+        )
+        problems += [f"таблица {r[0]}: нет политики изоляции по app.company_id" for r in cur.fetchall()]
         for table in ("core_company", "identity_totp_device", "identity_recovery_code", "identity_user_session",
                       "identity_login_attempt"):
             cur.execute("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table])

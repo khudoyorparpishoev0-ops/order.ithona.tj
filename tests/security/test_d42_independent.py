@@ -148,3 +148,17 @@ def test_d46_app_role_cannot_revive_ended_session(users):
     ok, rows = _as_app(u, "UPDATE identity_user_session SET ended_at = NULL, end_reason = '' WHERE id = %s "
                           "RETURNING ended_at", [row.pk])
     assert not ok or rows == [] or rows[0][0] is not None, "завершённая сессия оживлена"
+
+
+@pytest.mark.db_owner("удаление и повторная вставка сессии ролью приложения")
+def test_d46_ended_session_cannot_be_recreated_with_same_key(users):
+    """Обход D-46: удалить завершённую строку и вставить открытую с тем же ключом — сессия ожила бы."""
+    u = users[Role.CEO]
+    row = UserSession.objects.create(user=u, key_hash=uuid.uuid4().hex, last_seen_at=_db_now())
+    _mark(row.key_hash, _db_now(), "logout")
+    ok, rows = _as_app(
+        u, "WITH d AS (DELETE FROM identity_user_session WHERE id = %s RETURNING key_hash) "
+           "INSERT INTO identity_user_session "
+           "(id, user_id, key_hash, last_seen_at, created_at, end_reason, user_agent) "
+           "SELECT gen_random_uuid(), %s, d.key_hash, now(), now(), '', '' FROM d RETURNING ended_at", [row.pk, u.pk])
+    assert not ok or rows == [], f"завершённая сессия пересоздана открытой: {rows}"

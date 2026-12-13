@@ -42,7 +42,7 @@ elapsed() { awk -v a="$1" -v b="$2" 'BEGIN{printf "%.1f", b-a}'; }
 
 cleanup() {
   stop_cluster "$BASE/data"; stop_cluster "$BASE/restored"
-  [ "${PITR_KEEP:-0}" = 1 ] || rm -rf "$BASE"
+  [ "${PITR_KEEP:-0}" = 1 ] || rm -rf "$BASE" "${PITR_EXTERNAL:-/var/tmp/fin_pitr_external}"
 }
 trap cleanup EXIT
 
@@ -104,16 +104,28 @@ EOF
   local arch_lag; arch_lag="$(elapsed "$last_arch" "$t_disaster")"
   psql_su -d postgres -c "DROP DATABASE fin_dev WITH (FORCE)" >/dev/null
   stop_cluster "$BASE/data"
+  # Режим «полная потеря сервера» (PITR_CLEAN_SERVER=1): каталог данных исходного кластера уничтожается,
+  # зашифрованные архивы и ключ переносятся в отдельный каталог, имитирующий внешнее хранилище;
+  # восстановление видит только его.
+  local src="$BASE"
+  if [ "${PITR_CLEAN_SERVER:-0}" = 1 ]; then
+    src="${PITR_EXTERNAL:-/var/tmp/fin_pitr_external}"
+    rm -rf "$src"; mkdir -p "$src"
+    mv "$BASE/wal" "$BASE/base" "$BASE/key.txt" "$src/"
+    rm -rf "$BASE/data"
+    chown -R "$PGUSER_OS" "$src" 2>/dev/null || true; chmod 700 "$src"
+    [ ! -e "$BASE/data" ] || { echo "PITR_DRILL_FAILED: исходный каталог данных не удалён" >&2; exit 1; }
+  fi
 
   # ---- восстановление (RTO отсчитывается отсюда) ----
   local t0; t0="$(now_s)"
   mkdir -p "$BASE/restored"
-  age -d -i "$BASE/key.txt" "$BASE/base/base.tar.gz.age" | tar -xz -C "$BASE/restored"
+  age -d -i "$src/key.txt" "$src/base/base.tar.gz.age" | tar -xz -C "$BASE/restored"
   chown -R "$PGUSER_OS" "$BASE/restored" 2>/dev/null || true
   chmod 700 "$BASE/restored"
   cat >>"$BASE/restored/postgresql.conf" <<EOF
 archive_mode = off
-restore_command = 'age -d -i $BASE/key.txt -o %p $BASE/wal/%f.age'
+restore_command = 'age -d -i $src/key.txt -o %p $src/wal/%f.age'
 recovery_target_time = '$target'
 recovery_target_action = 'promote'
 EOF
@@ -141,9 +153,9 @@ EOF
   local rto; rto="$(elapsed "$t0" "$t1")"
   local db_size wal_files base_size
   db_size="$(psql_su -d fin_dev -c "SELECT pg_size_pretty(sum(pg_database_size(datname))) FROM pg_database")"
-  wal_files="$(find "$BASE/wal" -name '*.age' | wc -l)"
-  base_size="$(du -h "$BASE/base/base.tar.gz.age" | cut -f1)"
-  echo "PITR_RESULT run=$run entries=$((COUNT * 3)) restored_entries=$((a + b)) cluster_size='$db_size' base_backup=$base_size wal_segments=$wal_files archive_timeout_s=$ARCHIVE_TIMEOUT rpo_s=$rpo archive_detect_lag_s=$arch_lag rto_s=$rto"
+  wal_files="$(find "$src/wal" -name '*.age' | wc -l)"
+  base_size="$(du -h "$src/base/base.tar.gz.age" | cut -f1)"
+  echo "PITR_RESULT run=$run entries=$((COUNT * 3)) restored_entries=$((a + b)) cluster_size='$db_size' base_backup=$base_size wal_segments=$wal_files archive_timeout_s=$ARCHIVE_TIMEOUT rpo_s=$rpo archive_detect_lag_s=$arch_lag rto_s=$rto clean_server=${PITR_CLEAN_SERVER:-0}"
 }
 
 for r in $(seq 1 "$RUNS"); do one_run "$r"; done

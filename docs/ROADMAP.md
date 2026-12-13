@@ -48,8 +48,8 @@
 | Статус | Задач |
 |---|---|
 | Готово, проверено | 59 |
-| В работе | 5 |
-| Запланировано | 14 |
+| В работе | 6 |
+| Запланировано | 13 |
 | Заблокировано | 7 |
 | Сдано агентом, ждёт проверки | 0 |
 
@@ -151,7 +151,7 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | ID | Задача | Ответственный | Зависит от | План | Факт | Статус | Проверено | Принято | Тесты | Коммиты |
 |---|---|---|---|---|---|---|---|---|---|---|
 | D-06 | Claude Designer: экраны T2 (зарплата, отчёты, календарь, импорт) | DESIGN TRACK | D-05 | — | — | Заблокировано | — | — | — | — |
-| A1-07b | WAL-архив и восстановление на момент времени (pgBackRest/WAL-G), замер RTO на объёме, близком к промышленному | AGENT-01 | A1-01 | 16.12–19.12 | — | Запланировано | — | — | — | [13b5539](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/13b5539) |
+| A1-07b | WAL-архив и восстановление на момент времени (pgBackRest/WAL-G), замер RTO на объёме, близком к промышленному | AGENT-01 | A1-01 | 16.12–19.12 | — | В работе | — | — | учения PITR на демо-кластере: AGENT-01 3+1 прогона, координатор 1 прогон (PITR_DRILL_OK, rpo_s=3.2, rto_s=5.0); на сервере не внедрено | [13b5539](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/13b5539), [50af025](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/50af025) |
 | A2-09 | Закрытие и переоткрытие периодов: день, месяц, год | AGENT-02 | GATE-P | — | — | Готово, проверено | да | да | backend: 538 passed под ролью приложения (прогон координатора) | [d3c193b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d3c193b) |
 | A3-04 | payables: закупки в долг, кредиторка | AGENT-03 | GATE-P | — | — | Готово, проверено | да | — | backend: 562 passed (обычный), 563 passed (запросы под ролью приложения) — прогон координатора | [b3fbf80](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/b3fbf80) |
 | A3-05b | Административный бюджет, долгосрочные активы | AGENT-03 | A3-05a | — | — | Готово, проверено | да | — | orch: expenses/payroll/accountable/loans 100 passed обычный и строгий | [55a3dbb](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/55a3dbb) |

@@ -912,16 +912,17 @@
    "deps": [
     "A1-01"
    ],
-   "status": "planned",
+   "status": "in_progress",
    "planned_start": "16.12",
    "planned_end": "19.12",
    "actual_start": "",
    "actual_end": "",
    "critical": false,
    "verified": false,
-   "tests": "",
+   "tests": "учения PITR на демо-кластере: AGENT-01 3+1 прогона, координатор 1 прогон (PITR_DRILL_OK, rpo_s=3.2, rto_s=5.0); на сервере не внедрено",
    "commits": [
-    "13b5539"
+    "13b5539",
+    "50af025"
    ],
    "blocked_reason": "нужен сервер (вопрос №9) и утверждение RPO/RTO (вопрос №17)",
    "kind": "code",

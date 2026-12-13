@@ -2,7 +2,7 @@
  "agent": "AGENT-03",
  "branch": "agent/03-business-finance",
  "updated": "2026-12-12",
- "last_completed": "Карточки решений №100–102 (docs/DECISION_CARDS_100-102.md); D-07 закреплён тестом",
+ "last_completed": "D-39: GET /projects/{id}/finance (T1: бюджет, расходы, резервы по статьям)",
  "current_task": "—",
  "changed_paths": [
   "backend/apps/accountable/",
@@ -27,10 +27,12 @@
   "docs/BUSINESS_PROCESSES.md"
  ],
  "tests": {
-  "full_normal": "737 passed, 3 skipped, 1 warning in 955.22s",
-  "strict_my_modules": "269 passed in 312.06s",
+  "test_project_finance normal": "16 passed",
+  "test_project_finance strict": "16 passed",
+  "backend normal": "847 passed, 3 skipped",
+  "strict projects+requests+treasury+payroll": "256 passed",
   "ruff": "All checks passed!",
-  "makemigrations_check": "No changes detected"
+  "makemigrations": "No changes detected"
  },
  "interfaces": [
   "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
@@ -53,7 +55,7 @@
   "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
   "payroll: удержание в счёт подотчёта (нет решения директора)"
  ],
- "next_action": "Ждать решений №100–102; независимая проверка D-07 — AGENT-05",
+ "next_action": "AGENT-04: экран карточки проекта; AGENT-05: независимая проверка D-39",
  "last_completed_task": "A3-06 payroll",
  "remaining_tasks": [
   "payroll: импорт табеля Excel",
@@ -71,14 +73,23 @@
  ],
  "worktree": "/home/user/wt/a03",
  "changed_files": [
-  "docs/DECISION_CARDS_100-102.md",
-  "docs/OPEN_QUESTIONS.md",
-  "docs/AUDIT_FINDINGS.md",
-  "backend/apps/projects/tests/test_projects.py"
+  "backend/apps/projects/services.py",
+  "backend/apps/projects/api/views.py",
+  "backend/apps/projects/api/urls.py",
+  "backend/apps/requests/selectors.py",
+  "backend/apps/requests/apps.py",
+  "backend/apps/treasury/selectors.py",
+  "backend/apps/requests/tests/test_project_finance.py",
+  "docs/API_SPECIFICATION.md"
  ],
  "errors": [],
  "dependencies": [
   "AGENT-05: rbac_matrix D-23",
   "AGENT-01: DATABASE_SCHEMA — 2 новые таблицы expenses"
+ ],
+ "open_issues": [
+  "строка rbac_matrix.py для /projects/{id}/finance (файл AGENT-05)",
+  "экран карточки (AGENT-04)",
+  "treasury.selectors.active_reservation_amounts добавлен в модуль AGENT-02 (только чтение)"
  ]
 }

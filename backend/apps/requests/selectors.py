@@ -217,3 +217,43 @@ def _request_id_of(entry, kind):
     model = {"PAYMENT": Payment, "REFUND": SupplierRefund, "RECOGNITION": ExpenseRecognition}[kind]
     return model.unscoped.filter(company_id=entry.company_id, entry_id=entry.pk).values_list(
         "request_id", flat=True).first()
+
+
+def project_finance_by_item(company_id, project_id) -> dict:
+    """Карточка проекта (канон §9.5, D-39): показатели заявок проекта по статьям бюджета в TJS.
+    Тот же отбор заявок и та же формула, что и в занятости бюджета (budget_occupancy, FINANCIAL_MODEL п. 7.3),
+    поэтому сумма occupancy по статье совпадает с проверкой лимита при утверждении заявки."""
+    from apps.treasury import selectors as treasury_selectors
+
+    qs = PaymentRequest.unscoped.filter(company_id=company_id, project_id=project_id).exclude(
+        approval_status__in=[ApprovalStatus.DRAFT, ApprovalStatus.SUBMITTED, ApprovalStatus.RETURNED],
+        paid_total=0, recognized_total=0)
+    reqs = list(qs)
+    reserved = treasury_selectors.active_reservation_amounts(company_id, [r.pk for r in reqs])
+    pending = dict(DocumentAllocation.unscoped.filter(
+        company_id=company_id, request__in=[r.pk for r in reqs],
+        status=VerificationStatus.PENDING_VERIFICATION).values_list("request_id").annotate(s=Sum("amount")))
+    keys = ("requests_count", "approved", "paid", "expense_recognized", "documents_pending_verification",
+            "paid_without_verified_documents", "recognized_unpaid", "reserved", "occupancy",
+            "breakdown_recognized", "breakdown_paid_ahead", "breakdown_approved_unexecuted")
+    out: dict = {}
+    for r in reqs:
+        row = out.setdefault(r.budget_item, {k: ZERO for k in keys})
+        active = r.approval_status == ApprovalStatus.APPROVED and not r.is_closed
+        a = to_base(r, r.approved_amount or ZERO) if active else ZERO
+        n, e = max(r.paid_base, ZERO), max(r.recognized_base, ZERO)
+        row["requests_count"] += 1
+        row["approved"] += a
+        row["paid"] += n
+        row["expense_recognized"] += e
+        row["documents_pending_verification"] += to_base(r, pending.get(r.pk, ZERO))
+        row["paid_without_verified_documents"] += r.prepaid_base
+        row["recognized_unpaid"] += r.payable_base
+        row["reserved"] += to_base(r, reserved.get(r.pk, ZERO))
+        row["occupancy"] += occupancy_base(r)
+        row["breakdown_recognized"] += e
+        row["breakdown_paid_ahead"] += max(n - e, ZERO)
+        row["breakdown_approved_unexecuted"] += max(a - max(n, e), ZERO)
+    for row in out.values():
+        row["requests_count"] = int(row["requests_count"])
+    return out

@@ -236,7 +236,9 @@ def test_rls_hides_foreign_rows_in_all_new_tables(users, company, other_company,
             pr.add_stage(world["contract"], {"name": "Аванс", "stage_type": "ADVANCE", "amount": 100,
                                              "due_condition": "AFTER_SIGNING", "due_days": 5})  # fmt: skip
             pr.approve_overrun(project_id=world["project"].pk, budget_item="MATERIALS", amount=10, reason="тест")
-    with connection.cursor() as cur:
+    from backend_fixtures import as_owner
+
+    with as_owner(), connection.cursor() as cur:  # наблюдатель: чужие строки действительно есть
         for t in NEW_TABLES:
             cur.execute(f'SELECT count(*) FROM "{t}" WHERE company_id = %s', [other_company.pk])
             assert cur.fetchone()[0] > 0, f"{t}: нет чужих строк — проверка бессодержательна"

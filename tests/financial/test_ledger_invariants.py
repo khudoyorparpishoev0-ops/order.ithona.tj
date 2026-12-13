@@ -10,6 +10,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from backend_fixtures import as_owner
 from django.db import connection, connections, transaction
 from django.db.utils import DatabaseError
 from hypothesis import HealthCheck, given, settings
@@ -45,6 +46,12 @@ HUNDRED = D("100.00")
 
 
 def _post(company, actor, amount=HUNDRED, key=None, lines=None, **kw):
+    # Команда выполняется в контексте своей компании, как в приложении (строгий режим зеркалирует его в БД).
+    with company_context(company.pk, user_id=actor.pk, role="CEO"):
+        return _post_entry(company, actor, amount, key, lines, **kw)
+
+
+def _post_entry(company, actor, amount, key, lines, **kw):
     return post_entry(
         company_id=company.pk,
         actor_id=actor.pk,
@@ -509,7 +516,8 @@ def test_reversal_of_foreign_company_entry_not_found(company, other_company, ceo
     with pytest.raises(lex.LedgerError):
         reverse_entry(company_id=company.pk, actor_id=ceo.pk, entry_id=foreign.pk, adjustment_id=uuid.uuid4(),
                       idempotency_key=str(uuid.uuid4()), reason="чужая")
-    assert JournalEntry.unscoped.get(pk=foreign.pk).status == "POSTED"
+    with as_owner():  # наблюдатель проверяет чужую проводку вне RLS
+        assert JournalEntry.unscoped.get(pk=foreign.pk).status == "POSTED"
 
 
 # ---------------------------------------------------------------- периоды и fact_date (№37)

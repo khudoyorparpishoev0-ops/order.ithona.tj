@@ -264,9 +264,12 @@ def test_concurrent_approvals_never_exceed_limit(company, users):
     Каждый поток — отдельное соединение и транзакция: проверка бюджета, пауза, запись занятости, фиксация.
     """
     ceo = users["CEO"]
-    with connection.cursor() as cur:
+    from backend_fixtures import as_owner
+
+    with as_owner(), connection.cursor() as cur:  # служебная таблица теста — DDL владельца, не приложения
         cur.execute("CREATE TABLE IF NOT EXISTS qa_budget_occupancy (project_id uuid, item text, amount numeric(20,2))")
         cur.execute("TRUNCATE qa_budget_occupancy")
+        cur.execute("GRANT SELECT, INSERT, DELETE ON qa_budget_occupancy TO fin_app")
 
     def provider(project_id, item, exclude_request_id=None):
         with connection.cursor() as cur:

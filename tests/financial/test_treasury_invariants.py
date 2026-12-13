@@ -24,6 +24,7 @@ from apps.ledger.services import Line, business_today, reverse_entry
 from apps.treasury import exceptions as tex
 from apps.treasury import services as tr
 from apps.treasury.models import MoneyAccount, MoneyAccountBalance, Reservation, Transfer
+from conftest import use_default_company
 
 D = Decimal
 ZERO = D("0.00")
@@ -144,6 +145,7 @@ def test_random_operation_sequences_keep_books_consistent(db, ops):
     """После любой последовательности операций: остатки касс = сальдо счетов книги, всё сбалансировано,
     деньги в пути = неподтверждённые передачи, общая сумма денег меняется только на внешние потоки."""
     company = make_company(f"ООО «Свойство-{uuid.uuid4().hex[:8]}»")
+    use_default_company(company)
     users = {r: make_user(company, r) for r in ROLES}
     ceo, cashier, accountant = users["CEO"], users["CASHIER"], users["ACCOUNTANT"]
     wd = build_treasury_world(company, users, with_transfers=False)

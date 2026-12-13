@@ -7,6 +7,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
+from backend_fixtures import as_owner
 from django.apps import apps
 from django.db import connection, transaction
 from django.db.utils import DatabaseError
@@ -72,6 +73,12 @@ def test_app_role_cannot_bypass_rls():
 
 
 def _seed(company, other):
+    """Подготовка данных двух компаний — от имени владельца схемы (как фикстуры), проверки — под fin_app."""
+    with as_owner():
+        _seed_rows(company, other)
+
+
+def _seed_rows(company, other):
     for c in (company, other):
         FxRate.unscoped.create(
             company=c, currency_id="USD", rate=Decimal("10.90000000"), rate_date=dt.date(2027, 1, 5), source="MANUAL"
@@ -84,7 +91,7 @@ def _seed(company, other):
 def test_no_foreign_rows_visible_in_any_company_table(company, other_company):
     _seed(company, other_company)
     tables = [t for t in company_tables() if t not in RLS_EXEMPT]
-    with connection.cursor() as cur:
+    with as_owner(), connection.cursor() as cur:  # наблюдатель-владелец: чужие строки действительно есть
         owner_foreign = {}
         for t in tables:
             cur.execute(f'SELECT count(*) FROM "{t}" WHERE company_id = %s', [other_company.pk])
@@ -104,6 +111,9 @@ def test_no_foreign_rows_visible_in_any_company_table(company, other_company):
 
 
 @pytest.mark.django_db
+@pytest.mark.db_owner(
+    "тест сам переключается на fin_app с пустым контекстом; контекст по умолчанию строгого режима его не подставляет"
+)
 def test_app_role_without_company_context_sees_no_company_rows(company, other_company):
     _seed(company, other_company)
     tables = [t for t in company_tables() if t not in RLS_EXEMPT]
@@ -144,7 +154,8 @@ def test_foreign_rows_cannot_be_updated_or_deleted(company, other_company):
             assert cur.rowcount == 0
             cur.execute("DELETE FROM core_sequence WHERE company_id = %s", [other_company.pk])
             assert cur.rowcount == 0
-    assert Sequence.unscoped.get(company=other_company, key="probe").value == 1
+    with as_owner():  # наблюдатель проверяет чужую строку вне RLS
+        assert Sequence.unscoped.get(company=other_company, key="probe").value == 1
 
 
 @pytest.mark.django_db
@@ -165,7 +176,8 @@ def test_rls_context_preserves_original_db_error(company):
 
 @pytest.mark.django_db
 def test_system_audit_events_hidden_from_company_context(company):
-    audit.record("auth.login_failed", company_id=None, data={"email": "someone@example.test"})
+    with as_owner():  # подготовка: системное событие без компании
+        audit.record("auth.login_failed", company_id=None, data={"email": "someone@example.test"})
     with rls_context(company.pk, role="ACCOUNTANT"):
         with connection.cursor() as cur:
             cur.execute("SELECT count(*) FROM audit_event WHERE company_id IS NULL")

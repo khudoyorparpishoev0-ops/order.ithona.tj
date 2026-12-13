@@ -12,6 +12,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from backend_fixtures import as_owner
 from django.db import connection
 from psycopg.rows import dict_row
 
@@ -77,7 +78,9 @@ def test_dump_restore_roundtrip_and_audit_chain(restored, company, other_company
         # Цепочка аудита пересчитывается по строкам ВОССТАНОВЛЕННОЙ БД.
         for c in (company, other_company):
             rows = conn.execute("SELECT * FROM audit_event WHERE company_id = %s ORDER BY seq", [c.pk]).fetchall()
-            assert len(rows) == AuditEvent.objects.filter(company_id=c.pk).count() >= 6
+            with as_owner():  # число событий исходной БД — глазами наблюдателя, вне RLS
+                expected = AuditEvent.objects.filter(company_id=c.pk).count()
+            assert len(rows) == expected >= 6
             prev = None
             for row in rows:
                 ev = AuditEvent(**row)

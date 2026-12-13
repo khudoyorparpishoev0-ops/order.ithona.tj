@@ -28,7 +28,8 @@ async function totp(email) { // каждый шаг кода принимает�
 const DEVICES = [["iPhone 13", "phone"], ["Pixel 7", "phone"], ["iPad (gen 7)", "tablet"], ["Galaxy Tab S4", "tablet"],
   ["Desktop Chrome", "desktop"]];
 const ROLES = [["CEO", "m-ceo", "dashboard-ceo"], ["CASHIER", "m-cash", "dashboard-cashier"],
-  ["ACCOUNTANT", "m-acc", "dashboard-accountant"], ["REQUESTER", "m-req", "dashboard-own"]];
+  ["ACCOUNTANT", "m-acc", "dashboard-accountant"], ["REQUESTER", "m-req", "dashboard-own"],
+  ["CHIEF_ENGINEER", "m-eng", "dashboard-own"]];  // INDEPENDENT_REVIEW_A5_09a №2: инженер тоже проверяется
 const SECRETS = ["777123.45", "777 123,45", "888234.56", "888 234,56", "Деньги у директора", "Домашняя касса"];
 const browser = await chromium.launch();
 let created = null;
@@ -51,6 +52,13 @@ for (const [dev, kind] of DEVICES) {
   for (const [role, email, dash] of ROLES) {
     await step(`${dev}: ${role} — вход паролем и TOTP, своя панель, без горизонтальной прокрутки`, async () => {
       const { ctx, page } = await login(dev, email);
+      // №3: тайны ищутся и в ответах API, которые получает страница, а не только в разметке.
+      const apiLeaks = [];
+      page.on("response", async (r) => {
+        if (role === "CEO" || !r.url().includes("/api/v1/")) return;
+        const body = await r.text().catch(() => "");
+        for (const s of SECRETS) if (body.includes(s)) apiLeaks.push(`${r.url()}: «${s}»`);
+      });
       await page.getByTestId(dash).waitFor();
       for (const path of ["/dashboard", "/requests", "/profile"]) {
         await page.goto(`${BASE}${path}`); await page.waitForLoadState("networkidle");
@@ -67,8 +75,9 @@ for (const [dev, kind] of DEVICES) {
         }
         for (const api of ["/treasury/summary", "/journal-entries", "/loans", "/reservations"]) {
           const st = (await page.request.get(`${BASE}/api/v1${api}`)).status();
-          expect(role === "CASHIER" && api === "/reservations" ? true : st === 404, `${role} ${api}: ${st}`);
+          expect(st === 404, `${role} ${api}: ${st}`);  // №1: по матрице прав резервы — только CEO, кассиру 404
         }
+        expect(apiLeaks.length === 0, `${role}: тайны в ответах API: ${apiLeaks.join("; ")}`);
       }
       await ctx.close();
     });

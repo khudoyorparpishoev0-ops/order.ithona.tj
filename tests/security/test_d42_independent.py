@@ -8,11 +8,10 @@ import datetime as dt
 import uuid
 
 import pytest
-from django.conf import settings
-from django.db import connection
-
 from apps.identity.models import Role, UserSession
 from backend_fixtures import client_for
+from django.conf import settings
+from django.db import connection
 
 pytestmark = pytest.mark.django_db
 TOL = dt.timedelta(seconds=settings.SESSION_CLOCK_SKEW_TOLERANCE)
@@ -93,12 +92,13 @@ def test_d44_app_role_with_context_cannot_push_last_seen_into_future(users):
         cur.execute(f'SET LOCAL ROLE "{settings.DB_APP_ROLE}"')
         cur.execute("SELECT set_config('app.company_id', %s, true), set_config('app.user_id', %s, true), "
                     "set_config('app.role', 'CASHIER', true)", [str(u.company_id), str(u.pk)])
+        refused = False
         try:
             cur.execute("UPDATE identity_user_session SET last_seen_at = now() + interval '100 days' WHERE id = %s",
                         [row.pk])
-        except Exception:  # noqa: BLE001 — отказ БД — допустимое исправление
-            pass
-        cur.execute("SELECT last_seen_at FROM identity_user_session WHERE id = %s", [row.pk])
-        seen = cur.fetchone()
+            cur.execute("SELECT last_seen_at FROM identity_user_session WHERE id = %s", [row.pk])
+            seen = cur.fetchone()
+        except Exception:  # noqa: BLE001 — отказ БД тоже допустимое исправление
+            refused, seen = True, None
         cur.execute("ROLLBACK TO SAVEPOINT d44")
-    assert seen is None or seen[0] <= now + TOL + dt.timedelta(seconds=5), seen
+    assert refused or seen is None or seen[0] <= now + TOL + dt.timedelta(seconds=5), seen

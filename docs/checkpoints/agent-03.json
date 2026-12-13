@@ -1,92 +1,84 @@
 {
-  "agent": "AGENT-03",
-  "branch": "agent/03-business-finance",
-  "updated": "2026-12-12",
-  "last_completed": "A3-05b административный бюджет и реестр 1500; OPEN_QUESTIONS v0.4 (раздел 0, № 100–102)",
-  "current_task": "Ночная команда 12–13.12: краевые случаи 82–84, D-23, A3-05b, OPEN_QUESTIONS",
-  "changed_paths": [
-    "backend/apps/accountable/",
-    "backend/apps/counterparties/tests/",
-    "backend/apps/expenses/tests/",
-    "backend/apps/loans/",
-    "backend/apps/payables/",
-    "backend/apps/payroll/",
-    "backend/apps/projects/",
-    "backend/apps/projects/services.py",
-    "backend/apps/receivables/",
-    "backend/apps/recurring/",
-    "backend/apps/requests/",
-    "docs/BUSINESS_FINANCE_T2_NOTES.md",
-    "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
-    "docs/checkpoints/agent-03.json",
-    "backend/apps/treasury/services.py (PAYOUT_OPS +PAYROLL_WITHHOLD_ACCOUNTABLE)",
-    "tests/acceptance/test_receivables_flow.py",
-    "docs/API_SPECIFICATION.md",
-    "docs/RBAC_MATRIX.md",
-    "docs/TEST_PLAN.md",
-    "docs/BUSINESS_PROCESSES.md"
-  ],
-  "tests": {
-    "full_normal": "737 passed, 3 skipped, 1 warning in 955.22s",
-    "strict_my_modules": "269 passed in 312.06s",
-    "ruff": "All checks passed!",
-    "makemigrations_check": "No changes detected"
-  },
-  "interfaces": [
-    "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
-    "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
-    "requests.selectors: visible_requests, get_request, totals, budget_occupancy, occupancy_base, paid_from_account, refunded_to_account, direct_paid_net",
-    "accountable.services: issue, send_issue, confirm_issue, cancel_issue, return_funds, confirm_return",
-    "accountable.selectors: in_hand, must_return, available_for_payment, fund_outflow, close_blockers, employee_card, balances",
-    "receivables.services: register_receipt, accept_work, refund_customer; receivables.selectors: contract_position, receivables_report, contract_has_operations"
-  ],
-  "needs_from_documents_module": [
-    "documents.selectors.get_document(document_id) -> id, sha256, is_clean (scan result); requests stores only document_id + file_sha256",
-    "access registry: requests should grant file access to users who can see the payment request",
-    "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
-  ],
-  "not_done": [
-    "A3-05b административный бюджет и долгосрочные активы (1500)",
-    "receivables: обработчик сторно поступления/приёмки (сейчас сторно запрещено)",
-    "payroll: is_confidential в проводках ждёт параметр в ledger.post_entry и treasury.pay_out_from_account (AGENT-02); до того операции по конфиденциальным сотрудникам отклоняются",
-    "loans: оплата бухгалтером через назначенную заявку, график в платёжный календарь, обработчик сторно",
-    "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
-    "payroll: удержание в счёт подотчёта (нет решения директора)"
-  ],
-  "next_action": "Ответы директора на № 100–102; затем контроль адм. бюджета",
-  "last_completed_task": "A3-06 payroll",
-  "remaining_tasks": [
-    "payroll: импорт табеля Excel",
-    "payroll: сторно начислений и выплат через adjustments",
-    "payroll: удержание в счёт подотчёта (Кт 1100)",
-    "A3-05 loans",
-    "A3-07 recurring",
-    "director"
-  ],
-  "test_results": "см. отчёт коммита",
-  "updated_at": "2026-12-12",
-  "remaining": [
-    "D-23: строки accountable в tests/security/rbac_matrix.py — переклассифицировать (AGENT-05)",
-    "Контроль адм. бюджета при утверждении — ждёт № 102",
-    "POST /fixed-assets, /admin-allocation-method — не реализованы (№ 14)"
-  ],
-  "worktree": "/home/user/wt/a03",
-  "changed_files": [
-    "backend/apps/payroll/services.py",
-    "backend/apps/payroll/tests/test_84_block_bypass.py",
-    "backend/apps/accountable/tests/test_accountable_concurrency.py",
-    "backend/apps/loans/tests/test_loans_concurrency.py",
-    "backend/apps/expenses/{models,services,selectors}.py",
-    "backend/apps/expenses/api/{views,urls}.py",
-    "backend/apps/expenses/migrations/0003_admin_budget.py",
-    "backend/apps/expenses/migrations/0004_admin_budget_rls.py",
-    "backend/apps/expenses/tests/{conftest,test_admin_budget}.py",
-    "docs/OPEN_QUESTIONS.md",
-    "docs/API_SPECIFICATION.md"
-  ],
-  "errors": [],
-  "dependencies": [
-    "AGENT-05: rbac_matrix D-23",
-    "AGENT-01: DATABASE_SCHEMA — 2 новые таблицы expenses"
-  ]
+ "agent": "AGENT-03",
+ "branch": "agent/03-business-finance",
+ "updated": "2026-12-12",
+ "last_completed": "Карточки решений №100–102 (docs/DECISION_CARDS_100-102.md); D-07 закреплён тестом",
+ "current_task": "—",
+ "changed_paths": [
+  "backend/apps/accountable/",
+  "backend/apps/counterparties/tests/",
+  "backend/apps/expenses/tests/",
+  "backend/apps/loans/",
+  "backend/apps/payables/",
+  "backend/apps/payroll/",
+  "backend/apps/projects/",
+  "backend/apps/projects/services.py",
+  "backend/apps/receivables/",
+  "backend/apps/recurring/",
+  "backend/apps/requests/",
+  "docs/BUSINESS_FINANCE_T2_NOTES.md",
+  "docs/REQUESTS_IMPLEMENTATION_NOTES.md",
+  "docs/checkpoints/agent-03.json",
+  "backend/apps/treasury/services.py (PAYOUT_OPS +PAYROLL_WITHHOLD_ACCOUNTABLE)",
+  "tests/acceptance/test_receivables_flow.py",
+  "docs/API_SPECIFICATION.md",
+  "docs/RBAC_MATRIX.md",
+  "docs/TEST_PLAN.md",
+  "docs/BUSINESS_PROCESSES.md"
+ ],
+ "tests": {
+  "full_normal": "737 passed, 3 skipped, 1 warning in 955.22s",
+  "strict_my_modules": "269 passed in 312.06s",
+  "ruff": "All checks passed!",
+  "makemigrations_check": "No changes detected"
+ },
+ "interfaces": [
+  "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
+  "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
+  "requests.selectors: visible_requests, get_request, totals, budget_occupancy, occupancy_base, paid_from_account, refunded_to_account, direct_paid_net",
+  "accountable.services: issue, send_issue, confirm_issue, cancel_issue, return_funds, confirm_return",
+  "accountable.selectors: in_hand, must_return, available_for_payment, fund_outflow, close_blockers, employee_card, balances",
+  "receivables.services: register_receipt, accept_work, refund_customer; receivables.selectors: contract_position, receivables_report, contract_has_operations"
+ ],
+ "needs_from_documents_module": [
+  "documents.selectors.get_document(document_id) -> id, sha256, is_clean (scan result); requests stores only document_id + file_sha256",
+  "access registry: requests should grant file access to users who can see the payment request",
+  "after merge: register_document must take sha256 from documents (not from client) and reject unknown document_id"
+ ],
+ "not_done": [
+  "A3-05b административный бюджет и долгосрочные активы (1500)",
+  "receivables: обработчик сторно поступления/приёмки (сейчас сторно запрещено)",
+  "payroll: is_confidential в проводках ждёт параметр в ledger.post_entry и treasury.pay_out_from_account (AGENT-02); до того операции по конфиденциальным сотрудникам отклоняются",
+  "loans: оплата бухгалтером через назначенную заявку, график в платёжный календарь, обработчик сторно",
+  "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
+  "payroll: удержание в счёт подотчёта (нет решения директора)"
+ ],
+ "next_action": "Ждать решений №100–102; независимая проверка D-07 — AGENT-05",
+ "last_completed_task": "A3-06 payroll",
+ "remaining_tasks": [
+  "payroll: импорт табеля Excel",
+  "payroll: сторно начислений и выплат через adjustments",
+  "payroll: удержание в счёт подотчёта (Кт 1100)",
+  "A3-05 loans",
+  "A3-07 recurring",
+  "director"
+ ],
+ "test_results": "projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent",
+ "updated_at": "2026-12-12",
+ "remaining": [
+  "D-34 в своих тестах (TODAY при импорте) — передано координатору",
+  "№102 после решения директора"
+ ],
+ "worktree": "/home/user/wt/a03",
+ "changed_files": [
+  "docs/DECISION_CARDS_100-102.md",
+  "docs/OPEN_QUESTIONS.md",
+  "docs/AUDIT_FINDINGS.md",
+  "backend/apps/projects/tests/test_projects.py"
+ ],
+ "errors": [],
+ "dependencies": [
+  "AGENT-05: rbac_matrix D-23",
+  "AGENT-01: DATABASE_SCHEMA — 2 новые таблицы expenses"
+ ]
 }

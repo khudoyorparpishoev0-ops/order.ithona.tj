@@ -1468,9 +1468,9 @@
    "commits": [
     "bd47a72"
    ],
-   "blocked_reason": "D-39: в карточке проекта нет раздельных расходов и резервов (§9.5) — исправляется AGENT-03/AGENT-04",
+   "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": []
   },
   {

@@ -5,7 +5,10 @@
   python3 tools/build_roadmap.py set ID key=value ...  изменить задачу и пересобрать
      ключи: status, verified(true/false) — проверено координатором, accepted(true/false) — принято независимо AGENT-05, actual_start, actual_end, tests, blocked_reason, title, commit(+добавить хэш)
 """
-import json, pathlib, sys
+import json
+import pathlib
+import sys
+
 root = pathlib.Path(__file__).resolve().parent.parent / "docs"
 src = root / "ROADMAP.json"
 data = json.loads(src.read_text(encoding="utf-8"))

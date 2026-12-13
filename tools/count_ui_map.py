@@ -8,7 +8,8 @@
 (CEO/CSH/ACC/ENG/REQ) в столбце «Роли» или слово «все»; в разделе 7 столбца «Роли» нет — только CEO;
 страницы «аноним» в счёт ролей не входят.
 """
-import re, sys
+import re
+import sys
 from collections import OrderedDict
 from pathlib import Path
 
@@ -75,13 +76,13 @@ def main():
             bad.append("итог сводки §0.2")
         for name, s in sections.items():
             num = name.split(".")[0]
-            row = re.search(rf"^\| {num}\. [^|]+\| (\d+) \| (\S+) \| (\S+) \| (\S+) \|", text, re.M)
+            row = re.search(rf"^\| {num}\. [^|]+\| (\d+) \| (\S+) \| (\S+) \| (\S+) \|", text, re.MULTILINE)
             vals = [int(row.group(1))] + [0 if v == "—" else int(v) for v in row.groups()[1:]] if row else None
             if vals != [sum(s.values()), s["T1"], s["T2"], s["T3"]]:
                 bad.append(f"строка сводки раздела {num}")
         names = {"CEO": "CEO", "CSH": "CASHIER", "ACC": "ACCOUNTANT", "ENG": "CHIEF_ENGINEER", "REQ": "REQUESTER"}
         for r, vals in role_rows.items():
-            if not re.search(rf"^\| {names[r]} \| {vals[0]} \| {vals[1]} \| {vals[2]} \| {vals[3]} \|", text, re.M):
+            if not re.search(rf"^\| {names[r]} \| {vals[0]} \| {vals[1]} \| {vals[2]} \| {vals[3]} \|", text, re.MULTILINE):
                 bad.append(f"строка роли {names[r]}")
         if f"отдельных окон **{sum(modals)}**" not in text:
             bad.append("число окон")

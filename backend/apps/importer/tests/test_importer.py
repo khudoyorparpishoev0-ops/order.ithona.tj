@@ -9,9 +9,10 @@ from apps.importer import services as imp
 # Фиксированные вымышленные id: параметры теста не должны меняться между процессами pytest-xdist.
 OFFICE, BANK_USD = "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"
 ACCOUNTS = {OFFICE: {"code": "1020", "currency": "TJS"}, BANK_USD: {"code": "1030", "currency": "USD"}}
-HEADER = "Дата;Вид;Сумма;Валюта;Счёт;Курс;Документ;Контрагент"
+HEADER = "Дата;Вид;Сумма;Валюта;Счёт;Курс;Документ;Контрагент;Источник;КонтрагентИД"
 MAP = {"date": "Дата", "kind": "Вид", "amount": "Сумма", "currency": "Валюта", "money_account_id": "Счёт",
-       "fx_rate": "Курс", "doc_number": "Документ", "counterparty": "Контрагент"}
+       "fx_rate": "Курс", "doc_number": "Документ", "counterparty": "Контрагент",
+       "fx_rate_source": "Источник", "counterparty_id": "КонтрагентИД"}
 
 
 def _csv(*lines):
@@ -37,11 +38,11 @@ def _balanced(entry):
 
 def test_full_year_preview_is_balanced_and_reconciles_per_account():
     rows, p = _run(_csv(
-        f"2026-01-01;OPENING;10000,00;TJS;{OFFICE};;OST-1;",
-        f"2026-01-01;OPENING;500.00;USD;{BANK_USD};10.95;OST-2;",
-        f"2026-03-10;CUSTOMER_RECEIPT;2 500,00;TJS;{OFFICE};;ПКО-7;Заказчик-А",
-        f"2026-04-02;EXPENSE;1200.00;TJS;{OFFICE};;НКЛ-15;Поставщик-Б",
-        f"2026-05-02;SUPPLIER_PAYMENT;300.00;TJS;{OFFICE};;;Поставщик-В"))
+        f"2026-01-01;OPENING;10000,00;TJS;{OFFICE};;OST-1;;;",
+        f"2026-01-01;OPENING;500.00;USD;{BANK_USD};10.95;OST-2;;NBT;",
+        f"2026-03-10;CUSTOMER_RECEIPT;2 500,00;TJS;{OFFICE};;ПКО-7;Заказчик-А;;00000000-0000-7000-8000-0000000000c1",
+        f"2026-04-02;EXPENSE;1200.00;TJS;{OFFICE};;НКЛ-15;Поставщик-Б;;00000000-0000-7000-8000-0000000000c3",
+        f"2026-05-02;SUPPLIER_PAYMENT;300.00;TJS;{OFFICE};;;Поставщик-В;;00000000-0000-7000-8000-0000000000c2"))
     assert p["ok"], p["errors"]
     assert all(_balanced(e) for e in p["historical_entries"])
     ops = [e["operation_type"] for e in p["historical_entries"]]
@@ -98,13 +99,13 @@ def test_xlsx_same_result_as_csv():
 
     wb = Workbook()
     ws = wb.active
-    for line in [HEADER, f"2026-01-01;OPENING;10000.00;TJS;{OFFICE};;OST-1;",
+    for line in [HEADER, f"2026-01-01;OPENING;10000.00;TJS;{OFFICE};;OST-1;;;",
                  f"2026-03-10;RECEIPT;250.00;TJS;{OFFICE};;ПКО-1;Заказчик"]:
         ws.append(line.split(";"))
     buf = io.BytesIO()
     wb.save(buf)
     _, px = _run(buf.getvalue(), "h.xlsx")
-    _, pc = _run(_csv(f"2026-01-01;OPENING;10000.00;TJS;{OFFICE};;OST-1;",
+    _, pc = _run(_csv(f"2026-01-01;OPENING;10000.00;TJS;{OFFICE};;OST-1;;;",
                       f"2026-03-10;RECEIPT;250.00;TJS;{OFFICE};;ПКО-1;Заказчик"))
     assert px == pc and px["ok"]
 

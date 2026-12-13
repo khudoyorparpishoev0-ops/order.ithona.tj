@@ -574,7 +574,7 @@ erDiagram
 
 Для каждой таблицы: назначение, связи (внешние ключи), ограничения (UNIQUE/CHECK/EXCLUDE), индексы, изоляция (RLS, FORCE, политики), права роли приложения, триггеры защиты. «Права `fin_app`: … DELETE» у журнальных таблиц не означает возможность удаления: проведённые записи защищены триггерами (`*_guard`, `*_immutable`) и запретом TRUNCATE (тест `test_db_protection.py`).
 
-Всего таблиц: **89**.
+Всего таблиц: **91**.
 
 #### `accountable_issue`
 
@@ -889,6 +889,26 @@ erDiagram
 - Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 - Триггеры: `identity_user_session_foreign_credentials_guard`
+
+#### `importer_import_batch`
+
+- Назначение: Пакет импорта истории 2026 (A5-04): файл, сопоставление колонок, предпросмотр проводок, вложения; подтверждает только CEO через `ledger.switch_opening_source`.
+- Модель: `importer.ImportBatch`
+- Связи: `company_id` → `core_company`, `created_by_id` → `identity_user`, `confirmed_by_id` → `identity_user`
+- Ограничения: CHECK `import_batch_always_confidential` (`is_confidential = true`); частичный UNIQUE `import_batch_file_once` (`company_id, file_sha256` при `status <> 'CANCELLED'`)
+- Индексы: по `company_id`, `created_by_id`, `confirmed_by_id`, уникальный `import_batch_file_once`
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL) + CEO-only для конфиденциальных строк (все строки)
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+
+#### `importer_import_key`
+
+- Назначение: Ключи строк подтверждённых пакетов — защита от повторного импорта той же операции.
+- Модель: `importer.ImportKey`
+- Связи: `company_id` → `core_company`, `batch_id` → `importer_import_batch`
+- Ограничения: UNIQUE `import_key_unique` (`company_id, key`); CHECK `import_key_always_confidential`
+- Индексы: по `company_id`, `batch_id`, уникальный `import_key_unique`
+- Изоляция: по компании (`company_id`); RLS включена, FORCE; политики: `company_isolation` (ALL) + CEO-only
+- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
 
 #### `ledger_account`
 

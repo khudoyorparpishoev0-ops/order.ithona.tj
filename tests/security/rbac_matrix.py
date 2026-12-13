@@ -491,6 +491,20 @@ MATRIX: dict[tuple[str, str], dict] = {
     ("history-reconciliation-approve", "POST"): {
         "access": {}, "expect": {"CEO": (200, 400, 409, 422)}, "body": {"reason": "QA"},
     },
+    # ======================= Импорт истории 2026 (A5-04, только CEO; содержательно — apps/importer/tests) =========
+    ("import-batches", "GET"): {"access": CEO_ONLY},
+    ("import-batches", "POST"): {"access": {}, "expect": {"CEO": (400, 422)}, "body": {}},
+    ("import-batch", "GET"): {"access": {}, "expect": {"CEO": (404,)},
+                              "path": lambda w: "import-batches/00000000-0000-7000-8000-0000000000b2"},
+    ("import-batch-attachments", "POST"): {
+        "access": {}, "expect": {"CEO": (400, 404)}, "body": {},
+        "path": lambda w: "import-batches/00000000-0000-7000-8000-0000000000b2/attachments"},
+    ("import-batch-confirm", "POST"): {
+        "access": {}, "expect": {"CEO": (400, 403, 404)}, "body": {},
+        "path": lambda w: "import-batches/00000000-0000-7000-8000-0000000000b2/confirm"},
+    ("import-batch-cancel", "POST"): {
+        "access": {}, "expect": {"CEO": (404,)},
+        "path": lambda w: "import-batches/00000000-0000-7000-8000-0000000000b2/cancel"},
     # ======================= Документы: файлы (§3.3; подробно — acceptance/test_requests_confidentiality.py) =======
     (P + "documents/files", "GET"): {
         "access": CEO_ACC, "world": "flow",

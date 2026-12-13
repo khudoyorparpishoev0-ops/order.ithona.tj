@@ -13,6 +13,8 @@ class RequestsConfig(AppConfig):
 
         # Решение директора №28: занятость бюджета считает модуль заявок.
         project_services.register_occupancy_provider(selectors.budget_occupancy, permanent=True)
+        # Карточка проекта (канон §9.5): расходы и резервы по статьям — из заявок.
+        project_services.register_finance_rows_provider(selectors.project_finance_by_item)
         # Права на файлы заявки = права на заявку (модуль documents).
         services.ensure_document_access()
         from apps.ledger import hooks as ledger_hooks

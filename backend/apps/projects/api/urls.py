@@ -11,6 +11,7 @@ urlpatterns = [
     path("projects/<uuid:pk>/contracts", views.ProjectContractsView.as_view()),
     path("projects/<uuid:pk>/budgets", views.ProjectBudgetsView.as_view()),
     path("projects/<uuid:pk>/budget-status", views.ProjectBudgetStatusView.as_view()),
+    path("projects/<uuid:pk>/finance", views.ProjectFinanceView.as_view()),
     path("projects/<uuid:pk>/budget-overruns", views.ProjectOverrunsView.as_view()),
     path("contracts/<uuid:pk>", views.ContractDetailView.as_view()),
     path("contracts/<uuid:pk>/amendments", views.ContractAmendmentsView.as_view()),

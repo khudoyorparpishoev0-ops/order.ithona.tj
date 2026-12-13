@@ -63,10 +63,13 @@ def test_82_allocation_must_equal_receipt_and_not_exceed_debt(flow):
     _debt(flow)
     c = str(flow.w["contract"].pk)
     for allocs in ([{"target": "RECEIVABLE", "contract_id": c, "amount": "900.00"}],           # меньше суммы
-                   [{"target": "RECEIVABLE", "contract_id": c, "amount": "1100.00"}],          # больше суммы
-                   [{"target": "RECEIVABLE", "contract_id": c, "amount": "-1.00"},
-                    {"target": "ADVANCE", "contract_id": c, "amount": "1001.00"}]):            # отрицательная часть
-        _post(flow, {"amount": "1000.00", "allocations": allocs}, expect=(400, 422))
+                   [{"target": "RECEIVABLE", "contract_id": c, "amount": "1100.00"}]):         # больше суммы
+        r = _post(flow, {"amount": "1000.00", "allocations": allocs}, expect=(400, 422))
+        # сработала именно проверка решения №82, а не следующий уровень (несбалансированная проводка)
+        assert r.json()["error"]["code"] == "allocation_sum_mismatch", r.content
+    _post(flow, {"amount": "1000.00", "allocations": [                                         # отрицательная часть
+        {"target": "RECEIVABLE", "contract_id": c, "amount": "-1.00"},
+        {"target": "ADVANCE", "contract_id": c, "amount": "1001.00"}]}, expect=(400, 422))
     _post(flow, {"amount": "5000.00", "allocations": [{"target": "RECEIVABLE", "contract_id": c,
                                                        "amount": "5000.00"}]}, expect=(400, 409, 422))
     assert flow.bal("2020") == 0 and flow.bal("1200") == D("4000.00")

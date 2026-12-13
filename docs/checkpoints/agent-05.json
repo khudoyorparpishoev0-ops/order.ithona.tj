@@ -2,25 +2,30 @@
   "agent": "AGENT-05",
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
-  "current_task": "нет — задача координатора (D-39/A4-06a, D-37, D-40) завершена",
-  "last_completed": "D-39 принят (projects-real 15/0, карточка = API = книга 1210/2010), A4-06a принят независимо (28/35), D-37 принят, D-40 принят с замечанием о p_at",
+  "current_task": "STAGE 2: финальный прогон после слияния bacb4f3",
+  "last_completed": "XFAIL_REGISTER (12), импорт A5-04 (пакеты, API CEO, switch_opening_source на синтетике), независимые проверки D-42/D-43, A3-09, изоляции cb6c84d, замечания INDEPENDENT_REVIEW_A5/A5_09a",
   "remaining": [
-    "A1-09 и A4-11 — без независимой приёмки (см. AUDIT_FINDINGS §6.1)",
-    "D-38/№101, D-41 — вопросы директору"
+    "Повторная проверка D-44 и D-45 после исправления AGENT-01",
+    "Принять изменение AGENT-02: book_is_balanced на нуле проводок (37 мест)",
+    "A5-04: виды строк подотчёт/займы/зарплата и документы истории как подтверждающие — ждут T2 и формата данных директора",
+    "AI Financial Auditor (A5-07, AI-02…07) — T3, не начинать; A5-05/06 (T2) ждут выбора провайдера и разрешения на передачу данных",
+    "Safari и реальные устройства — нужен доступ к устройствам"
   ],
   "changed_files": [
-    "tests/security/test_antivirus_independent.py",
-    "tests/security/test_unattached_upload_delete.py",
-    "tests/acceptance/test_d07_independent.py",
-    "tests/acceptance/test_d34_independent.py",
-    "tests/e2e/projects-real.sh",
-    "tests/e2e/projects-real.mjs",
-    "tests/e2e/projects_seed.py",
+    "backend/apps/importer/{models.py,batches.py,services.py,api/,migrations/0001,0002,tests/test_batches.py}",
+    "tests/security/rbac_matrix.py",
+    "tests/security/test_d42_independent.py",
+    "tests/security/test_isolation_independent.py",
+    "tests/security/test_confidentiality_a03.py",
+    "tests/acceptance/test_director_decisions_82_84.py",
+    "tests/e2e/mobile-real.mjs",
+    "tests/pytest.ini",
+    "docs/XFAIL_REGISTER.md",
     "docs/AUDIT_FINDINGS.md",
-    "docs/T1_ACCEPTANCE_MATRIX.json",
-    "docs/checkpoints/agent-05.json"
+    "docs/IMPORT_GUIDE.md",
+    "docs/DATABASE_SCHEMA.md"
   ],
-  "last_commit": "см. git log agent/05-ai-audit-qa (коммит приёмки ledger и treasury)",
+  "last_commit": "752d7f9",
   "test_results": {
     "backend_normal": "849 passed, 3 skipped",
     "backend_strict": "851 passed, 1 skipped",
@@ -30,31 +35,14 @@
     "migrations": "No changes detected"
   },
   "errors_found": [
-    "D-02 identity_user и core_company без RLS",
-    "D-03 усечение хвоста журнала аудита не обнаруживается без внешнего якоря",
-    "D-04 соединение dev под суперпользователем; fin_app имеет UPDATE/DELETE на все таблицы",
-    "D-05 шаг 2FA не реализован",
-    "D-06 гонка повтора с одним Idempotency-Key в approve_overrun (IntegrityError → 500), AGENT-03, xfail",
-    "D-07 команды статуса проекта не сохраняют ключ идемпотентности",
-    "D-08 сервисы отвечают 403 вместо 404 (через API недостижимо)",
-    "G-01…G-04 пробелы RBAC_MATRIX.md (AGENT-01)",
-    "D-01 исправлен",
-    "D-09 403 вместо 404 на маршрутах только CEO (AGENT-01, AGENT-02)",
-    "D-10 сквозные номера выдают число скрытых операций (AGENT-02)",
-    "D-11 POST /transfers: 403 на чужой счёт против 404 в GET",
-    "D-12 CEO фиксирует сверку офисной кассы (нужно решение)",
-    "D-13 пустой список вместо 404 для закрытых разделов",
-    "D-14 TRUNCATE журнальных таблиц владельцем (AGENT-01)",
-    "D-15 дописывание строк и ложная пометка REVERSED прямым SQL (AGENT-02)",
-    "D-16 лишняя привилегия DELETE у fin_app на финансовых таблицах",
-    "D-17 id конфиденциального счёта в строке передачи на уровне БД",
-    "D-18 совпавшая сверка сразу закрывает день (нужно решение)"
+    "D-44 (средняя, AGENT-01): граница времени сессии только в функции — HTTP-выход и прямая запись fin_app с контекстом её обходят",
+    "D-45 (средняя, AGENT-01): лишняя PERMISSIVE-политика USING(true) не обнаруживается check_db_security"
   ],
   "dependencies": [
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "ждать задачу координатора",
+  "next_action": "Сверить финальные прогоны; ждать исправлений D-44/D-45 и изменения AGENT-02",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",

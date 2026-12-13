@@ -84,3 +84,35 @@ def test_refuses_under_application_role():
             with connection.cursor() as cur:
                 cur.execute("RESET ROLE")
         assert not Company.objects.filter(name="ООО «Нельзя»").exists()
+
+
+def test_d37_bootstrap_works_when_schema_owner_is_not_superuser():
+    """D-37: по infra/db/init.sql владелец схемы — NOSUPERUSER; команда не должна полагаться на обход RLS
+    суперпользователем. Воспроизводится ролью-членом fin_owner без SUPERUSER/BYPASSRLS (политики владельца
+    на неё действуют, суперпользовательские права не наследуются)."""
+    import uuid
+
+    owner = settings.DATABASES["default"].get("USER") if "owner" not in settings.DATABASES else \
+        settings.DATABASES["owner"]["USER"]
+    probe = f"fin_owner_probe_{uuid.uuid4().hex[:8]}"
+    out = io.StringIO()
+    with as_owner():
+        with connection.cursor() as cur:
+            cur.execute(f'CREATE ROLE "{probe}" NOLOGIN NOSUPERUSER NOBYPASSRLS INHERIT')
+            cur.execute(f'GRANT "{owner}" TO "{probe}"')
+            cur.execute(f'SET ROLE "{probe}"')
+            cur.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            assert cur.fetchone()[0] is False
+        try:
+            call_command("bootstrap_company", stdout=out, name="ООО «Без суперпользователя»",
+                         ceo_email="d37@example.test")
+        finally:
+            with connection.cursor() as cur:
+                cur.execute("RESET ROLE")
+                cur.execute(f'DROP OWNED BY "{probe}"')
+                cur.execute(f'DROP ROLE "{probe}"')
+        company = Company.objects.get(name="ООО «Без суперпользователя»")
+        with connection.cursor() as cur:
+            cur.execute("SELECT count(*) FROM ledger_account WHERE company_id = %s", [str(company.pk)])
+            assert cur.fetchone()[0] > 0, "план счетов создан"
+    assert "Временный пароль" in out.getvalue()

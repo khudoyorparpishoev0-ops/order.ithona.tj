@@ -58,7 +58,10 @@ class Command(BaseCommand):
                     raise CommandError("Пустое название компании")
                 if Company.objects.filter(name=name).exists():
                     raise CommandError("Компания с таким названием уже есть: используйте --company-id")
-                company = Company.objects.create(name=name, short_name=opts["short_name"])  # сигнал → справочники
+                # D-37: контекст компании выставляется ДО сохранения — сигнал создаёт справочники (план счетов,
+                # настройки) в том же контексте, и команда не полагается на обход RLS суперпользователем
+                # (по infra/db/init.sql владелец схемы — NOSUPERUSER). id (UUID v7) известен до INSERT.
+                company = Company(name=name, short_name=opts["short_name"])
                 created = True
 
             with connection.cursor() as cur:
@@ -66,6 +69,12 @@ class Command(BaseCommand):
                     "SELECT set_config('app.company_id', %s, true), set_config('app.user_id', '', true), "
                     "set_config('app.role', 'CEO', true)", [str(company.pk)],
                 )
+            if created:
+                with company_context(company.pk, None, "SYSTEM"):
+                    company.save(force_insert=True)  # сигнал → справочники
+                with connection.cursor() as cur:  # контекст — снова директорский (сигнал мог сбросить)
+                    cur.execute("SELECT set_config('app.company_id', %s, true), "
+                                "set_config('app.role', 'CEO', true)", [str(company.pk)])
             with company_context(company.pk, None, "SYSTEM"):
                 if User.objects.filter(company=company, role=Role.CEO, is_active=True).exists():
                     raise CommandError("В компании уже есть активный генеральный директор — команда ничего не меняет")

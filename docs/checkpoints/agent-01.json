@@ -38,19 +38,14 @@
  "dependencies": [
   "решение директора о размещении сервера и внешнем хранилище копий"
  ],
- "next_action": "ждать решений №9/№17",
+ "next_action": "ждёт координатора; A1-09 после решения о сервере",
  "updated_at": "2026-12-13T19:54Z",
- "last_completed": "PITR/WAL: план (BACKUP_RESTORE_GUIDE §10.5) и учения infra/backup/pitr_drill.sh на демо-кластере 5433",
+ "last_completed": "D-40 (часы сессий: время приложения в fin_auth_session_mark, identity 0007) и D-37 (bootstrap_company ставит контекст до сохранения компании)",
  "remaining": [
   "A1-09 после решения №9 (сервер)",
   "A1-07b на сервере: pgBackRest/WAL-G, замер RTO на реальном объёме",
   "bootstrap_company под владельцем без SUPERUSER (RLS ledger_account) — для координатора"
  ],
- "tests": {
-  "pitr_drill 3 runs, 900 entries": "PITR_DRILL_OK runs=3; rpo_s 7.3/8.3/7.8; rto_s 4.5/4.4/4.6",
-  "pitr_drill bulk 494 MB": "PITR_DRILL_OK; rpo_s 6.7; rto_s 7.7",
-  "shellcheck": "ok",
-  "ruff": "All checks passed!"
- },
+ "tests": "identity+core обычный 190 passed 2 skipped; строгий 191 passed 1 skipped; tests/acceptance/test_d34_independent.py 5 passed; ruff ok; makemigrations no changes",
  "errors": []
 }

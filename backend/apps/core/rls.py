@@ -325,3 +325,40 @@ def rls_context(company_id, user_id=None, role=None):
                     if switch:
                         cur.execute("RESET ROLE")
                     _set(cur, prev_company, prev_user, prev_role)
+
+
+# R-93 (вариант 4): учётная запись процесса приложения не должна давать прав владельца схемы.
+PRIVILEGED_ROLES = ("fin_owner", "fin_migrate", "fin_maint", "pg_write_all_data")
+
+
+def process_privilege_problems(cur) -> list[str]:
+    """Проверка учётной записи соединения веб-процесса или Celery (session_user), а не только текущей роли.
+
+    Отказ, если учётная запись — суперпользователь, обходит RLS, может создавать роли или базы, является
+    членом роли владельца/миграций/обслуживания (тогда SET ROLE вернул бы права владельца) или владеет
+    объектами схемы. Вызывается командой check_db_security в контейнерах web и worker.
+    """
+    problems = []
+    cur.execute(
+        "SELECT session_user, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb "
+        "FROM pg_roles WHERE rolname = session_user"
+    )
+    user, is_super, bypass, createrole, createdb = cur.fetchone()
+    for flag, name in ((is_super, "SUPERUSER"), (bypass, "BYPASSRLS"), (createrole, "CREATEROLE"),
+                       (createdb, "CREATEDB")):
+        if flag:
+            problems.append(f"учётная запись процесса {user}: {name}")
+    for role in PRIVILEGED_ROLES:
+        cur.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %s)", [role])
+        if cur.fetchone()[0]:
+            cur.execute("SELECT pg_has_role(session_user, %s, 'MEMBER')", [role])
+            if cur.fetchone()[0]:
+                problems.append(f"учётная запись процесса {user}: член роли {role} (права владельца через SET ROLE)")
+    cur.execute(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND pg_has_role(session_user, c.relowner, 'MEMBER')"
+    )
+    owned = cur.fetchone()[0]
+    if owned:
+        problems.append(f"учётная запись процесса {user}: владеет объектами схемы ({owned})")
+    return problems

@@ -7,8 +7,21 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _from_file(name: str) -> str | None:
+    """Секрет Docker (`/run/secrets/...`): переменная NAME_FILE указывает на файл со значением."""
+    path = os.environ.get(name + "_FILE")
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
 def env(name: str, default: str | None = None) -> str:
-    value = os.environ.get(name, default)
+    value = os.environ.get(name)
+    if value is None:
+        value = _from_file(name)
+    if value is None:
+        value = default
     if value is None:
         raise ImproperlyConfigured(f"Не задана переменная окружения {name}")
     return value
@@ -66,7 +79,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("DB_NAME", "fin_dev"),
         "USER": env("DB_USER", "fin_owner"),
-        "PASSWORD": env("DB_PASSWORD", "devonly" if DEBUG else None),
+        "PASSWORD": env("DB_PASSWORD", "devonly" if DEBUG else ""),
         "HOST": env("DB_HOST", "127.0.0.1"),
         "PORT": env("DB_PORT", "5432"),
         "TEST": {"NAME": f"test_fin_{env('TEST_DB_SUFFIX', 'local')}"},
@@ -82,7 +95,61 @@ DB_APP_ROLE = env("DB_APP_ROLE", "fin_app")
 DB_APP_ROLE_LOGIN = env_bool("DB_APP_ROLE_LOGIN", not DEBUG)
 if not DEBUG and not DB_APP_ROLE_LOGIN:
     raise ImproperlyConfigured("DB_APP_ROLE_LOGIN нельзя отключить при DJANGO_DEBUG=0")
-if DB_APP_ROLE_LOGIN:
+
+# R-93 / STAGE 3: разделение полномочий процессов. FIN_PROCESS_ROLE определяет, какие учётные данные БД
+# получает процесс:
+#   web     — веб-приложение: только роль приложения (DB_APP_USER, обычно fin_app). Учётных данных владельца
+#             схемы и миграций у процесса НЕТ: при их наличии в окружении процесс не стартует.
+#   worker  — Celery: отдельная учётная запись (fin_worker), работающая с правами роли приложения
+#             (DB_APP_SET_ROLE=fin_app); владельца тоже нет.
+#   migrate — миграции: только владелец (fin_migrate с DB_SET_ROLE=fin_owner), без веб-трафика.
+#   maint   — служебные команды (сброс 2FA директора, ротация ключа): fin_maint, псевдоним default — с правами
+#             приложения, псевдоним owner — с правами владельца. Запускается администратором вручную.
+#   dev     — разработка и тесты (DJANGO_DEBUG=1): прежняя схема (соединение владельцем + SET ROLE fin_app).
+FIN_PROCESS_ROLE = env("FIN_PROCESS_ROLE", "dev" if DEBUG else "web")
+_PROCESS_ROLES = {"web", "worker", "migrate", "maint", "dev"}
+if FIN_PROCESS_ROLE not in _PROCESS_ROLES:
+    raise ImproperlyConfigured(f"FIN_PROCESS_ROLE должен быть одним из {sorted(_PROCESS_ROLES)}")
+if not DEBUG and FIN_PROCESS_ROLE == "dev":
+    raise ImproperlyConfigured("FIN_PROCESS_ROLE=dev допустим только при DJANGO_DEBUG=1")
+# Переменные, которых не должно быть в окружении веб-процесса и Celery (пароли владельца, миграций, суперпользователя).
+PRIVILEGED_DB_SECRETS = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD")
+
+
+def _set_role_options(role: str | None) -> dict:
+    # Роль задаётся при установке соединения: current_user = role, session_user = учётная запись процесса.
+    return {"OPTIONS": {"options": f"-c role={role}"}} if role else {}
+
+
+if FIN_PROCESS_ROLE in {"web", "worker"}:
+    leaked = [n for n in PRIVILEGED_DB_SECRETS if os.environ.get(n) or os.environ.get(n + "_FILE")]
+    if leaked:
+        raise ImproperlyConfigured(
+            f"FIN_PROCESS_ROLE={FIN_PROCESS_ROLE}: в окружении есть учётные данные владельца/миграций {leaked} — "
+            "процессу приложения они не выдаются (R-93)"
+        )
+    DATABASES["default"] = {
+        **DATABASES["default"],
+        "USER": env("DB_APP_USER", DB_APP_ROLE),
+        "PASSWORD": env("DB_APP_PASSWORD"),
+        **_set_role_options(os.environ.get("DB_APP_SET_ROLE")),
+    }
+elif FIN_PROCESS_ROLE in {"migrate", "maint"} and not DATABASES["default"]["PASSWORD"]:
+    raise ImproperlyConfigured(f"FIN_PROCESS_ROLE={FIN_PROCESS_ROLE}: не задан DB_PASSWORD (или DB_PASSWORD_FILE)")
+elif FIN_PROCESS_ROLE == "migrate":
+    DATABASES["default"] = {**DATABASES["default"], **_set_role_options(os.environ.get("DB_SET_ROLE"))}
+    DATABASES["owner"] = {**DATABASES["default"], "TEST": {"MIRROR": "default"}}
+elif FIN_PROCESS_ROLE == "maint":
+    owner = {**DATABASES["default"], **_set_role_options(os.environ.get("DB_SET_ROLE"))}
+    DATABASES["owner"] = {**owner, "TEST": {"MIRROR": "default"}}
+    DATABASES["default"] = {
+        **DATABASES["default"],
+        "USER": env("DB_APP_USER", env("DB_USER", DB_APP_ROLE)),
+        "PASSWORD": env("DB_APP_PASSWORD", env("DB_PASSWORD", "")),
+        **_set_role_options(os.environ.get("DB_APP_SET_ROLE", DB_APP_ROLE)),
+    }
+elif DB_APP_ROLE_LOGIN:
+    # dev с DB_APP_ROLE_LOGIN=1 (прежняя схема; только при DJANGO_DEBUG=1).
     DATABASES["owner"] = {**DATABASES["default"], "TEST": {"MIRROR": "default"}}
     DATABASES["default"] = {
         **DATABASES["default"],

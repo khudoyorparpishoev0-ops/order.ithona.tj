@@ -10,8 +10,17 @@ from django.conf import settings
 from django.db import connections
 
 
+class OwnerAccessForbidden(RuntimeError):
+    """Процесс приложения (web, worker) не имеет учётных данных владельца схемы (R-93)."""
+
+
 @contextmanager
 def owner_alias():
+    if getattr(settings, "FIN_PROCESS_ROLE", "dev") in {"web", "worker"}:
+        raise OwnerAccessForbidden(
+            "Права владельца схемы недоступны процессу приложения: запустите команду в служебном "
+            "контейнере maint (FIN_PROCESS_ROLE=maint)"
+        )
     if "owner" in connections.databases:
         yield "owner"
         return

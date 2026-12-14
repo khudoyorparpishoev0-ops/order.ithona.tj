@@ -78,7 +78,7 @@ echo "$out"
 grep -q OWNER_ALIAS_FORBIDDEN <<<"$out" || fail "owner_alias доступен веб-процессу"
 grep -q "fin_app fin_app staging" <<<"$out" || fail "веб-процесс: роль/метка окружения"
 ok "веб-процесс: owner_alias запрещён; session_user=fin_app; fin.env=staging"
-probe='import django; django.setup(); print("SETTINGS_LOADED")'
+probe='import django; django.setup(); print("SETTINGS_" + "LOADED")'   # маркер не совпадает с текстом кода в трассировке
 out=$("${C[@]}" run --rm --no-deps -T backend python -c "$probe" 2>&1 || true)
 grep -q SETTINGS_LOADED <<<"$out" || { echo "$out"; fail "контрольный запуск backend без лишних секретов не загрузил настройки"; }
 out=$("${C[@]}" run --rm --no-deps -T -e DB_MIGRATE_PASSWORD=x backend python -c "$probe" 2>&1 || true)

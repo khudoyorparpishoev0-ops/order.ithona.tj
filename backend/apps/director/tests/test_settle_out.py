@@ -125,3 +125,36 @@ def test_parallel_settlements_cannot_exceed_debt(env):
     failed = [r for r in results if isinstance(r, Exception)]
     assert len(failed) == 1 and failed[0].code == "exceeds_company_debt_to_director", results
     assert JournalEntry.unscoped.filter(company=env.company, operation_type="DIR_SETTLE_OUT").count() == 1
+
+
+def test_replay_after_debt_changed_returns_same_entry(env):
+    """D-53: settle 100 (ключ k) → личный расход 30 → повтор settle 100 (ключ k) — та же проводка, без 422."""
+    owe_director(env, "100.00")
+    k = key()
+    with as_user(env.ceo):
+        first = settle(env, "100.00", k)
+        services.register("personal_expense", {"money_account_id": env.acc.office.pk, "amount": D("30.00"),
+                                               "basis": "Личное"}, key())
+        again = settle(env, "100.00", k)
+    assert again.pk == first.pk
+    assert JournalEntry.unscoped.filter(company=env.company, operation_type="DIR_SETTLE_OUT").count() == 1
+    with as_user(env.ceo), pytest.raises(IdempotencyConflict):
+        settle(env, "99.00", k)  # другое тело с тем же ключом по-прежнему конфликт
+
+
+def test_settlement_limited_in_account_currency(env):
+    """Долг компании перед директором только в TJS: возврат с USD-счёта отклоняется, хотя в TJS-эквиваленте
+    сумма меньше долга (сальдо 2060 в USD ушло бы в минус)."""
+    from apps.treasury import fx
+    from apps.treasury.tests.conftest import fund
+    from conftest import TEST_TODAY
+
+    owe_director(env, "5000.00")
+    with as_user(env.ceo):
+        fx.record_rate(company_id=env.company.pk, actor_id=env.ceo.pk, currency="USD", rate=D("10.00"),
+                       rate_date=TEST_TODAY)
+    fund(env.ceo, env.acc.office_usd, "100.00", fx_rate=D("10.00"))
+    with as_user(env.ceo), pytest.raises(DomainError) as exc:
+        settle(env, "10.00", account=env.acc.office_usd)
+    assert exc.value.code == "exceeds_company_debt_to_director"
+    assert not JournalEntry.unscoped.filter(company=env.company, operation_type="DIR_SETTLE_OUT").exists()

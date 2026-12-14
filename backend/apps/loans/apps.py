@@ -12,3 +12,5 @@ class LoansConfig(AppConfig):
         from . import selectors
 
         ledger_hooks.register_reversal_guard(selectors.reversal_guard)
+        # WORKFLOWS §9.1: «Начислены проценты по займам» — предупреждение в чек-листе закрытия.
+        ledger_hooks.register_close_check(selectors.period_close_issues)

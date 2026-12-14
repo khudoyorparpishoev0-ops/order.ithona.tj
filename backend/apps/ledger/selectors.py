@@ -329,3 +329,10 @@ def account_lines(company_id, code, date_from: dt.date | None, date_to: dt.date 
         **{f: getattr(ln, f) for f in ANALYTIC_FIELDS},
     } for ln in page]
     return {"total": total, "debit": debit, "credit": credit, "net": sign * (debit - credit), "rows": rows}
+
+
+def entry_by_idempotency_key(company_id, idempotency_key):
+    """Проведённая проводка с этим ключом идемпотентности или None (только чтение; для повторов команд)."""
+    from .models import JournalEntry
+
+    return JournalEntry.unscoped.filter(company_id=company_id, idempotency_key=idempotency_key).first()

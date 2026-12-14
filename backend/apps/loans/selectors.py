@@ -81,3 +81,20 @@ def reversal_guard(entry):
     if (entry.source_type or "") == SOURCE:
         return "Проводки по займам корректировкой пока не сторнируются"
     return None
+
+
+def period_close_issues(company_id, period_type, start_date, end_date) -> list:
+    """WORKFLOWS §9.1 «Начислены проценты по займам» — месяц/год, предупреждение (не блокирует).
+    Займ с процентами (SIMPLE/FIXED), полученный до конца периода, с непогашенным телом и начислением
+    процентов не по конец периода. Сам расчёт не выполняется — только показ."""
+    from apps.ledger.periods import CloseIssue
+
+    if period_type == "DAY":
+        return []
+    loans = [loan for loan in Loan.unscoped.filter(company_id=company_id, interest_method__in=("SIMPLE", "FIXED"),
+                                                   drawn_total__gt=0, issued_at__lte=end_date)
+             if loan.drawn_total > loan.principal_repaid and (loan.accrued_to is None or loan.accrued_to < end_date)]
+    if not loans:
+        return []
+    return [CloseIssue("loan_interest_not_accrued", "По займам не начислены проценты по конец периода",
+                       len(loans), False, tuple(str(loan.pk) for loan in loans[:50]))]

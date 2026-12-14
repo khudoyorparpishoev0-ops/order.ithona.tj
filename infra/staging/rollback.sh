@@ -7,8 +7,8 @@
 # Финансовые операции, проведённые после обновления, при варианте 2 теряются из рабочей базы
 # (остаются в сохранённой fin_staging_pre_*) — это решение принимает директор.
 source "$(dirname "$0")/common.sh"; require_staging_env
-PREV="$(cat /var/lib/itfin-staging/previous_sha 2>/dev/null)" || die "нет previous_sha — откатывать не к чему"
-CUR="$(cat /var/lib/itfin-staging/installed_sha)"
+PREV="$(cat $FIN_STATE_DIR/previous_sha 2>/dev/null)" || die "нет previous_sha — откатывать не к чему"
+CUR="$(cat $FIN_STATE_DIR/installed_sha)"
 log "откат $CUR → $PREV"
 plan=$(git -C "$REPO_DIR" diff --name-only --diff-filter=A "$PREV" "$CUR" -- 'backend/apps/*/migrations/*.py')
 if [ -z "$plan" ]; then log "новых миграций нет: откат только кода"; mode=code
@@ -30,7 +30,7 @@ case "$mode" in
       "${COMPOSE[@]}" run --rm migrate python manage.py migrate "$app" "$target" --database owner --noinput
     done ;;
   restore)
-    b="$(tail -1 /var/lib/itfin-staging/update.log | sed -n 's/.*backup=//p')"
+    b="$(tail -1 $FIN_STATE_DIR/update.log | sed -n 's/.*backup=//p')"
     [ -n "$b" ] || die "в update.log нет копии, снятой перед обновлением"
     bash "$STAGING_DIR/restore.sh" "$b" --swap ;;
 esac
@@ -38,5 +38,5 @@ git -C "$REPO_DIR" checkout --quiet --detach "$PREV"
 "${COMPOSE[@]}" build
 "${COMPOSE[@]}" up -d
 bash "$STAGING_DIR/healthcheck.sh"
-echo "$PREV" > /var/lib/itfin-staging/installed_sha
+echo "$PREV" > $FIN_STATE_DIR/installed_sha
 log "ROLLBACK_OK $PREV (режим $mode)"

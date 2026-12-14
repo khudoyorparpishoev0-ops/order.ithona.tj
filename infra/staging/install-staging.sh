@@ -15,6 +15,6 @@ git -C "$REPO_DIR" diff --quiet && git -C "$REPO_DIR" diff --cached --quiet || d
 "${COMPOSE[@]}" run --rm migrate
 "${COMPOSE[@]}" up -d
 bash "$STAGING_DIR/healthcheck.sh"
-mkdir -p /var/lib/itfin-staging && echo "$SHA" > /var/lib/itfin-staging/installed_sha
+mkdir -p "$FIN_STATE_DIR" && echo "$SHA" > $FIN_STATE_DIR/installed_sha
 log "INSTALL_OK $SHA"
 log "Далее: создать тестовую компанию и директора — раздел 11 инструкции (maint bootstrap_company)."

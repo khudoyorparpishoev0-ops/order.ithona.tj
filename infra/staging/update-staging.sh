@@ -14,7 +14,7 @@ git -C "$REPO_DIR" fetch --quiet origin
 git -C "$REPO_DIR" cat-file -e "$SHA^{commit}" || die "коммит $SHA не найден"
 git -C "$REPO_DIR" merge-base --is-ancestor "$SHA" "$BR" || die "$SHA не входит в $BR"
 git -C "$REPO_DIR" diff --quiet || die "незакоммиченные изменения в рабочей копии"
-CUR="$(cat /var/lib/itfin-staging/installed_sha 2>/dev/null || git -C "$REPO_DIR" rev-parse HEAD)"
+CUR="$(cat $FIN_STATE_DIR/installed_sha 2>/dev/null || git -C "$REPO_DIR" rev-parse HEAD)"
 log "текущая версия: $CUR → новая: $SHA"
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   repo="$(git -C "$REPO_DIR" remote get-url origin | sed -E 's#.*github.com[:/]##; s#\.git$##')"
@@ -35,7 +35,7 @@ done < /tmp/itfin-new-migrations.txt
 [ "$irrev" = 0 ] || confirm IRREVERSIBLE "Есть миграции без обратной операции: откат только восстановлением копии"
 bash "$STAGING_DIR/backup.sh" ${FIN_BACKUP_TARGET:+--export} | tail -1 | tee /tmp/itfin-pre-update-backup.txt
 grep -q BACKUP_OK /tmp/itfin-pre-update-backup.txt || die "копия перед обновлением не создана — обновление остановлено"
-FP=/var/lib/itfin-staging/fingerprint-before-$SHA.json
+FP=$FIN_STATE_DIR/fingerprint-before-$SHA.json
 "${COMPOSE[@]}" run --rm -T migrate python manage.py db_fingerprint > "$FP" || die "не снят отпечаток главной книги до обновления"
 git -C "$REPO_DIR" checkout --quiet --detach "$SHA"
 "${COMPOSE[@]}" build
@@ -49,6 +49,6 @@ else
   log "ОТПЕЧАТОК ИЗМЕНИЛСЯ: допустимо только если новые миграции намеренно меняют данные (проверьте список выше)"
   confirm FINGERPRINT_REVIEWED "Изменения отпечатка просмотрены и объяснены миграциями; иначе — rollback.sh"
 fi
-echo "$CUR" > /var/lib/itfin-staging/previous_sha; echo "$SHA" > /var/lib/itfin-staging/installed_sha
-printf '%s %s -> %s backup=%s\n' "$(date -u +%FT%TZ)" "$CUR" "$SHA" "$(cut -d' ' -f2 /tmp/itfin-pre-update-backup.txt)" >> /var/lib/itfin-staging/update.log
+echo "$CUR" > $FIN_STATE_DIR/previous_sha; echo "$SHA" > $FIN_STATE_DIR/installed_sha
+printf '%s %s -> %s backup=%s\n' "$(date -u +%FT%TZ)" "$CUR" "$SHA" "$(cut -d' ' -f2 /tmp/itfin-pre-update-backup.txt)" >> $FIN_STATE_DIR/update.log
 log "UPDATE_OK $SHA"

@@ -12,13 +12,16 @@ rnd() { openssl rand -hex 24; }
 # 1. Одноразовые секреты и сертификат (в Git не попадают: .gitignore).
 PG_PW=$(rnd); APP_PW=$(rnd)
 MFA_KEY=$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')
-cat > .env.prod <<ENV
+cat > .env.prod.owner <<ENV
 POSTGRES_PASSWORD=$PG_PW
 DB_PASSWORD=$PG_PW
-FIN_APP_PASSWORD=$APP_PW
-DB_APP_PASSWORD=$APP_PW
-DB_NAME=fin
 DB_USER=fin_owner
+FIN_APP_PASSWORD=$APP_PW
+ENV
+cat > .env.prod <<ENV
+DB_APP_PASSWORD=$APP_PW
+FIN_ENV=production
+DB_NAME=fin_production
 DJANGO_SECRET_KEY=$(rnd)
 MFA_ENCRYPTION_KEY=$MFA_KEY
 DJANGO_ALLOWED_HOSTS=localhost,backend,127.0.0.1
@@ -26,7 +29,7 @@ PLATFORM_URL=https://localhost
 MINIO_ROOT_USER=ci
 MINIO_ROOT_PASSWORD=$(rnd)
 ENV
-chmod 600 .env.prod
+chmod 600 .env.prod .env.prod.owner
 mkdir -p ci-tls ci-backups
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -keyout ci-tls/privkey.pem -out ci-tls/fullchain.pem 2>/dev/null
@@ -54,8 +57,8 @@ start_and_check() {
   for s in postgres redis backend; do wait_healthy "$s" 240 || fail "healthy $s"; done
   ok "healthy postgres redis backend"
   [[ "$(docker inspect -f '{{.State.ExitCode}}' "$("${C[@]}" ps -aq migrate)")" == 0 ]] || fail "migrate exit"
-  out=$("${C[@]}" logs migrate); grep -q DB_SECURITY_OK <<<"$out" || fail "check_db_security"
-  ok "migrate + check_db_security (DB_SECURITY_OK)"
+  out=$("${C[@]}" logs backend); grep -q DB_SECURITY_OK <<<"$out" || fail "check_db_security"
+  ok "migrate + check_db_security при старте backend (DB_SECURITY_OK)"
   wait_url https://localhost/healthz 120 || fail "nginx→backend /healthz"
   [[ "$(curl -sk https://localhost/healthz)" == '{"status": "ok"}' || "$(curl -sk https://localhost/healthz)" == '{"status":"ok"}' ]] \
     || fail "healthz body"
@@ -80,12 +83,17 @@ code=$(head -c 23000000 /dev/zero | curl -sk -o /dev/null -w '%{http_code}' -X P
 ok "nginx: тело больше 21 МБ отклонено (413) до backend"
 
 # 5. Роль приложения в работающей БД.
-q() { "${C[@]}" exec -T postgres psql -U fin_owner -d fin -tAc "$1"; }
+q() { "${C[@]}" exec -T postgres psql -U fin_owner -d fin_production -tAc "$1"; }
 [[ "$(q "select rolsuper::text||rolbypassrls::text from pg_roles where rolname='fin_app'")" == falsefalse ]] || fail "fin_app attrs"
 ok "fin_app: NOSUPERUSER NOBYPASSRLS"
 out=$("${C[@]}" exec -T backend python manage.py check_db_security); grep -q DB_SECURITY_OK <<<"$out" \
   || fail "check_db_security backend"
 ok "backend соединён ролью без обхода RLS"
+out=$("${C[@]}" exec -T backend env); grep -qF "$PG_PW" <<<"$out" && fail "пароль владельца в окружении backend"
+grep -qE '^(DB_PASSWORD|POSTGRES_PASSWORD)=' <<<"$out" && fail "переменная пароля владельца в backend"
+ok "R-93: у backend нет пароля владельца БД"
+[[ "$(q "select current_setting('fin.env', true)")" == production ]] || fail "метка fin.env"
+ok "FIN_ENV=production, база fin_production помечена fin.env=production"
 
 # 6. Очереди: worker отвечает, beat запущен.
 # Вывод сохраняется в переменную: при `set -o pipefail` конструкция `cmd | grep -q` даёт ложный отказ
@@ -101,7 +109,7 @@ out=$("${C[@]}" logs beat); grep -qi "beat: Starting" <<<"$out" || fail "celery 
 ok "celery worker pong, beat запущен"
 
 # 7. Вымышленная компания; вывод (временный пароль) в журнал CI не печатается.
-"${C[@]}" run --rm -T -e DB_APP_USER=fin_owner -e DB_APP_PASSWORD="$PG_PW" migrate \
+"${C[@]}" run --rm -T migrate \
   python manage.py bootstrap_company --name "Учебная компания CI" --ceo-email ceo@example.invalid >/dev/null \
   || fail "bootstrap_company"
 before=$(q "select count(*) from core_company")
@@ -148,5 +156,5 @@ done
 ok "секретов в образах нет (history, env, файловая система /app)"
 
 "${C[@]}" down -v >/dev/null
-rm -rf .env.prod ci-tls ci-backups
+rm -rf .env.prod .env.prod.owner ci-tls ci-backups
 echo "CONTAINERS_SMOKE_OK"

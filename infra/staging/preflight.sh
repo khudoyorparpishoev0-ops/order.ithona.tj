@@ -23,7 +23,7 @@ case "$rot" in 0) ok "тип диска: SSD/NVMe ($base)";; 1) warn "тип д�
 . /etc/os-release 2>/dev/null || true
 if [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = "24.04" ]; then ok "ОС: $PRETTY_NAME"; else warn "ОС: ${PRETTY_NAME:-неизвестно} (проверено на Ubuntu 24.04 LTS)"; fi
 ip -brief link 2>/dev/null | awk '$1!="lo"{print "OK   сеть: "$1" "$2}' || warn "нет утилиты ip"
-for i in $(ls /sys/class/net 2>/dev/null | grep -v '^lo$'); do
+for path in /sys/class/net/*; do i="${path##*/}"; [ "$i" = lo ] && continue; [ -e "$path" ] || continue
   sp=$(cat "/sys/class/net/$i/speed" 2>/dev/null || echo "?"); [ "$sp" = "?" ] || { [ "$sp" -ge 1000 ] && ok "скорость $i: ${sp} Мбит/с" || warn "скорость $i: ${sp} Мбит/с < 1000"; }
 done
 if getent hosts github.com >/dev/null; then ok "DNS: разрешает имена"; else bad "DNS: имена не разрешаются"; fi

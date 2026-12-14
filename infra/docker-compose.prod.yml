@@ -1,7 +1,11 @@
 # Production-контур IT-HONA FINANCE (для сервера компании). Промышленный запуск — только с разрешения
 # генерального директора. В среде разработки Docker-демона нет: файл НЕ проверен запуском; проверен
 # статически (разбор YAML и сверка ссылок, см. DEPLOYMENT_GUIDE «Проверки без Docker»).
-# Секреты (.env.prod, сертификаты TLS, ключ age для копий) лежат на сервере и в Git не попадают.
+# Секреты (.env.prod, .env.prod.owner, сертификаты TLS, ключ age для копий) лежат на сервере и в Git не попадают.
+# R-93: пароли владельца БД (.env.prod.owner) получают только postgres и migrate; backend/worker/beat —
+# только .env.prod (роль fin_app) и при наличии привилегированного пароля не стартуют (FIN_PROCESS_ROLE).
+# Полное разделение ролей (fin_migrate/fin_worker/fin_maint/fin_backup, docker secrets, метка окружения) —
+# в docker-compose.staging.yml; перенос в production — после разрешения директора на промышленный контур.
 x-hardening: &hardening
   read_only: true
   tmpfs: ["/tmp"]
@@ -13,16 +17,17 @@ x-hardening: &hardening
 services:
   postgres:
     image: postgres:16
-    env_file: ./.env.prod            # POSTGRES_PASSWORD, FIN_APP_PASSWORD
+    env_file: [./.env.prod.owner]    # POSTGRES_PASSWORD, FIN_APP_PASSWORD
     environment:
       POSTGRES_USER: fin_owner
-      POSTGRES_DB: fin
+      POSTGRES_DB: fin_production     # FIN_ENV=production требует имя fin_production
+      FIN_ENV: production
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
       - ./db/20-app-password.sh:/docker-entrypoint-initdb.d/20-app-password.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fin_owner -d fin"]
+      test: ["CMD-SHELL", "pg_isready -U fin_owner -d fin_production"]
       interval: 10s
       retries: 10
     networks: [internal]             # наружу порт БД не публикуется
@@ -53,10 +58,10 @@ services:
   migrate:
     image: itfin-backend:local
     build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
-    env_file: ./.env.prod
-    environment: {DJANGO_DEBUG: "0", DB_HOST: postgres, DB_APP_ROLE_LOGIN: "1"}
-    # Миграции — ролью-владельцем; затем проверка, что приложение соединено ролью без обхода RLS.
-    command: ["sh", "-c", "python manage.py migrate --database owner && python manage.py check_db_security"]
+    env_file: [./.env.prod, ./.env.prod.owner]
+    environment: {FIN_ENV: production, DJANGO_DEBUG: "0", DB_HOST: postgres, FIN_PROCESS_ROLE: migrate}
+    # Миграции — ролью-владельцем (единственный процесс, кроме postgres, с его паролем).
+    command: ["python", "manage.py", "migrate", "--database", "owner"]
     depends_on:
       postgres: {condition: service_healthy}
     networks: [internal]
@@ -68,9 +73,10 @@ services:
     <<: *hardening
     env_file: ./.env.prod
     environment: &backend_env
+      FIN_ENV: production            # единая переменная окружения; защита от подключения к чужой базе
       DJANGO_DEBUG: "0"
       DB_HOST: postgres
-      DB_APP_ROLE_LOGIN: "1"         # соединение ролью fin_app: без SUPERUSER и BYPASSRLS
+      FIN_PROCESS_ROLE: web          # только роль fin_app (без SUPERUSER и BYPASSRLS); пароль владельца — отказ старта
       REDIS_URL: redis://redis:6379/0
       TRUSTED_PROXY_COUNT: "1"
       DJANGO_SECURE_SSL_REDIRECT: "0" # HTTP→HTTPS делает nginx; порт backend наружу не публикуется
@@ -81,8 +87,7 @@ services:
       DOCUMENTS_SCAN_FAIL_CLOSED: "1"
       BACKUP_DIR: /backups           # каталог копий infra/backup/backup.sh (только чтение)
       NOTIFY_TELEGRAM_ENABLED: "0"
-    command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3",
-              "--timeout", "60", "--access-logfile", "-"]
+    command: ["sh", "-c", "python manage.py check_db_security && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60 --access-logfile -"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -91,11 +96,13 @@ services:
 
   worker:
     <<: *backend
-    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]
+    environment: {<<: *backend_env, FIN_PROCESS_ROLE: worker}
+    command: ["sh", "-c", "python manage.py check_db_security && exec celery -A config worker -l info --concurrency 2"]
     healthcheck: {disable: true}
 
   beat:
     <<: *backend
+    environment: {<<: *backend_env, FIN_PROCESS_ROLE: worker}
     # Единственный экземпляр планировщика (расписание собирается из apps/*/schedule.py).
     command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
     healthcheck: {disable: true}

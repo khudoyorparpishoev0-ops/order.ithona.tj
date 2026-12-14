@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Переменные (REPO_DIR, COMPOSE …) используются подключающими скриптами.
+# shellcheck disable=SC2034
 # Общие функции скриптов STAGING. Подключается через `source`. Ничего не меняет сам по себе.
 set -euo pipefail
 STAGING_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -6,10 +8,12 @@ INFRA_DIR="$(cd "$STAGING_DIR/.." && pwd)"
 REPO_DIR="$(cd "$INFRA_DIR/.." && pwd)"
 # Настройки сервера (не секреты): STAGING_HOSTNAME, STAGING_BIND_ADDR, FIN_SECRETS_DIR, FIN_TLS_DIR.
 ENV_FILE="${FIN_STAGING_ENV:-/etc/itfin-staging/staging.env}"
+# shellcheck source=/dev/null
 if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
 : "${FIN_SECRETS_DIR:=/etc/itfin-staging/secrets}"
 : "${FIN_TLS_DIR:=/etc/itfin-staging/tls}"
-export FIN_SECRETS_DIR FIN_TLS_DIR
+: "${FIN_STATE_DIR:=/var/lib/itfin-staging}"   # установленная версия, журнал обновлений, отпечатки
+export FIN_SECRETS_DIR FIN_TLS_DIR FIN_STATE_DIR
 COMPOSE=(docker compose -p itfin-staging -f "$INFRA_DIR/docker-compose.staging.yml")
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "ОШИБКА: $*" >&2; exit 1; }

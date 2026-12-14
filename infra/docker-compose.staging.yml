@@ -30,7 +30,6 @@ x-app-env: &app_env
   DJANGO_DEBUG: "0"
   DB_HOST: postgres
   DB_NAME: fin_staging
-  DB_APP_ROLE_LOGIN: "1"
   DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
   MFA_ENCRYPTION_KEY_FILE: /run/secrets/mfa_encryption_key
   REDIS_URL_FILE: /run/secrets/redis_url

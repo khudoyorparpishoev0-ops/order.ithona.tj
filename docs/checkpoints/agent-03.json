@@ -2,7 +2,7 @@
   "agent": "AGENT-03",
   "branch": "agent/03-business-finance",
   "updated": "2026-12-15",
-  "last_completed": "DIR_SETTLE_OUT; seed_demo; сценарии и протокол приёмки сотрудников; шаблоны импорта (предложение); реестр решений STAGE 3",
+  "last_completed": "STAGE 3: DIR_SETTLE_OUT, seed_demo, сценарии/протокол, шаблоны импорта, реестр решений; замечания AGENT-05 F-SD1 (белый список FIN_ENV), F-SD2 (ENG-01, бюджет через сервис), D-20 в реестр",
   "current_task": "STAGE 3 §21/§31/§34/§40/§42 — выполнено",
   "changed_paths": [
     "backend/apps/accountable/",
@@ -30,17 +30,7 @@
     "tests/acceptance/test_receivables_flow.py",
     "tests/security/rbac_matrix.py (director/*)"
   ],
-  "tests": {
-    "settle_out normal": "7 passed",
-    "settle_out strict": "7 passed",
-    "seed_demo normal": "3 passed",
-    "seed_demo strict": "3 passed",
-    "director+requests normal -n2": "122 passed",
-    "director+requests strict -n2": "122 passed",
-    "rbac -k director": "65 passed",
-    "ruff": "All checks passed!",
-    "makemigrations": "No changes detected"
-  },
+  "tests": "test_seed_demo 20 passed (normal/strict); director+projects -n2 98 passed (normal/strict); ruff своих модулей OK; makemigrations --check: No changes",
   "interfaces": [
     "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
     "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
@@ -62,7 +52,7 @@
     "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
     "payroll: удержание в счёт подотчёта (нет решения директора)"
   ],
-  "next_action": "ждать вердикта независимой приёмки",
+  "next_action": "Ждать повторной проверки F-SD1/F-SD2 AGENT-05; AGENT-01 задаёт FIN_ENV в шаблонах staging/prod",
   "last_completed_task": "A3-06 payroll",
   "remaining_tasks": [
     "payroll: импорт табеля Excel",

@@ -16,7 +16,7 @@ from django.db import transaction
 
 DEMO_COMPANY = "ООО «Демо-Альфа» (синтетические данные)"
 DEMO_OTHER_COMPANY = "ООО «Демо-Бета» (синтетические данные, проверка изоляции)"
-FORBIDDEN_ENVS = {"production", "prod"}
+ALLOWED_ENVS = {"development", "staging"}  # белый список (F-SD1)
 
 # Вымышленные сотрудники: роль → (ключ, ФИО)
 STAFF = [
@@ -35,13 +35,19 @@ class SeedRefused(Exception):
 
 
 def current_env() -> str:
-    return (os.environ.get("FIN_ENV") or "development").strip().lower()
+    return (os.environ.get("FIN_ENV") or "").strip().lower()
 
 
 def check_env():
+    """Только явный FIN_ENV=development|staging; при DEBUG=False — только staging. Иначе отказ."""
+    from django.conf import settings
+
     env = current_env()
-    if env in FORBIDDEN_ENVS:
-        raise SeedRefused(f"FIN_ENV={env}: синтетические данные в PRODUCTION не загружаются")
+    if env not in ALLOWED_ENVS:
+        raise SeedRefused(f"FIN_ENV={env or '<не задан>'}: разрешено только development или staging; "
+                          "синтетические данные в PRODUCTION не загружаются")
+    if not settings.DEBUG and env != "staging":
+        raise SeedRefused(f"FIN_ENV={env} при DEBUG=False: разрешён только staging")
     return env
 
 
@@ -139,7 +145,7 @@ def _seed_main(company, u):
     from apps.counterparties.models import Customer, Supplier
     from apps.expenses.models import ExpenseCategory
     from apps.expenses.services import seed_defaults
-    from apps.projects.models import Budget, BudgetLine, Contract, Project
+    from apps.projects.models import Contract, Project
     from apps.receivables import services as receivables
 
     ceo, accountant, cashier = u["ceo"], u["accountant"], u["cashier"]
@@ -159,12 +165,15 @@ def _seed_main(company, u):
                                              "customer": customer})
     contract, _ = Contract.unscoped.get_or_create(company=company, project=project, number="Д-ДЕМО-1",
                                                   defaults={"amount": D("200000.00")})
-    budget, created = Budget.unscoped.get_or_create(company=company, project=project, version=1,
-                                                    defaults={"status": "APPROVED", "warn_threshold_pct": 80})
-    if created:
-        for item, amount in {"MATERIALS": "60000.00", "EQUIPMENT": "30000.00", "LABOR": "20000.00",
-                             "TRANSPORT": "5000.00"}.items():
-            BudgetLine.unscoped.create(company=company, budget=budget, budget_item=item, amount=D(amount))
+    # Бюджет — через сервисы проектов (CEO, аудит budget.created / утверждения), идемпотентно (F-SD2)
+    from apps.projects import services as project_services
+    with _ctx(ceo):
+        lines = [{"budget_item": item, "amount": D(amount)} for item, amount in
+                 {"MATERIALS": "60000.00", "EQUIPMENT": "30000.00", "LABOR": "20000.00",
+                  "TRANSPORT": "5000.00"}.items()]
+        budget, _ = project_services.create_budget(project, lines, warn_threshold_pct=80,
+                                                   idempotency_key=_k(company, "budget-1"))
+        project_services.approve_budget(budget.pk)
     cat = {c.code: c for c in ExpenseCategory.unscoped.filter(company=company)}
 
     # Поступление заказчика (аванс) — наличными директору (1005), затем приёмка части работ (выручка 4010)

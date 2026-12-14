@@ -67,7 +67,7 @@ def test_seed_refuses_in_production(monkeypatch):
 
 def test_seed_companies_are_isolated(monkeypatch):
     """Вторая компания не видит данных первой под ролью приложения (RLS)."""
-    monkeypatch.setenv("FIN_ENV", "development")
+    monkeypatch.setenv("FIN_ENV", "staging")
     _run()
     main, other, *_ = _snapshot()
     from apps.core.context import company_context
@@ -77,3 +77,52 @@ def test_seed_companies_are_isolated(monkeypatch):
     with company_context(other.pk, beta_ceo.pk, "CEO"):
         assert not JournalEntry.objects.filter(company=main).exists()
         assert JournalEntry.objects.count() == 1
+
+
+@pytest.mark.parametrize("env,debug", [
+    (None, True), ("", True), ("production", True), ("prod", True), ("prd", True), ("live", True),
+    ("PRODUCTION ", True), ("test", True), ("development", False), (None, False), ("prd", False),
+])
+def test_check_env_refuses_outside_allow_list(monkeypatch, settings, env, debug):
+    """F-SD1: белый список — только явный development/staging; при DEBUG=False только staging."""
+    settings.DEBUG = debug
+    if env is None:
+        monkeypatch.delenv("FIN_ENV", raising=False)
+    else:
+        monkeypatch.setenv("FIN_ENV", env)
+    with pytest.raises(demo_seed.SeedRefused):
+        demo_seed.check_env()
+
+
+@pytest.mark.parametrize("env,debug", [("development", True), ("staging", True), ("staging", False),
+                                       (" Staging ", False)])
+def test_check_env_allows(monkeypatch, settings, env, debug):
+    settings.DEBUG = debug
+    monkeypatch.setenv("FIN_ENV", env)
+    assert demo_seed.check_env() == env.strip().lower()
+
+
+def test_seed_refused_without_fin_env_creates_nothing(monkeypatch, settings):
+    settings.DEBUG = False
+    monkeypatch.delenv("FIN_ENV", raising=False)
+    with pytest.raises(CommandError, match="не задан"):
+        _run()
+    from apps.core.models import Company
+    with as_owner():
+        assert not Company.objects.filter(name=demo_seed.DEMO_COMPANY).exists()
+
+
+def test_demo_budget_approved_via_service_with_audit(monkeypatch):
+    """F-SD2: бюджет демо-проекта утверждён сервисом (аудит), повтор не создаёт новых версий."""
+    monkeypatch.setenv("FIN_ENV", "staging")
+    _run()
+    _run()
+    from apps.audit.models import AuditEvent
+    from apps.projects.models import Budget
+    with as_owner():
+        main = _snapshot()[0]
+        budgets = list(Budget.unscoped.filter(company=main))
+        assert [(b.version, b.status) for b in budgets] == [(1, "APPROVED")]
+        actions = list(AuditEvent.objects.filter(company=main, object_id=str(budgets[0].pk))
+                       .values_list("action", flat=True))
+        assert "budget.created" in actions and "budget.approved" in actions, actions

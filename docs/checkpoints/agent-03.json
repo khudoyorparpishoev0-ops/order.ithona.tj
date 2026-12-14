@@ -1,9 +1,9 @@
 {
   "agent": "AGENT-03",
   "branch": "agent/03-business-finance",
-  "updated": "2026-12-13",
-  "last_completed": "A3-09: займы собственника, зарплата директора, оплата директором поставщику; реестр решений (№19, №103); PILOT_SCENARIOS.md",
-  "current_task": "STAGE 2 COMPLETION §6/§14/§15 завершено",
+  "updated": "2026-12-15",
+  "last_completed": "DIR_SETTLE_OUT; seed_demo; сценарии и протокол приёмки сотрудников; шаблоны импорта (предложение); реестр решений STAGE 3",
+  "current_task": "STAGE 3 §21/§31/§34/§40/§42 — выполнено",
   "changed_paths": [
     "backend/apps/accountable/",
     "backend/apps/counterparties/tests/",
@@ -31,13 +31,15 @@
     "tests/security/rbac_matrix.py (director/*)"
   ],
   "tests": {
-    "apps/director normal (a03)": "16 passed in 83.43s",
-    "apps/director strict TEST_AS_APP_ROLE=2 (a03s)": "16 passed in 53.13s",
-    "tests/security/test_rbac_matrix.py -k 'director or every_route or stale'": "32 passed",
-    "ruff apps/director": "All checks passed!",
-    "makemigrations --check": "No changes detected",
-    "A5-03 mutation baseline": "55 passed",
-    "M1b/M2/M3": "4 failed / 8 failed / 4 failed (пойманы)"
+    "settle_out normal": "7 passed",
+    "settle_out strict": "7 passed",
+    "seed_demo normal": "3 passed",
+    "seed_demo strict": "3 passed",
+    "director+requests normal -n2": "122 passed",
+    "director+requests strict -n2": "122 passed",
+    "rbac -k director": "65 passed",
+    "ruff": "All checks passed!",
+    "makemigrations": "No changes detected"
   },
   "interfaces": [
     "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
@@ -60,7 +62,7 @@
     "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
     "payroll: удержание в счёт подотчёта (нет решения директора)"
   ],
-  "next_action": "ждать вердикт AGENT-05 по A3-09 и решение №103",
+  "next_action": "ждать вердикта независимой приёмки",
   "last_completed_task": "A3-06 payroll",
   "remaining_tasks": [
     "payroll: импорт табеля Excel",
@@ -73,25 +75,24 @@
   "test_results": "projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent",
   "updated_at": "2026-12-12",
   "remaining": [
-    "№103 — привязка оплаты директора к заявке (ждёт директора)",
-    "A3-09: DIR_SETTLE_OUT (компания вернула директору) — не реализован, матрица утверждена",
-    "независимая проверка A3-09 AGENT-05"
+    "№103 (ждёт директора)",
+    "независимая приёмка DIR_SETTLE_OUT и seed_demo (AGENT-05 / AGENT-02)"
   ],
   "worktree": "/home/user/wt/a03",
   "changed_files": [
     "backend/apps/director/services.py",
-    "backend/apps/director/selectors.py",
-    "backend/apps/director/api/views.py",
     "backend/apps/director/api/urls.py",
-    "backend/apps/payroll/selectors.py",
-    "backend/apps/expenses/selectors.py",
-    "backend/apps/director/tests/test_director_more.py",
-    "backend/apps/director/tests/test_director_concurrency.py",
+    "backend/apps/director/tests/test_settle_out.py",
+    "backend/apps/requests/demo_seed.py",
+    "backend/apps/requests/management/commands/seed_demo.py",
+    "backend/apps/requests/tests/test_seed_demo.py",
     "tests/security/rbac_matrix.py",
     "docs/API_SPECIFICATION.md",
-    "docs/OPEN_QUESTIONS.md",
-    "docs/DIRECTOR_DECISIONS_REGISTER.md",
-    "docs/PILOT_SCENARIOS.md"
+    "docs/STAFF_ACCEPTANCE_SCENARIOS.md",
+    "docs/STAFF_ACCEPTANCE_PROTOCOL.md",
+    "docs/import_templates/*.csv",
+    "docs/IMPORT_GUIDE.md",
+    "docs/DIRECTOR_DECISIONS_REGISTER.md"
   ],
   "errors": [],
   "dependencies": [

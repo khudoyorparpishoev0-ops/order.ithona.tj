@@ -622,3 +622,45 @@ NO_SECTION. Исправлено без ослабления: доступ «в�
 - плюс тест: после `migrate` фактические привилегии `fin_app` совпадают с реестром (проверка `has_table_privilege` после `post_migrate`, а не после миграции).
 
 Почему тесты AGENT-01 этого не видят: проверки привилегий нужно выполнять в базе, прошедшей `post_migrate` (pytest `--create-db`). Мои `test_d48_app_role_cannot_erase_ended_session_or_registry[…DELETE…/…UPDATE…]`, `test_d48_registry_not_writable_by_public` и `test_d48_full_chain_cannot_revive_ended_session` падают в обоих режимах. Xfail не добавлялся.
+
+## 12. Повторная проверка D-49 и закрытие D-46/D-48/D-49 (14.12.2026, AGENT-05, интеграция `62030fc`)
+
+**Сценарии `migrate`** на отдельной базе `fin_e2e_a05p`, после каждого шага проверялись фактические права `fin_app` через `has_table_privilege`, база затем удалена:
+
+| Шаг | Результат |
+|---|---|
+| migrate с нуля | ограничения на месте |
+| повторный migrate (пустой план) | ограничения на месте |
+| откат `identity` до 0010 | реестр удалён — ожидаемо; DELETE на сессии у `fin_app` не появился |
+| частичный `migrate identity` вперёд | ограничения на месте |
+| частичный `migrate importer` | ограничения на месте |
+| `importer zero` → вперёд | ограничения на месте |
+
+Во всех сценариях у `fin_app` нет:
+- DELETE на `identity_user_session`;
+- UPDATE и DELETE на `identity_ended_session_key`;
+- INSERT, UPDATE и DELETE на `core_company` и `core_currency`;
+- TRUNCATE ни на одной таблице.
+
+Триггеры сессии после всех шагов на месте: `user_session_time_bound` (D-44/D-46), `user_session_key_not_ended` и `user_session_register_end` (D-48), `identity_user_session_foreign_credentials_guard`.
+
+**Полнота `APP_TABLE_PRIVILEGE_LIMITS`.** Замысел D-46/D-48 — завершённая сессия не возвращается ни одним путём. Для этого достаточно трёх мер, и все три есть:
+- запрет удаления сессии;
+- реестр, доступный роли приложения только на чтение и добавление;
+- триггеры обрезки времени, окончательности завершения и неповторяемости ключа.
+
+UPDATE на сессии нужен продукту (касание), его ограничивает триггер.
+
+**Мутация:** без строки `identity_user_session` в списке тесты падают (2 failed), значит, они список стерегут.
+
+**Правка `test_foreign_credentials_guard.py` (AGENT-01) — не ослабление.** Удаление чужой сессии по-прежнему отклоняется. Теперь отказ даёт отсутствие права DELETE, раньше — триггер. Это строже: удаление невозможно для любой роли приложения, в том числе для своей сессии.
+
+**Тесты** на новой базе (`--create-db`), в обычном и строгом режимах, по 44 passed:
+- `tests/security/test_d42_independent.py`, `test_isolation_independent.py` — 22 моих теста;
+- `apps/core/tests/test_app_role_privileges.py`;
+- `apps/identity/tests/test_foreign_credentials_guard.py`;
+- `apps/identity/tests/test_session_mark_d42.py`.
+
+**Вердикт: D-46, D-48, D-49 — закрыты** (D-42, D-44, D-45 закрыты ранее, §9–§10).
+
+**Наблюдение для AGENT-01 (низкая, вне D-48, не проверено до конца).** У `fin_app` есть UPDATE и DELETE на `identity_recovery_code` и `identity_totp_device`. Защищает их один триггер. Стоит проверить, может ли роль приложения в своём контексте снять отметку использования с резервного кода (`used_at = NULL`) или подменить секрет TOTP. Угроза того же класса, что D-44: компрометация роли приложения.

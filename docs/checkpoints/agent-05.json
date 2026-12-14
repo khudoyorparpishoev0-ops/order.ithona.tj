@@ -2,37 +2,26 @@
   "agent": "AGENT-05",
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
-  "current_task": "STAGE 2: финальный прогон после слияния bacb4f3",
-  "last_completed": "XFAIL_REGISTER (12), импорт A5-04 (пакеты, API CEO, switch_opening_source на синтетике), независимые проверки D-42/D-43, A3-09, изоляции cb6c84d, замечания INDEPENDENT_REVIEW_A5/A5_09a",
+  "current_task": "STAGE 3 §10/§23/§24/§33/§34 — завершено, ожидает приёмки R-93 (коммиты от координатора)",
+  "last_completed": "§24 локальная нагрузка 5/10 польз. (0 ошибок), §34 тесты отката и курсов импорта",
   "remaining": [
-    "Повторная проверка D-44 и D-45 после исправления AGENT-01",
-    "Принять изменение AGENT-02: book_is_balanced на нуле проводок (37 мест)",
-    "A5-04: виды строк подотчёт/займы/зарплата и документы истории как подтверждающие — ждут T2 и формата данных директора",
-    "AI Financial Auditor (A5-07, AI-02…07) — T3, не начинать; A5-05/06 (T2) ждут выбора провайдера и разрешения на передачу данных",
-    "Safari и реальные устройства — нужен доступ к устройствам"
+    "Независимая приёмка R-93 и прочих по коммитам координатора",
+    "25/50 польз. и 72 ч — только на целевом сервере"
   ],
   "changed_files": [
-    "backend/apps/importer/{models.py,batches.py,services.py,api/,migrations/0001,0002,tests/test_batches.py}",
-    "tests/security/rbac_matrix.py",
-    "tests/security/test_d42_independent.py",
-    "tests/security/test_isolation_independent.py",
-    "tests/security/test_confidentiality_a03.py",
-    "tests/acceptance/test_director_decisions_82_84.py",
-    "tests/e2e/mobile-real.mjs",
-    "tests/pytest.ini",
+    "tests/upgrade/{seed.py,probe.py,upgrade_regression.sh}",
     "docs/XFAIL_REGISTER.md",
-    "docs/AUDIT_FINDINGS.md",
-    "docs/IMPORT_GUIDE.md",
-    "docs/DATABASE_SCHEMA.md"
+    "docs/SERVER_ACCEPTANCE_72H.md",
+    "tests/load/{seed_load.py,locustfile.py,README.md}",
+    "backend/apps/importer/tests/test_stage3_gaps.py"
   ],
   "last_commit": "752d7f9",
   "test_results": {
-    "backend_normal": "849 passed, 3 skipped",
-    "backend_strict": "851 passed, 1 skipped",
-    "tests": "1943 passed, 3 skipped, 12 xfailed",
-    "projects_real": "15 passed, 0 failed",
-    "ruff_backend_tests": "All checks passed!",
-    "migrations": "No changes detected"
+    "upgrade_regression": "UPGRADE_REGRESSION_OK base=dd1de37 (старое: 9 FAIL ожидаемо; после обновления и чистая: 13/13 OK)",
+    "importer_a05": "26 passed",
+    "importer_a05s": "26 passed",
+    "load_local_5": "511 req, 0 fail, p95 160 ms",
+    "load_local_10": "959 req, 0 fail, p95 210 ms"
   },
   "errors_found": [
     "D-44 (средняя, AGENT-01): граница времени сессии только в функции — HTTP-выход и прямая запись fin_app с контекстом её обходят",
@@ -42,7 +31,7 @@
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "Сверить финальные прогоны; ждать исправлений D-44/D-45 и изменения AGENT-02",
+  "next_action": "Ждать коммиты R-93 для независимой приёмки",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",
@@ -52,7 +41,11 @@
     "mobile": "14 passed, 0 failed"
   },
   "errors": [
-    "D-28 open, blocks pilot",
-    "pypdf missing: 2 PDF export tests red"
+    "PostgreSQL был остановлен после перезапуска машины — запущен service postgresql start"
+  ],
+  "worktree": "/home/user/wt/a05",
+  "updated_at": "2026-12-14T19:05:00+05:00",
+  "dependency_requests": [
+    "locust 2.48 + pyotp — только отдельный venv в scratch, в общий не ставились"
   ]
 }

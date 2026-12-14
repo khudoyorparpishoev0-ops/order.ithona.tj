@@ -740,7 +740,10 @@ MATRIX.update({
 
 # Административный бюджет (A3-05b): RBAC_MATRIX.md стр. 80 — «Бюджеты проектов и адм. бюджет» только CEO (У).
 # Остальным ролям — 404 раньше разбора тела (для несуществующего объекта у CEO допустимы 400/404).
-_ADM_U = lambda tail: (lambda w: f"admin-budget/versions/{_UNKNOWN}{tail}")
+def _ADM_U(tail):
+    return lambda w: f"admin-budget/versions/{_UNKNOWN}{tail}"
+
+
 MATRIX.update({
     ("api/v1/admin-budget", "GET"): {"access": CEO_ONLY, "path": lambda w: "admin-budget?year=2027"},
     # реестр 1500 в RBAC_MATRIX.md отдельной строкой не назван: данные главной книги — строгий вариант, только CEO

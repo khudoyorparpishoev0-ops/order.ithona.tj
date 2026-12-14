@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.audit import services as audit
-from apps.core.rls import rls_context
+from apps.core.rls import SYSTEM_ROLE, rls_context
 from apps.identity import backends, mfa, sessions
 from apps.identity.models import Role, User
 
@@ -46,7 +46,8 @@ class Command(BaseCommand):
             raise CommandError(f"Повторное восстановление возможно не раньше {allowed:%Y-%m-%d %H:%M} UTC")
 
         temp_password = None
-        with rls_context(ceo.company_id, None, None):
+        # Служебный контекст SYSTEM: сброс привязанного второго фактора разрешён триггером D-50 только CEO и SYSTEM.
+        with rls_context(ceo.company_id, None, SYSTEM_ROLE):
             mfa.reset(ceo)
             ended = sessions.end_all(ceo, "ceo_recovery")
             ceo.last_recovery_at = now

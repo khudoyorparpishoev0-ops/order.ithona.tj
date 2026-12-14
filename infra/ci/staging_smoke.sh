@@ -78,7 +78,12 @@ echo "$out"
 grep -q OWNER_ALIAS_FORBIDDEN <<<"$out" || fail "owner_alias доступен веб-процессу"
 grep -q "fin_app fin_app staging" <<<"$out" || fail "веб-процесс: роль/метка окружения"
 ok "веб-процесс: owner_alias запрещён; session_user=fin_app; fin.env=staging"
-if "${C[@]}" run --rm -T -e DB_MIGRATE_PASSWORD=x backend true >/dev/null 2>&1; then fail "backend стартовал с паролем миграций"; fi
+probe='import django; django.setup(); print("SETTINGS_LOADED")'
+out=$("${C[@]}" run --rm --no-deps -T backend python -c "$probe" 2>&1 || true)
+grep -q SETTINGS_LOADED <<<"$out" || { echo "$out"; fail "контрольный запуск backend без лишних секретов не загрузил настройки"; }
+out=$("${C[@]}" run --rm --no-deps -T -e DB_MIGRATE_PASSWORD=x backend python -c "$probe" 2>&1 || true)
+grep -q SETTINGS_LOADED <<<"$out" && fail "backend загрузил настройки при наличии пароля миграций"
+grep -q "R-93" <<<"$out" || { echo "$out"; fail "backend отказал не по причине R-93"; }
 ok "backend отказывается стартовать при наличии привилегированного секрета"
 
 # 5. Вымышленная компания и директор (служебная команда maint, права владельца только в этом процессе).

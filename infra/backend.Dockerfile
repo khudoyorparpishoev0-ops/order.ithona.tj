@@ -6,13 +6,20 @@ FROM python:3.13-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/tmp \
     DJANGO_SETTINGS_MODULE=config.settings
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 # WeasyPrint (PDF-отчёты): Pango, HarfBuzz (включая subset — нужен будущим версиям), шрифты с кириллицей.
-# postgresql-client — для резервного копирования/восстановления из того же образа (pg_dump/pg_restore 16).
+# postgresql-client-16 — для резервного копирования/восстановления из того же образа: версия pg_dump обязана
+# совпадать с сервером (postgres:16). В Debian bookworm клиент 15, поэтому — официальный репозиторий PostgreSQL
+# (PGDG; ключ репозитория поставляется пакетом postgresql-common). Сборка падает, если клиент не 16.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0 libfontconfig1 \
       fonts-dejavu-core fonts-liberation2 shared-mime-info \
-      postgresql-client age \
+      age ca-certificates postgresql-common \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && pg_dump --version | grep -q ' 16\.' \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

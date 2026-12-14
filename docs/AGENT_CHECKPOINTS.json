@@ -1,73 +1,95 @@
 {
- "generated": "2026-12-14T01:43:09+00:00",
- "integration_head": "078d765",
+ "generated": "2026-12-14T23:00:14+00:00",
+ "integration_head": "5f7a9ca",
  "agents": {
   "AGENT-01": {
    "branch": "agent/01-architecture-security",
-   "head": "26bdbd2",
-   "head_subject": "AGENT-01: D-51 used recovery codes registry; D-52 no app.role bypass in mfa guard, service commands as schema owner; R-93",
+   "head": "eecc94c",
+   "head_subject": "R93-F2: тест подделки django_migrations без transaction=True (устраняет 6 errors в CI backend)",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-01",
     "branch": "agent/01-architecture-security",
-    "updated": "2026-12-13T19:23:23+00:00",
-    "current_task": "D-51, D-52",
-    "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
+    "updated": "2026-12-14T20:15:00+00:00",
+    "current_task": "D-23 + R93-F1/F2/F3 — готово, ожидает CI и приёмки AGENT-05",
+    "last_completed_task": "CI staging: чистая установка штатными скриптами — STAGING_SMOKE_OK (прогон 49378813310, ae2ea33)",
     "remaining_tasks": [
-     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
+     "R-93 вариант 2a (отдельный процесс аутентификации) — ждёт решения директора, T2",
+     "R-93 вариант 5 (сброс 2FA только через maint) — ждёт решения директора",
+     "перенос полной схемы ролей staging в production-compose — до промышленного запуска",
+     "preflight.sh и установка на ВМ компании — после разрешения директора",
+     "независимая проверка AGENT-05: R-93 вариант 4, staging-комплект"
     ],
     "changed_files": [
-     "backend/apps/identity/migrations/0013_mfa_used_codes_and_no_context_bypass.py",
+     "backend/config/settings.py",
      "backend/apps/core/owner.py",
      "backend/apps/core/rls.py",
-     "backend/apps/identity/management/commands/recover_ceo_access.py",
-     "backend/apps/identity/management/commands/rotate_mfa_key.py",
-     "backend/apps/core/management/commands/db_schema_doc.py",
-     "docs/DATABASE_SCHEMA.md",
-     "docs/RISK_REGISTER.md",
-     "docs/AUDIT_FINDINGS.md"
+     "backend/apps/core/management/commands/check_db_security.py",
+     "backend/apps/core/tests/test_process_roles.py",
+     "backend/apps/core/tests/test_process_privileges.py",
+     "backend/apps/core/tests/test_env_marker.py",
+     "backend/apps/core/tests/test_security_hardening.py",
+     "infra/docker-compose.staging.yml",
+     "infra/docker-compose.prod.yml",
+     "infra/.env.prod.example",
+     "infra/.env.prod.owner.example",
+     "infra/backend.Dockerfile",
+     "infra/nginx/nginx.conf",
+     "infra/db/20-app-password.sh",
+     "infra/backup/restore.sh",
+     "infra/staging/*",
+     "infra/ci/staging_smoke.sh",
+     "infra/ci/containers_smoke.sh",
+     ".github/workflows/ci.yml",
+     ".gitignore",
+     "docs/THREAT_MODEL_R93.md",
+     "docs/SERVER_REQUIREMENTS.md",
+     "docs/PHYSICAL_SERVER_INSTALLATION_GUIDE.md",
+     "docs/STAGING_OPERATIONS.md",
+     "docs/DEPLOYMENT_GUIDE.md",
+     "docs/SECURITY_POLICY.md"
     ],
-    "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
+    "last_commit": "ae2ea33",
     "test_results": {
-     "d42_normal": "11 passed",
-     "d42_strict": "11 passed",
-     "identity+core normal": "201 passed, 2 skipped",
-     "identity+core strict": "202 passed, 1 skipped",
-     "backend normal": "860 passed, 3 skipped, 1 warning",
+     "local_core_identity_normal": "237 passed, 2 skipped",
+     "local_core_identity_strict_TEST_AS_APP_ROLE_2": "238 passed, 1 skipped",
      "ruff": "All checks passed!",
-     "pitr_clean_server": "PITR_DRILL_OK runs=2 (rto 6.5/5.9 s, rpo 3.2/1.6 s, демо)"
+     "makemigrations_check": "No changes detected",
+     "shellcheck_warning": "0 замечаний (infra/staging, infra/ci, infra/backup, infra/db, infra/security)",
+     "ci_staging_49378813310_ae2ea33": "success (STAGING_SMOKE_OK)",
+     "ci_backend_containers_f531b26_5cdb120": "success"
     },
-    "notes_for_other_agents": [
-     "receivables/0004: backfill пишет через schema_editor.connection.alias (AGENT-03 — проверить)",
-     "pyproject: добавлен packaging>=24 (нужен kombu redis) — на утверждение ORCHESTRATOR",
-     "frontend.Dockerfile: devDependencies не удаляются (typescript нужен next.config.ts) — AGENT-04 может перейти на output: standalone"
-    ],
+    "notes_for_other_agents": "FIN_ENV задан явно: staging (fin_staging) и production (fin_production); seed_demo AGENT-03 — только при FIN_ENV in (development, staging). Веб-процесс без DEBUG не стартует с паролем владельца; служебные команды владельца — контейнер maint (staging) или migrate (prod).",
     "known_issues": [
-     "shellcheck в среде отсутствует — pitr_drill.sh проверен только bash -n и прогоном"
+     "R-93 открыт частично: подделка app.* в пределах прав fin_app остаётся (docs/THREAT_MODEL_R93.md §5)",
+     "prod-compose: POSTGRES_USER=fin_owner — суперпользователь; роли fin_migrate/fin_worker/fin_maint/fin_backup не введены"
     ],
     "dependencies": [
-     "решение директора о размещении сервера и внешнем хранилище копий"
+     "решение директора по R-93 вариантам 2a/2c/5",
+     "разрешение директора на работу с ВМ компании"
     ],
-    "next_action": "независимая проверка AGENT-05",
-    "updated_at": "2026-12-13T19:23:23+00:00",
-    "last_completed": "D-51 реестр использованных резервных кодов; D-52 без обхода по app.role, команды ролью-владельцем; R-93",
-    "remaining": [
-     "A1-07b"
-    ],
+    "next_action": "Дождаться CI; AGENT-05 принимает D-23 и R93-F1..F3",
+    "updated_at": "2026-12-14T20:15:00+00:00",
+    "last_completed": "R93-F2: исправлен тест (transaction=True ломал flush/content types последующих транзакционных тестов в CI)",
+    "remaining": "см. remaining_tasks",
     "tests": "см. test_results",
-    "errors": []
+    "errors": [
+     "Найдено CI staging и исправлено: pg_dump 15 в образе backend против сервера 16 (копия из контейнера не работала) — postgresql-client-16 из PGDG",
+     "initdb запрещает имя pg_admin — суперпользователь fin_dbadmin",
+     "Локальный побочный эффект: пробный прогон init-скриптов сбросил пароли локальных ролей fin_app/fin_migrate/fin_worker/fin_maint/fin_backup; установлены в NULL (тесты используют SET SESSION AUTHORIZATION, не пароль)"
+    ]
    }
   },
   "AGENT-02": {
    "branch": "agent/02-financial-core",
-   "head": "48b1bfb",
-   "head_subject": "AGENT-02: independent suite green in strict app-role mode (tests/conftest calls backend pytest_configure; prep as owner, commands in own company context); race-safe expected ops",
+   "head": "c2fa5cc",
+   "head_subject": "AGENT-02 STAGE 3: A2-09 period close T2 (period lock, active reservations warning, reopen/rule 37/D-41 tests), D-23 adjustments 404, D-54 FX single-line receipt, e2e money flow test, DIR_SETTLE_OUT review (D-53)",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-02",
     "branch": "agent/02-financial-core",
     "updated": "2026-12-13",
-    "current_task": "MASTER NIGHT COMMAND STAGE 2 COMPLETION §3: строгая проверка книги, независимые тесты в строгом режиме",
+    "current_task": "нет (STAGE 3 пакет AGENT-02 завершён)",
     "last_completed_task": "book_is_balanced строгий (пустая книга, баланс каждой проводки, курс TJS, ожидаемые количества по operation_type) в 25 местах вызова; независимые тесты tests/ зелёные в строгом режиме TEST_AS_APP_ROLE=2",
     "remaining_tasks": [
      "Независимая приёмка изменений tests/ — AGENT-05 (владелец tests/, AGENT-02 своё не принимает)",
@@ -76,19 +98,16 @@
      "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения по счёту 1110"
     ],
     "changed_files": [
-     "tests/conftest.py",
-     "tests/acceptance/flow.py",
-     "tests/acceptance/test_flow_helper_strict.py",
-     "tests/acceptance/test_*.py (10 файлов: expect= в вызовах book_is_balanced)",
-     "tests/security/test_rls_guard.py",
-     "tests/security/test_audit_chain.py",
-     "tests/security/test_auth_independent.py",
-     "tests/security/test_confidentiality_a03.py",
-     "tests/financial/test_ledger_invariants.py",
-     "tests/financial/test_treasury_invariants.py",
-     "tests/financial/test_budget_control_independent.py",
-     "tests/backup/test_restore_drill.py",
-     "tests/acceptance/test_book_vs_request_totals.py"
+     "backend/apps/adjustments/api/views.py",
+     "backend/apps/adjustments/tests/test_api.py",
+     "backend/apps/ledger/services.py",
+     "backend/apps/treasury/services.py",
+     "backend/apps/ledger/tests/test_period_close_concurrency.py",
+     "backend/apps/ledger/tests/test_period_close_t2.py",
+     "backend/apps/ledger/tests/test_e2e_money_flow.py",
+     "backend/apps/treasury/tests/test_receive_fx_single_line.py",
+     "tests/security/rbac_matrix.py",
+     "docs/AUDIT_FINDINGS.md"
     ],
     "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
     "test_results": "tests/ обычный: 1981 passed, 3 skipped, 12 xfailed; tests/ строгий (TEST_AS_APP_ROLE=2): 1981 passed, 3 skipped, 12 xfailed (до исправления: 23 failed). Мутации SUP_OFFSET: двойная проводка — старый хелпер ловит 2 теста, новый 3; потерянная проводка — старый 3, новый 4. ruff: All checks passed",
@@ -100,10 +119,13 @@
      "AGENT-03 receivables/payroll",
      "AGENT-01 Celery beat"
     ],
-    "next_action": "AGENT-05: независимо принять изменения tests/; затем A2-09",
-    "last_completed": "docs/INDEPENDENT_REVIEW_A5.md; backend/apps/ledger/tests/test_periods_a209.py",
+    "next_action": "ждать приёмки AGENT-05 и указаний координатора",
+    "last_completed": "A2-09 закрытие периодов T2; D-23 adjustments; D-54 treasury; e2e денежного потока; независимая проверка DIR_SETTLE_OUT (393c721) — принято с D-53",
     "remaining": [
-     "независимая проверка D-34 AGENT-05"
+     "независимая приёмка AGENT-05: A2-09, D-23 adjustments, D-54",
+     "AGENT-03: D-53, блокирующая проверка over_limit при закрытии, проверки ведомостей/процентов",
+     "AGENT-01: D-23 documents/files",
+     "D-41 — решение директора"
     ],
     "errors": [],
     "tests": {
@@ -112,20 +134,22 @@
      "backend весь": "829 passed, 3 skipped",
      "../tests": "1909 passed, 3 skipped, 10 xfailed",
      "ruff": "All checks passed!"
-    }
+    },
+    "worktree": "/home/user/wt/a02",
+    "updated_at": "2026-12-14"
    }
   },
   "AGENT-03": {
    "branch": "agent/03-business-finance",
-   "head": "639c64d",
-   "head_subject": "AGENT-03: A3-09 owner loans, director salary, director pays supplier; decisions register (#19, #103); pilot scenarios",
+   "head": "5e7b5ae",
+   "head_subject": "AGENT-03: D-53 повтор ключа возвращает исходную проводку; WORKFLOWS §9.1 — over_limit без решения CEO блокирует закрытие, проверки ведомостей и процентов по займам",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-03",
     "branch": "agent/03-business-finance",
-    "updated": "2026-12-13",
-    "last_completed": "A3-09: займы собственника, зарплата директора, оплата директором поставщику; реестр решений (№19, №103); PILOT_SCENARIOS.md",
-    "current_task": "STAGE 2 COMPLETION §6/§14/§15 завершено",
+    "updated": "2026-12-15",
+    "last_completed": "D-53 (повтор ключа после изменения сальдо), валютный тест DIR_SETTLE_OUT, WORKFLOWS §9.1: over_limit блокирует закрытие, проверки ведомостей и процентов по займам (предупреждения)",
+    "current_task": "STAGE 3 §21/§31/§34/§40/§42 — выполнено",
     "changed_paths": [
      "backend/apps/accountable/",
      "backend/apps/counterparties/tests/",
@@ -152,15 +176,7 @@
      "tests/acceptance/test_receivables_flow.py",
      "tests/security/rbac_matrix.py (director/*)"
     ],
-    "tests": {
-     "apps/director normal (a03)": "16 passed in 83.43s",
-     "apps/director strict TEST_AS_APP_ROLE=2 (a03s)": "16 passed in 53.13s",
-     "tests/security/test_rbac_matrix.py -k 'director or every_route or stale'": "32 passed",
-     "ruff apps/director": "All checks passed!",
-     "makemigrations --check": "No changes detected",
-     "A5-03 mutation baseline": "55 passed",
-     "M1b/M2/M3": "4 failed / 8 failed / 4 failed (пойманы)"
-    },
+    "tests": "director+requests+loans+payroll+ledger -n2: 315 passed (normal), 315 passed (strict); мутация D-53: 1 failed без исправления; ruff своих модулей OK; makemigrations --check: No changes",
     "interfaces": [
      "requests.services: create_request, update_request, submit, withdraw, return_for_rework, reject, approve, approve_additional, cancel, pay, refund, register_document, verify_document, close_check, close",
      "requests.services.register_accountable_gateway(available, outflow) / register_close_check(fn) / lock_request / ensure_open_approved",
@@ -182,7 +198,7 @@
      "recurring: BEAT_SCHEDULE не подключён в общие настройки Celery (файл AGENT-01)",
      "payroll: удержание в счёт подотчёта (нет решения директора)"
     ],
-    "next_action": "ждать вердикт AGENT-05 по A3-09 и решение №103",
+    "next_action": "Независимая приёмка D-53 и §9.1; AGENT-02 — посмотреть селектор ledger.selectors.entry_by_idempotency_key",
     "last_completed_task": "A3-06 payroll",
     "remaining_tasks": [
      "payroll: импорт табеля Excel",
@@ -195,25 +211,24 @@
     "test_results": "projects: 57 passed (обычный a03), 57 passed (строгий a03s); тесты D-07 падают при снятом @idempotent",
     "updated_at": "2026-12-12",
     "remaining": [
-     "№103 — привязка оплаты директора к заявке (ждёт директора)",
-     "A3-09: DIR_SETTLE_OUT (компания вернула директору) — не реализован, матрица утверждена",
-     "независимая проверка A3-09 AGENT-05"
+     "№103 (ждёт директора)",
+     "независимая приёмка DIR_SETTLE_OUT и seed_demo (AGENT-05 / AGENT-02)"
     ],
     "worktree": "/home/user/wt/a03",
     "changed_files": [
      "backend/apps/director/services.py",
-     "backend/apps/director/selectors.py",
-     "backend/apps/director/api/views.py",
      "backend/apps/director/api/urls.py",
-     "backend/apps/payroll/selectors.py",
-     "backend/apps/expenses/selectors.py",
-     "backend/apps/director/tests/test_director_more.py",
-     "backend/apps/director/tests/test_director_concurrency.py",
+     "backend/apps/director/tests/test_settle_out.py",
+     "backend/apps/requests/demo_seed.py",
+     "backend/apps/requests/management/commands/seed_demo.py",
+     "backend/apps/requests/tests/test_seed_demo.py",
      "tests/security/rbac_matrix.py",
      "docs/API_SPECIFICATION.md",
-     "docs/OPEN_QUESTIONS.md",
-     "docs/DIRECTOR_DECISIONS_REGISTER.md",
-     "docs/PILOT_SCENARIOS.md"
+     "docs/STAFF_ACCEPTANCE_SCENARIOS.md",
+     "docs/STAFF_ACCEPTANCE_PROTOCOL.md",
+     "docs/import_templates/*.csv",
+     "docs/IMPORT_GUIDE.md",
+     "docs/DIRECTOR_DECISIONS_REGISTER.md"
     ],
     "errors": [],
     "dependencies": [
@@ -229,26 +244,38 @@
   },
   "AGENT-04": {
    "branch": "agent/04-frontend",
-   "head": "0f65abc",
-   "head_subject": "AGENT-04: Designer kit diff mode, real panel APIs in UI map, parallel Concept A plan (1-5 executors, UI-01..05 proposal)",
+   "head": "c44780d",
+   "head_subject": "AGENT-04 STAGE 3: UI map v0.2 vs v1.2 diff, Concept A token layer behind flag, frontend staging requirements, width regression, Designer sync kit V1.3",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-04",
     "branch": "agent/04-frontend",
     "updated": "2026-12-13",
-    "current_task": "STAGE 2 COMPLETION §9–§12 done",
-    "last_completed": "diff_ui_maps --designer (safe kit mode); UI_PAGE_MAP P-010…P-014 real APIs; DESIGN_INTEGRATION_DIFF v0.2; CONCEPT_A_PARALLEL_PLAN.md",
+    "current_task": "STAGE 3 §32/§36–§39/§41/§49 — завершено",
+    "last_completed": "Сравнение карт v0.2/v1.2, слой Concept A за флагом, требования frontend к STAGING, адаптивность 8 ширин, архив Designer Sync V1.3",
     "remaining": [
-     "сверка карт после получения V1.3/CP3 (tools/diff_ui_maps.py)",
-     "исправить столбец API /dashboard/* в UI_PAGE_MAP.md",
-     "пакеты 1–10 Concept A после утверждения дизайна"
+     "Анализ комплекта Claude Designer CP4/CP5 — после получения файлов",
+     "Применение дизайна (A4-11) — после утверждения директором и решения №19",
+     "Реальные устройства (A5-09a)",
+     "CSP на STAGING — проверить вместе с AGENT-01"
     ],
     "changed_files": [
      "tools/diff_ui_maps.py",
-     "docs/UI_PAGE_MAP.md",
      "docs/ui_map_ids.json",
-     "docs/DESIGN_INTEGRATION_DIFF.md",
-     "docs/CONCEPT_A_PARALLEL_PLAN.md"
+     "docs/UI_PAGE_MAP_VERSION_DIFF.md",
+     "docs/API_SPECIFICATION.md",
+     "docs/CONCEPT_A_PAGE_API_MAP.md",
+     "docs/CONCEPT_A_INTEGRATION_PLAN.md",
+     "docs/FRONTEND_STAGING.md",
+     "docs/MOBILE_DEVICE_ACCEPTANCE.md",
+     "frontend/src/styles/concept-a.css",
+     "frontend/src/styles/globals.css",
+     "frontend/src/app/layout.tsx",
+     "frontend/next.config.ts",
+     "frontend/tests/unit/concept-a.test.ts",
+     "frontend/tests/unit/build-output.test.ts",
+     "frontend/tests/e2e/widths.spec.ts",
+     "deliverables/IT-HONA_FINANCE_2027_CLAUDE_DESIGNER_SYNC_V1.3.zip"
     ],
     "commits": [
      "<итоговый коммит — см. git log ветки agent/04-frontend>",
@@ -263,7 +290,13 @@
      "T2": 43,
      "T3": 8
     },
-    "test_results": "lint: No ESLint warnings or errors; vitest 110 passed (11 files); UI_MAP_IDS_OK; UI_PAGE_MAP_COUNTS_OK; synthetic kit: good zip diffed, ../ path rejected, embedded script not executed",
+    "test_results": {
+     "lint": "No ESLint warnings or errors",
+     "vitest": "114 passed (114)",
+     "playwright_mock": "87 passed (3.0m)",
+     "widths": "8 passed; мутация (широкий блок) — падает",
+     "ui_map": "UI_MAP_IDS_OK, UI_PAGE_MAP_COUNTS_OK"
+    },
     "known_issues": [
      "Таджикские названия — рабочий перевод, глоссарий не утверждён",
      "Backend отвечает 403 (а не 404 по канону) на /users, /users/{id}, /security/login-attempts для не-CEO — вопрос AGENT-01; данных в ответе нет, страница /settings/users для не-CEO отвечает 404",
@@ -277,11 +310,9 @@
      "Шаги e2e-real с датами должны брать дату по Душанбе: около полуночи UTC она уже следующая"
     ],
     "dependencies": [
-     "файлы Designer V1.3/CP3 не получены",
-     "утверждение дизайна (№19, №52)",
-     "реальные устройства"
+     "D-23 — backend: adjustments → AGENT-02, documents/files → AGENT-01"
     ],
-    "next_action": "run diff_ui_maps --designer on received kit",
+    "next_action": "Ждать архив Claude Designer; затем python3 -I tools/diff_ui_maps.py --designer <архив>",
     "tests": {
      "tsc": "ok",
      "lint": "ok",
@@ -291,7 +322,7 @@
      "e2e_real": "62 passed, 0 failed"
     },
     "errors": [
-     "reports.spec.ts нестабилен при полном прогоне"
+     "diff_ui_maps --export записывал роль CEO для P-900…P-904 (исправлено)"
     ],
     "worktree": "/home/user/wt/a04",
     "blockers": [
@@ -302,44 +333,33 @@
   },
   "AGENT-05": {
    "branch": "agent/05-ai-audit-qa",
-   "head": "078d765",
-   "head_subject": "AGENT-05: D-51/D-52 independently closed; R-93 accepted with option (5)",
+   "head": "fa57c14",
+   "head_subject": "AGENT-05: re-acceptance of R93-F1..F3 and D-23 documents (eecc94c) with mutations; XFAIL register now 8 (all await director)",
    "ahead_of_integration": "0",
    "checkpoint": {
     "agent": "AGENT-05",
     "updated": "2026-12-13",
     "branch": "agent/05-ai-audit-qa",
-    "current_task": "STAGE 2: финальный прогон после слияния bacb4f3",
-    "last_completed": "XFAIL_REGISTER (12), импорт A5-04 (пакеты, API CEO, switch_opening_source на синтетике), независимые проверки D-42/D-43, A3-09, изоляции cb6c84d, замечания INDEPENDENT_REVIEW_A5/A5_09a",
+    "current_task": "ожидание следующих коммитов на приёмку",
+    "last_completed": "R-93 вариант 4 и комплект STAGING (ae2ea33) приняты с замечаниями R93-F1..F3; c2fa5cc, 5e7b5ae, seed_demo приняты",
     "remaining": [
-     "Повторная проверка D-44 и D-45 после исправления AGENT-01",
-     "Принять изменение AGENT-02: book_is_balanced на нуле проводок (37 мест)",
-     "A5-04: виды строк подотчёт/займы/зарплата и документы истории как подтверждающие — ждут T2 и формата данных директора",
-     "AI Financial Auditor (A5-07, AI-02…07) — T3, не начинать; A5-05/06 (T2) ждут выбора провайдера и разрешения на передачу данных",
-     "Safari и реальные устройства — нужен доступ к устройствам"
+     "Независимая приёмка R-93 и прочих по коммитам координатора",
+     "25/50 польз. и 72 ч — только на целевом сервере"
     ],
     "changed_files": [
-     "backend/apps/importer/{models.py,batches.py,services.py,api/,migrations/0001,0002,tests/test_batches.py}",
-     "tests/security/rbac_matrix.py",
-     "tests/security/test_d42_independent.py",
-     "tests/security/test_isolation_independent.py",
-     "tests/security/test_confidentiality_a03.py",
-     "tests/acceptance/test_director_decisions_82_84.py",
-     "tests/e2e/mobile-real.mjs",
-     "tests/pytest.ini",
+     "tests/upgrade/{seed.py,probe.py,upgrade_regression.sh}",
      "docs/XFAIL_REGISTER.md",
-     "docs/AUDIT_FINDINGS.md",
-     "docs/IMPORT_GUIDE.md",
-     "docs/DATABASE_SCHEMA.md"
+     "docs/SERVER_ACCEPTANCE_72H.md",
+     "tests/load/{seed_load.py,locustfile.py,README.md}",
+     "backend/apps/importer/tests/test_stage3_gaps.py"
     ],
-    "last_commit": "752d7f9",
+    "last_commit": "3fad13c",
     "test_results": {
-     "backend_normal": "849 passed, 3 skipped",
-     "backend_strict": "851 passed, 1 skipped",
-     "tests": "1943 passed, 3 skipped, 12 xfailed",
-     "projects_real": "15 passed, 0 failed",
-     "ruff_backend_tests": "All checks passed!",
-     "migrations": "No changes detected"
+     "upgrade_regression": "UPGRADE_REGRESSION_OK base=dd1de37 (старое: 9 FAIL ожидаемо; после обновления и чистая: 13/13 OK)",
+     "importer_a05": "26 passed",
+     "importer_a05s": "26 passed",
+     "load_local_5": "511 req, 0 fail, p95 160 ms",
+     "load_local_10": "959 req, 0 fail, p95 210 ms"
     },
     "errors_found": [
      "D-44 (средняя, AGENT-01): граница времени сессии только в функции — HTTP-выход и прямая запись fin_app с контекстом её обходят",
@@ -349,7 +369,7 @@
      "D-21 — AGENT-02",
      "D-12, D-18, D-20, D-25, D-27 — решения директора"
     ],
-    "next_action": "Сверить финальные прогоны; ждать исправлений D-44/D-45 и изменения AGENT-02",
+    "next_action": "повторная приёмка R93-F1..F3 после исправлений AGENT-01; D-23 documents (2 xfail)",
     "tests": {
      "backend_normal": "737 passed, 3 skipped",
      "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",
@@ -359,8 +379,12 @@
      "mobile": "14 passed, 0 failed"
     },
     "errors": [
-     "D-28 open, blocks pilot",
-     "pypdf missing: 2 PDF export tests red"
+     "PostgreSQL был остановлен после перезапуска машины — запущен service postgresql start"
+    ],
+    "worktree": "/home/user/wt/a05",
+    "updated_at": "2026-12-14T21:00:00+05:00",
+    "dependency_requests": [
+     "locust 2.48 + pyotp — только отдельный venv в scratch, в общий не ставились"
     ]
    }
   }

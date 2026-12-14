@@ -11,3 +11,9 @@
 1. Получить архив Claude Designer → `python3 -I tools/diff_ui_maps.py --designer <архив> --out docs/DESIGN_INTEGRATION_DIFF_RESULT.md`.
 2. Без решений директора: `DIR_SETTLE_OUT` (AGENT-03), закрытие периодов T2 (AGENT-02), усиление R-93 варианты 4 и 5 (AGENT-01), D-23.
 3. После решений: №9 → A1-09 серверный контур; №19/№52 → A4-11; сценарий пилота; №103.
+
+## 2026-12-15 — после STAGE 3
+1. Решения директора: №9 (сервер), R-93 (2a/2c/5), №17, №100, №103, D-20, сценарий пилота.
+2. После №9: preflight.sh на ВМ → install-staging.sh → SERVER_ACCEPTANCE_72H.md.
+3. AGENT-01: ограничить запись fin_app в auth_group*, django_session; разделение ролей в prod compose.
+4. Получить файлы Designer CP4/V1.5 → сверка по ID tools/diff_ui_maps.py --designer.

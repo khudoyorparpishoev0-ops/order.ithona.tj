@@ -75,3 +75,32 @@ def test_d50_app_role_cannot_self_elevate_context_to_bypass(company, users, forg
         or forged == "CEO", "SYSTEM-контекст выставлен ролью приложения и снял защиту кода"
     assert not _attempt(company, u, forged, lambda: TOTPDevice.objects.filter(pk=dev.pk).delete()), \
         f"кассир в поддельном контексте {forged} удалил свой привязанный второй фактор"
+
+
+# --- D-51/D-52 (исправление 26bdbd2) ---
+
+@pytest.mark.parametrize("sql", ["DELETE FROM identity_used_recovery_code",
+                                 "UPDATE identity_used_recovery_code SET code_hash = code_hash || 'x'",
+                                 "TRUNCATE identity_used_recovery_code"])
+def test_d51_registry_not_erasable_by_app(company, users, sql):
+    u = users[Role.CASHIER]
+    _enrolled(u)
+    from django.db import connection
+    assert not _attempt(company, u, Role.CASHIER, lambda: connection.cursor().execute(sql))
+
+
+def test_d51_hash_cannot_be_changed_to_used_hash(company, users):
+    u = users[Role.CASHIER]
+    _, used = _enrolled(u)
+    with as_owner():
+        fresh = RecoveryCode.objects.create(user=u, code_hash=f"f-{u.pk}")
+
+    def swap():
+        RecoveryCode.objects.filter(pk=fresh.pk).update(code_hash=used.code_hash)
+    assert not _attempt(company, u, Role.CASHIER, swap)
+
+
+def test_d52_forged_role_without_ceo_user_cannot_delete_device(company, users):
+    u = users[Role.CASHIER]
+    dev, _ = _enrolled(u)
+    assert not _attempt(company, u, "CEO", lambda: TOTPDevice.objects.filter(pk=dev.pk).delete())

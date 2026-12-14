@@ -36,4 +36,8 @@ describe("mock-слой не попадает в сборку", () => {
     }
     expect(checked).toBeGreaterThan(0);
   });
+  it.skipIf(!existsSync(join(BUILD, "BUILD_ID")))("в клиентской сборке нет исходных карт (.map) — STAGING не раскрывает исходники", () => {
+    const maps = [...walk(join(BUILD, "static"))].filter((f) => f.endsWith(".map"));
+    expect(maps).toEqual([]);
+  });
 });

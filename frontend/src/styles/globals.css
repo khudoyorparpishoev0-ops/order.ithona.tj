@@ -1,4 +1,5 @@
 @import "./tokens.css";
+@import "./concept-a.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

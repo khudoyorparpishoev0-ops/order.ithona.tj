@@ -1,0 +1,13 @@
+/* Concept A «Premium Minimalist Finance» — слой подмены значений дизайн-токенов.
+   Включается только флагом окружения UI_CONCEPT=a (атрибут data-ui-concept="a" на <html>); по умолчанию выключен.
+   Правила (docs/CONCEPT_A_INTEGRATION_PLAN.md, STAGE 3 §38):
+   - здесь переопределяются ТОЛЬКО имена из контракта tokens.css (docs/DESIGN_SYSTEM.md §2), новых имён нет —
+     это проверяет tests/unit/concept-a.test.ts;
+   - значения переносятся из утверждённого директором комплекта Claude Designer; до утверждения и до решения №19
+     (фирменные цвета) значения НЕ задаются — слой пуст, действует нейтральная палитра;
+   - финансовая логика, данные и localStorage из прототипа Designer сюда не переносятся. */
+:root[data-ui-concept="a"] {
+}
+
+:root[data-ui-concept="a"][data-theme="dark"] {
+}

@@ -2549,9 +2549,13 @@
    "route": "/notifications",
    "title": "Уведомления / Notifications / Огоҳиномаҳо",
    "roles": [
-    "CEO"
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
    ],
-   "roles_raw": "CEO",
+   "roles_raw": "все — свои",
    "modals": [],
    "api": [
     "GET /notifications"
@@ -2565,9 +2569,13 @@
    "route": "/search",
    "title": "Поиск / Search / Ҷустуҷӯ",
    "roles": [
-    "CEO"
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
    ],
-   "roles_raw": "CEO",
+   "roles_raw": "все",
    "modals": [],
    "api": [
     "GET /search"
@@ -2581,9 +2589,13 @@
    "route": "/n/:code",
    "title": "Переход из уведомления / Notification link / Гузариш аз огоҳинома",
    "roles": [
-    "CEO"
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
    ],
-   "roles_raw": "CEO",
+   "roles_raw": "все",
    "modals": [],
    "api": [],
    "fin_actions": []
@@ -2595,9 +2607,13 @@
    "route": "/404",
    "title": "Не найдено / Not found / Ёфт нашуд",
    "roles": [
-    "CEO"
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
    ],
-   "roles_raw": "CEO",
+   "roles_raw": "все",
    "modals": [],
    "api": [],
    "fin_actions": []
@@ -2609,9 +2625,13 @@
    "route": "/error",
    "title": "Ошибка / Error / Хато",
    "roles": [
-    "CEO"
+    "CEO",
+    "CSH",
+    "ACC",
+    "ENG",
+    "REQ"
    ],
-   "roles_raw": "CEO",
+   "roles_raw": "все",
    "modals": [],
    "api": [],
    "fin_actions": []

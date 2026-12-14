@@ -61,8 +61,11 @@ def _api(cell):
 
 
 def export():
-    pages, modals, part, sec = [], [], None, None
+    pages, modals, part, sec, head = [], [], None, None, []
     for line in DOC.read_text(encoding="utf-8").splitlines():
+        if line.startswith("| ID |"):  # заголовок таблицы задаёт столбцы (в разных разделах набор разный)
+            head = [re.sub(r"\W+$", "", c.strip().split()[0].lower()) for c in line.strip().strip("|").split("|")]
+            continue
         m = re.match(r"^## (\d+)\. (.+)$", line)
         if m:
             n = int(m.group(1))
@@ -72,11 +75,11 @@ def export():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if part == "pages" and re.match(r"^P-\d{3}$", cells[0]):
             wave = next((c[:2] for c in cells[2:] if re.match(r"^T[123]\b", c)), None)
-            if len(cells) >= 9:  # ID | Маршрут | Название | Роли | Назначение | Окна | API | Волна | Дизайн
-                route, title, roles, desc, win, api = cells[1], cells[2], cells[3], cells[4], cells[5], cells[6]
-            else:  # раздел 7: столбца «Роли» нет — только CEO
-                route, title, desc, win, api = cells[1], cells[2], cells[3], cells[4], cells[5]
-                roles = "CEO"
+            col = {h: (cells[i] if i < len(cells) else "") for i, h in enumerate(head)}
+            route, title, desc = col.get("маршрут", ""), col.get("название", ""), col.get("назначение", "")
+            win, api = col.get("окна", ""), col.get("api", "")
+            # разделы 7 и 15: столбца «Роли» нет — только CEO (так указано в заголовках разделов)
+            roles = col["роли"] if "роли" in col else "CEO"
             r = _roles(roles) or ([] if "аноним" in roles else ["CEO"])
             pages.append({"id": cells[0], "section": sec, "wave": wave, "route": route.strip("`"),
                           "title": title, "roles": r, "roles_raw": roles, "modals": re.findall(r"M-\d{3}", win),
@@ -125,7 +128,15 @@ def load_designer(path):
                 rows.append(dict(zip(head, cells)))
             elif not re.match(r"^[PM]-\d{3}", cells[0]):
                 head = cells
-    return {r["id"].strip()[:5]: r for r in (_norm(x) for x in rows) if "id" in r}
+    out = {}
+    for r in (_norm(x) for x in rows):
+        if "id" not in r:
+            continue
+        rng = re.match(r"^([PM])-(\d{3})\s*(?:…|\.\.\.|–|-)\s*[PM]-(\d{3})", r["id"].strip())
+        ids = [f"{rng.group(1)}-{i:03d}" for i in range(int(rng.group(2)), int(rng.group(3)) + 1)] if rng else [r["id"].strip()[:5]]
+        for i in ids:  # диапазон «M-052…M-057» описывает каждое окно диапазона
+            out[i] = {**r, "id": i}
+    return out
 
 
 MAX_UNPACKED = 500 * 1024 * 1024

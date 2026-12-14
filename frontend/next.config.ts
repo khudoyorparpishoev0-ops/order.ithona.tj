@@ -16,6 +16,8 @@ const securityHeaders = [
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // STAGING/PRODUCTION: исходные карты в браузер не отдаются (явно, чтобы смена значения по умолчанию не прошла незаметно).
+  productionBrowserSourceMaps: false,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

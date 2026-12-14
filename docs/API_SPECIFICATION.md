@@ -917,8 +917,8 @@ AI **не имеет** доступа к командам этого разде�
 
 | Метод | Путь | Назначение | Роли |
 |---|---|---|---|
-| GET | `/dashboard/ceo` | показатели главной панели (каждый с `drilldown` — готовой ссылкой-фильтром на исходные операции) | CEO |
-| GET | `/dashboard/cashier` , `/dashboard/accountant` , `/dashboard/engineer` , `/dashboard/requester` | панели ролей | соответствующая роль |
+| — | ~~`/dashboard/ceo`~~ | **не реализовано (сверка 14.12.2026).** Панель директора P-010 собирается из `GET /treasury/summary`, `/payment-requests`, `/transfers`, `/receivables`, `/cash-reconciliations`, `/adjustments`, `/accountable/balances`; для блоков P&L, платёжного календаря и AI-аудита API нет — нужна задача владельца модуля | CEO |
+| — | ~~`/dashboard/cashier`~~, ~~`/dashboard/accountant`~~, ~~`/dashboard/engineer`~~, ~~`/dashboard/requester`~~ | **не реализовано.** Панели P-011…P-014 вызывают существующие маршруты списков (см. `UI_PAGE_MAP.md`, столбец API); сводного маршрута нет | соответствующая роль |
 | GET | `/reports` | каталог отчётов, доступных роли | все |
 | GET | `/reports/{report_code}?period=…&…` | данные отчёта (JSON) | по матрице `REPORTS_SPEC.md` |
 | POST | `/reports/{report_code}/exports` | заказать экспорт: `format` (`PDF`, `XLSX`), параметры → `202` + `export_id`; журналируется | по матрице |
@@ -1057,7 +1057,7 @@ AI **не имеет** доступа к командам этого разде�
 ## 25. Сквозные гарантии контракта (проверяются тестами AGENT-05)
 
 1. Ни один эндпоинт не принимает `company_id` от клиента; данные другой компании → `404`.
-2. `CEO_ON_HAND`, `HOME_CASH`, `director`, `receivables`, `loans`, `/treasury/summary`, `/dashboard/ceo`, `/ai/chat`, `/history/*` — только `CEO`.
+2. `CEO_ON_HAND`, `HOME_CASH`, `director`, `receivables`, `loans`, `/treasury/summary`, `/dashboard/ceo` (не реализован), `/ai/chat`, `/history/*` — только `CEO`.
 3. Ни один ответ для `ACC`/`CSH`/`ENG`/`REQ` не содержит общих балансов, прибыли и поступлений от заказчиков — ни в полях, ни в агрегатах, ни в `warnings`, ни в текстах ошибок.
 4. Для проведённых операций нет `PUT`/`PATCH`/`DELETE`.
 5. Все эндпоинты с **$** отклоняют запрос без `Idempotency-Key` и безопасно переживают повтор.

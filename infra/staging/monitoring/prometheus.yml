@@ -1,0 +1,6 @@
+# Мониторинг STAGING: только внутренняя сеть, никаких внешних отправок. Финансовых данных метрики не содержат.
+global: {scrape_interval: 30s, evaluation_interval: 30s}
+rule_files: ["/etc/prometheus/alerts.yml"]
+scrape_configs:
+  - job_name: node
+    static_configs: [{targets: ["node-exporter:9100"]}]

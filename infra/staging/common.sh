@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Общие функции скриптов STAGING. Подключается через `source`. Ничего не меняет сам по себе.
+set -euo pipefail
+STAGING_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INFRA_DIR="$(cd "$STAGING_DIR/.." && pwd)"
+REPO_DIR="$(cd "$INFRA_DIR/.." && pwd)"
+# Настройки сервера (не секреты): STAGING_HOSTNAME, STAGING_BIND_ADDR, FIN_SECRETS_DIR, FIN_TLS_DIR.
+ENV_FILE="${FIN_STAGING_ENV:-/etc/itfin-staging/staging.env}"
+if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+: "${FIN_SECRETS_DIR:=/etc/itfin-staging/secrets}"
+: "${FIN_TLS_DIR:=/etc/itfin-staging/tls}"
+export FIN_SECRETS_DIR FIN_TLS_DIR
+COMPOSE=(docker compose -p itfin-staging -f "$INFRA_DIR/docker-compose.staging.yml")
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
+die() { log "ОШИБКА: $*" >&2; exit 1; }
+confirm() {  # опасная операция: требуется ввести слово подтверждения
+  local word="$1" msg="$2" ans
+  if [ "${FIN_CONFIRM:-}" = "$word" ]; then return 0; fi
+  [ -t 0 ] || die "$msg — нужно подтверждение: запустите интерактивно или задайте FIN_CONFIRM=$word"
+  read -r -p "$msg. Введите $word для подтверждения: " ans
+  [ "$ans" = "$word" ] || die "не подтверждено"
+}
+require_staging_env() {
+  [ -n "${STAGING_HOSTNAME:-}" ] || die "не задан STAGING_HOSTNAME ($ENV_FILE)"
+  [ -n "${STAGING_BIND_ADDR:-}" ] || die "не задан STAGING_BIND_ADDR ($ENV_FILE)"
+  case "$STAGING_BIND_ADDR" in 0.0.0.0|::) die "STAGING_BIND_ADDR=$STAGING_BIND_ADDR открыл бы порты во все сети; укажите адрес внутренней сети/VPN";; esac
+  [ -d "$FIN_SECRETS_DIR" ] || die "нет каталога секретов $FIN_SECRETS_DIR (infra/staging/gen-secrets.sh)"
+  [ -s "$FIN_TLS_DIR/fullchain.pem" ] && [ -s "$FIN_TLS_DIR/privkey.pem" ] || die "нет сертификата в $FIN_TLS_DIR"
+}

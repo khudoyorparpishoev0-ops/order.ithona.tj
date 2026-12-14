@@ -91,6 +91,17 @@ DATABASES = {
 # DB_APP_ROLE_LOGIN=1 (production — обязательно): приложение соединяется самой ролью приложения
 #   (DB_APP_USER/DB_APP_PASSWORD) и не может обойти RLS даже в коде, забывшем контекст. Миграции
 #   выполняет роль-владелец через отдельный псевдоним: manage.py migrate --database owner.
+# Окружение (STAGE 3 §14): development, staging, production. Имя базы обязано совпадать с окружением
+# (fin_staging, fin_production), а метка fin.env самой базы проверяется командой check_db_security:
+# процесс staging не стартует против базы production и наоборот.
+FIN_ENV = env("FIN_ENV", "development")
+if FIN_ENV not in {"development", "staging", "production"}:
+    raise ImproperlyConfigured("FIN_ENV должен быть development, staging или production")
+if FIN_ENV != "development" and DATABASES["default"]["NAME"] != f"fin_{FIN_ENV}":
+    raise ImproperlyConfigured(f"FIN_ENV={FIN_ENV}: база должна называться fin_{FIN_ENV}")
+if FIN_ENV != "development" and DEBUG:
+    raise ImproperlyConfigured(f"FIN_ENV={FIN_ENV}: DJANGO_DEBUG должен быть 0")
+
 DB_APP_ROLE = env("DB_APP_ROLE", "fin_app")
 DB_APP_ROLE_LOGIN = env_bool("DB_APP_ROLE_LOGIN", not DEBUG)
 if not DEBUG and not DB_APP_ROLE_LOGIN:

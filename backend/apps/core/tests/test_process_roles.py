@@ -120,3 +120,15 @@ def test_secret_file_is_read(tmp_path):
     f.write_text("from-file\n")
     out = probe(FIN_PROCESS_ROLE="web", DB_APP_PASSWORD_FILE=str(f))
     assert out["ok"], out
+
+
+def test_staging_requires_staging_database_name():
+    bad = probe(FIN_ENV="staging", DB_NAME="fin_production", DB_APP_PASSWORD="x")
+    assert not bad["ok"] and bad["error"] == "ImproperlyConfigured", bad
+    good = probe(FIN_ENV="staging", DB_NAME="fin_staging", DB_APP_PASSWORD="x")
+    assert good["ok"], good
+
+
+def test_unknown_environment_rejected():
+    out = probe(FIN_ENV="prod", DB_APP_PASSWORD="x")
+    assert not out["ok"] and out["error"] == "ImproperlyConfigured", out

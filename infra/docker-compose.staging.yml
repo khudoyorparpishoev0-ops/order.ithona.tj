@@ -33,7 +33,7 @@ x-app-env: &app_env
   DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
   MFA_ENCRYPTION_KEY_FILE: /run/secrets/mfa_encryption_key
   REDIS_URL_FILE: /run/secrets/redis_url
-  DJANGO_ALLOWED_HOSTS: ${STAGING_HOSTNAME:?задайте STAGING_HOSTNAME},backend,localhost
+  DJANGO_ALLOWED_HOSTS: ${STAGING_HOSTNAME:?задайте STAGING_HOSTNAME},backend,localhost,127.0.0.1
   PLATFORM_URL: https://${STAGING_HOSTNAME}
   TRUSTED_PROXY_COUNT: "1"
   DJANGO_SECURE_SSL_REDIRECT: "0"

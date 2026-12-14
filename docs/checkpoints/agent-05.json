@@ -2,8 +2,8 @@
   "agent": "AGENT-05",
   "updated": "2026-12-13",
   "branch": "agent/05-ai-audit-qa",
-  "current_task": "STAGE 3 §10/§23/§24/§33/§34 — завершено, ожидает приёмки R-93 (коммиты от координатора)",
-  "last_completed": "§24 локальная нагрузка 5/10 польз. (0 ошибок), §34 тесты отката и курсов импорта",
+  "current_task": "ожидание следующих коммитов на приёмку",
+  "last_completed": "R-93 вариант 4 и комплект STAGING (ae2ea33) приняты с замечаниями R93-F1..F3; c2fa5cc, 5e7b5ae, seed_demo приняты",
   "remaining": [
     "Независимая приёмка R-93 и прочих по коммитам координатора",
     "25/50 польз. и 72 ч — только на целевом сервере"
@@ -15,7 +15,7 @@
     "tests/load/{seed_load.py,locustfile.py,README.md}",
     "backend/apps/importer/tests/test_stage3_gaps.py"
   ],
-  "last_commit": "752d7f9",
+  "last_commit": "3fad13c",
   "test_results": {
     "upgrade_regression": "UPGRADE_REGRESSION_OK base=dd1de37 (старое: 9 FAIL ожидаемо; после обновления и чистая: 13/13 OK)",
     "importer_a05": "26 passed",
@@ -31,7 +31,7 @@
     "D-21 — AGENT-02",
     "D-12, D-18, D-20, D-25, D-27 — решения директора"
   ],
-  "next_action": "Ждать коммиты R-93 для независимой приёмки",
+  "next_action": "повторная приёмка R93-F1..F3 после исправлений AGENT-01; D-23 documents (2 xfail)",
   "tests": {
     "backend_normal": "737 passed, 3 skipped",
     "tests_full_pre_fix": "3 failed, 1754 passed, 3 skipped, 18 xfailed, 4 errors",
@@ -44,7 +44,7 @@
     "PostgreSQL был остановлен после перезапуска машины — запущен service postgresql start"
   ],
   "worktree": "/home/user/wt/a05",
-  "updated_at": "2026-12-14T19:05:00+05:00",
+  "updated_at": "2026-12-14T21:00:00+05:00",
   "dependency_requests": [
     "locust 2.48 + pyotp — только отдельный venv в scratch, в общий не ставились"
   ]

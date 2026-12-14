@@ -209,8 +209,29 @@ def test_owner_registry_controls_access(api_client_for, users):
     assert _upload(api_client_for("ACCOUNTANT"), owner_type="unknown", owner_id=str(owner_id)).status_code == 404
     listing = api_client_for("REQUESTER").get(URL, {"owner_type": "probe", "owner_id": str(owner_id)}).json()
     assert [f["id"] for f in listing["results"]] == [file_id]
-    assert api_client_for("CASHIER").get(URL, {"owner_type": "probe", "owner_id": str(owner_id)}).json() == {
+    # D-23: роль, не видящая владельца, — 404 (объекта для неё нет), а не пустой список
+    assert api_client_for("CASHIER").get(URL, {"owner_type": "probe", "owner_id": str(owner_id)}).status_code == 404
+
+
+def test_file_list_of_invisible_owner_is_404_d23(api_client_for, users):
+    """D-23 (RBAC_MATRIX: файлы — только если роль видит объект-владелец). Пустой и непустой владелец ведут себя
+    одинаково для роли без доступа — по ответу нельзя узнать, существует ли объект и есть ли у него файлы."""
+    owner_id, empty_owner = uuid.uuid4(), uuid.uuid4()
+    access.register("probe", can_view=lambda user, oid: user.pk == users["ACCOUNTANT"].pk)
+    _upload(api_client_for("ACCOUNTANT"), owner_type="probe", owner_id=str(owner_id))
+    for oid in (owner_id, empty_owner):
+        q = {"owner_type": "probe", "owner_id": str(oid)}
+        for role in ("CHIEF_ENGINEER", "REQUESTER", "CASHIER"):
+            resp = api_client_for(role).get(URL, q)
+            assert resp.status_code == 404 and resp.json()["error"]["code"] == "not_found", (role, oid)
+        assert api_client_for("CEO").get(URL, q).status_code == 200
+        assert api_client_for("ACCOUNTANT").get(URL, q).status_code == 200
+    # владелец виден, файлов нет — пустой список; незарегистрированный тип для не-CEO — 404, для CEO — пусто
+    assert api_client_for("ACCOUNTANT").get(URL, {"owner_type": "probe", "owner_id": str(empty_owner)}).json() == {
         "results": []}
+    unknown = {"owner_type": "unknown", "owner_id": str(owner_id)}
+    assert api_client_for("ACCOUNTANT").get(URL, unknown).status_code == 404
+    assert api_client_for("CEO").get(URL, unknown).json() == {"results": []}
 
 
 def test_confidential_file_only_for_ceo_at_api_and_db_level(api_client_for, company, users):

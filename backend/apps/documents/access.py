@@ -39,6 +39,11 @@ def _owner_allows(user, owner_type: str, owner_id, attach: bool = False) -> bool
     return bool((entry.can_attach if attach else entry.can_view)(user, owner_id))
 
 
+def can_view_owner(user, owner_type: str, owner_id) -> bool:
+    """Видит ли роль сам объект-владелец (CEO — всё в своей компании; тип без регистрации закрыт)."""
+    return user.role == "CEO" or _owner_allows(user, owner_type, owner_id)
+
+
 def can_attach(user, owner_type: str, owner_id) -> bool:
     return user.role == "CEO" or _owner_allows(user, owner_type, owner_id, attach=True)
 

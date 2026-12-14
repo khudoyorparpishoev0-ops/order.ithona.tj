@@ -115,8 +115,15 @@ def get_file(user, file_id) -> StoredFile:
 
 
 def files_of(user, owner_type: str, owner_id) -> list[StoredFile]:
+    """Файлы объекта-владельца. D-23 (канон §1, RBAC_MATRIX «только если роль видит объект-владелец»): если роль
+    не видит владельца (чужая заявка, закрытый раздел, неизвестный тип), объекта для неё нет — 404, а не пустой
+    список. Исключение не расширяет права: файлы, видимые по другому основанию (через проверенный документ),
+    по-прежнему выдаются."""
     rows = StoredFile.objects.filter(owner_type=owner_type, owner_id=owner_id).select_related("document")
-    return [f for f in rows.order_by("created_at") if access.can_view_file(user, f)]
+    visible = [f for f in rows.order_by("created_at") if access.can_view_file(user, f)]
+    if not visible and not access.can_view_owner(user, owner_type, owner_id):
+        raise _not_found()
+    return visible
 
 
 def read(user, stored: StoredFile, *, via: str = "api") -> bytes:

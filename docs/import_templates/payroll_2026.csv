@@ -1,0 +1,4 @@
+row_id,period,operation,employee_ref,department,pay_scheme,currency,amount,payment_date,money_account_ref,project_code,timesheet_ref,comment
+P-0001,2026-04-01,ACCRUE,EMP-DEMO-02,PRODUCTION,DAILY_RATE,TJS,4500.00,,,PRJ-DEMO-1,TS-2026-04-DEMO,Начисление за апрель (пример)
+P-0002,2026-04-01,ADVANCE,EMP-DEMO-02,PRODUCTION,DAILY_RATE,TJS,1500.00,2026-04-15,CASH-OFFICE,,,Аванс (пример)
+P-0003,2026-04-01,PAY,EMP-DEMO-02,PRODUCTION,DAILY_RATE,TJS,3000.00,2026-05-05,CASH-OFFICE,,,Окончательный расчёт с зачётом аванса (пример)

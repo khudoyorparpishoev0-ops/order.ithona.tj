@@ -11,6 +11,7 @@ urlpatterns = [
     path("director/contribution-returns", views.CommandView.as_view(kind="contribution_return")),
     path("director/personal-expenses", views.CommandView.as_view(kind="personal_expense")),
     path("director/repayments-to-company", views.CommandView.as_view(kind="repayment_to_company")),
+    path("director/settlements-to-director", views.CommandView.as_view(kind="settlement_to_director")),
     path("director/owner-loans", views.CommandView.as_view(kind="owner_loan")),
     path("director/owner-loan-repayments", views.CommandView.as_view(kind="owner_loan_repayment")),
     path("director/salary-accruals", views.ServiceCommandView.as_view(

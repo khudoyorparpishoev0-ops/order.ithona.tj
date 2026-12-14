@@ -693,6 +693,7 @@ MATRIX.update({
     ("api/v1/director/contribution-returns", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/director/personal-expenses", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/director/repayments-to-company", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
+    ("api/v1/director/settlements-to-director", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/director/owner-loans", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/director/owner-loan-repayments", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},
     ("api/v1/director/salary-accruals", "POST"): {"access": {}, "expect": {"CEO": _CMD}, "body": {}},

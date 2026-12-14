@@ -1,0 +1,4 @@
+row_id,operation_date,operation,employee_ref,currency,amount,fx_rate,fx_source,payment_request_ref,project_code,budget_item,document_number,document_date,comment
+A-0001,2026-03-02,ISSUE,EMP-DEMO-01,TJS,5000.00,,,,,,,,Выдача под отчёт (пример)
+A-0002,2026-03-05,SPEND,EMP-DEMO-01,TJS,4200.00,,,REQ-DEMO-03,PRJ-DEMO-1,MATERIALS,Ч-0001,2026-03-04,Расход из подотчёта по чеку (пример)
+A-0003,2026-03-06,RETURN,EMP-DEMO-01,TJS,800.00,,,,,,,,Возврат неизрасходованного остатка (пример)

@@ -67,6 +67,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U pg_admin -d fin_staging"]
       interval: 10s
       retries: 10
+      start_period: 60s
     networks: [internal]
     restart: unless-stopped
     logging: *logging

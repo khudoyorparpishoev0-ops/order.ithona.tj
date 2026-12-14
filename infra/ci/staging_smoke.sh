@@ -20,7 +20,8 @@ set -a
 set +a
 C=(docker compose -p itfin-staging -f "$ROOT/infra/docker-compose.staging.yml")
 ok() { echo "CHECK_OK $*"; }
-fail() { echo "CHECK_FAILED $*"; "${C[@]}" ps -a || true; "${C[@]}" logs --no-color --tail 60 || true; exit 1; }
+fail() { trap - ERR; echo "CHECK_FAILED $*"; "${C[@]}" ps -a || true; "${C[@]}" logs --no-color --tail 80 || true; exit 1; }
+trap 'fail "непредвиденная ошибка (строка $LINENO)"' ERR
 grep -q "$HOST" /etc/hosts || echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts >/dev/null
 
 # 1. Секреты (gen-secrets.sh), ключ копий age (закрытый — только у раннера, как «вне сервера»), сертификат.

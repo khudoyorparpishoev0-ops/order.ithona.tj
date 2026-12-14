@@ -154,6 +154,24 @@ def _fingerprint(operation_type, entry_date, fact_date, lines, extra=None) -> st
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
+def _period_lock(company_id, shared: bool) -> None:
+    """Блокировка периодов компании до конца транзакции (A2-09). Проводка берёт её разделяемой — после блокировки
+    своих денежных счетов; закрытие и переоткрытие периода — исключительной, предварительно заблокировав все счета
+    компании с движением. Порядок «money_account → периоды» один для всех (канон §1.5: «прочие» — после счетов),
+    поэтому взаимной блокировки нет."""
+    fn = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+    with connection.cursor() as cur:
+        cur.execute(f"SELECT {fn}(hashtext(%s))", [f"ledger-period:{company_id}"])
+
+
+def _lock_period_exclusive(company_id) -> None:
+    ids = set(EntryLine.unscoped.filter(company_id=company_id, money_account_id__isnull=False)
+              .values_list("money_account_id", flat=True).distinct())
+    if ids:
+        hooks.run_lock_hooks(company_id, ids)
+    _period_lock(company_id, shared=False)
+
+
 def is_period_closed(company_id, on_date, money_account_ids=()) -> bool:
     scope = Q(money_account_id__isnull=True)
     if money_account_ids:
@@ -243,12 +261,14 @@ def post_entry(*, company_id: UUID, actor_id: UUID, operation_type: str, entry_d
     # Замена источника остатков (канон §9.3) проводит историю 2026 и сторно временных остатков датами 2026 года
     # даже в закрытые сверкой дни: иначе на 01.01.2027 были бы активны оба источника. Остатки статей при этом
     # обязаны совпасть до и после замены (контроль в switch_opening_source), операции 2027 не затрагиваются.
-    if not _year_closing.get() and not _switching.get() and is_period_closed(company_id, entry_date, day_scope):
-        raise PeriodClosed("Период закрыт")
-
-    # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем запись
+    # 3. Блокировка денежных счетов (до нумератора и аудита — единый порядок блокировок), затем общая блокировка
+    # периодов компании и проверка закрытого периода под ней (A2-09): закрытие периода берёт ту же блокировку
+    # исключительно, поэтому проводка не может «проскочить» в период, который закрывается в этот момент.
     if money_ids:
         hooks.run_lock_hooks(company_id, money_ids)
+    _period_lock(company_id, shared=True)
+    if not _year_closing.get() and not _switching.get() and is_period_closed(company_id, entry_date, day_scope):
+        raise PeriodClosed("Период закрыт")
     # Закрывающая проводка года содержит полный финансовый результат — видна только директору.
     confidential = (bool(is_confidential) or any(ln.account in CONFIDENTIAL_CODES for ln in norm)
                     or operation_type == "YEAR_CLOSE"
@@ -401,6 +421,7 @@ def close_period(*, company_id, actor_id, period_type, start_date, end_date=None
     carried = []
     if period_type != PeriodType.DAY:
         _require_ceo()
+        _lock_period_exclusive(company_id)
         bounds = period_bounds(period_type, start_date)
         if end_date is not None and end_date != bounds[1]:
             raise LedgerError("Границы периода не соответствуют календарным")
@@ -441,6 +462,7 @@ def reopen_period(*, company_id, actor_id, period_id, reason) -> FiscalPeriod:
     _require_ceo()
     if not reason or not reason.strip():
         raise LedgerError("Не указана причина повторного открытия")
+    _lock_period_exclusive(company_id)
     period = FiscalPeriod.unscoped.select_for_update().filter(company_id=company_id, pk=period_id).first()
     if period is None:
         raise LedgerError("Период не найден")

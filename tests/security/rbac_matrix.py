@@ -448,7 +448,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "expect": {"CEO": SEEN_NO, "ACCOUNTANT": SEEN_NO},
     },
     # ======================= Корректировки (§3.3: запрос — CEO, кассир по своей кассе, бухгалтер по своим) ========
-    ("adjustments", "GET"): {"access": MONEY_ROLES, "empty": NO_SECTION, "empty_finding": "D-23"},
+    ("adjustments", "GET"): {"access": MONEY_ROLES},  # D-23 устранён (AGENT-02): 404 для NO_SECTION
     ("adjustments", "POST"): {
         "access": MONEY_ROLES, "world": "flow",  # передача с расхождением: кассир — отправитель, бухгалтер — получатель
         "body": lambda w: {"target_type": "transfer", "target_id": str(w["t_disc"].pk), "reason": "QA: расхождение",

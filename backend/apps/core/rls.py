@@ -158,13 +158,41 @@ def grant_app_role(sender=None, **kwargs):
         cur.execute(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
         cur.execute(f'REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM "{role}"')
         protect_tables(cur, role)
-        # Полностью неизменяемые таблицы: у роли приложения нет и права UPDATE (D-04).
-        for table in append_only_tables(cur, event_bit=16):
-            cur.execute(f'REVOKE UPDATE ON "{table}" FROM "{role}"')
-        # Компании создаёт и изменяет только роль-владелец (команды развёртывания).
-        cur.execute(f'REVOKE INSERT, UPDATE, DELETE ON core_company FROM "{role}"')
-        # Справочник валют общий для всех компаний и строк RLS не имеет: приложение его только читает.
-        cur.execute(f'REVOKE INSERT, UPDATE, DELETE ON core_currency FROM "{role}"')
+        for table, privs in expected_revocations(cur).items():
+            cur.execute(f'REVOKE {", ".join(sorted(privs))} ON "{table}" FROM "{role}"')
+
+
+# Единый декларативный список ограничений прав роли приложения сверх общей выдачи (D-49). Обработчик
+# post_migrate выдаёт права на все таблицы, поэтому отзывы в отдельных миграциях им перекрывались бы:
+# любое ограничение прав на таблицу записывается здесь. Тест test_app_role_privileges сверяет фактические
+# права после полного migrate со списком для всех таблиц.
+APP_TABLE_PRIVILEGE_LIMITS = {
+    # Компании создаёт и изменяет только роль-владелец (команды развёртывания).
+    "core_company": {"INSERT", "UPDATE", "DELETE"},
+    # Справочник валют общий для всех компаний и строк RLS не имеет: приложение его только читает.
+    "core_currency": {"INSERT", "UPDATE", "DELETE"},
+    # D-48: сессии не удаляются — только завершаются.
+    "identity_user_session": {"DELETE"},
+    # D-48: реестр ключей завершённых сессий — только чтение и вставка.
+    "identity_ended_session_key": {"UPDATE", "DELETE"},
+}
+
+
+def expected_revocations(cur) -> dict[str, set[str]]:
+    """Какие из прав SELECT/INSERT/UPDATE/DELETE роли приложения отозваны на каждой таблице."""
+    cur.execute("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind = 'r'")
+    existing = {r[0] for r in cur.fetchall()}
+    out: dict[str, set[str]] = {}
+    for table in (set(append_only_tables(cur)) | _NO_DELETE) & existing:
+        out.setdefault(table, set()).add("DELETE")
+    # Полностью неизменяемые таблицы: у роли приложения нет и права UPDATE (D-04).
+    for table in set(append_only_tables(cur, event_bit=16)) & existing:
+        out.setdefault(table, set()).add("UPDATE")
+    for table, privs in APP_TABLE_PRIVILEGE_LIMITS.items():
+        if table in existing:
+            out.setdefault(table, set()).update(privs)
+    return out
 
 
 def append_only_tables(cur, event_bit: int = 8) -> list[str]:

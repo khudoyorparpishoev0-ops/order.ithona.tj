@@ -19,8 +19,8 @@ def _session(user, key):
         return UserSession.objects.create(user=user, key_hash=key, last_seen_at=timezone.now())
 
 
-def _denied(company, actor, role, fn):
-    with pytest.raises(DatabaseError, match="ceo_only"), transaction.atomic():
+def _denied(company, actor, role, fn, match="ceo_only"):
+    with pytest.raises(DatabaseError, match=match), transaction.atomic():
         with rls_context(company.pk, actor.pk, role):
             fn()
 
@@ -34,7 +34,9 @@ def test_non_ceo_cannot_touch_other_users_credentials(company, users, role):
     _denied(company, me, role, lambda: User.objects.filter(pk=victim.pk).update(password=make_password("Other-12345!")))
     _denied(company, me, role, lambda: User.objects.filter(pk=victim.pk).update(must_change_password=True))
     _denied(company, me, role, lambda: UserSession.objects.filter(pk=sess.pk).update(ended_at=timezone.now()))
-    _denied(company, me, role, lambda: UserSession.objects.filter(pk=sess.pk).delete())
+    # D-48/D-49: сессии не удаляет никто из ролей приложения — у fin_app нет права DELETE (отказ раньше триггера).
+    _denied(company, me, role, lambda: UserSession.objects.filter(pk=sess.pk).delete(),
+            match="permission denied for table identity_user_session")
     _denied(company, me, role, lambda: TOTPDevice.objects.create(user=victim, secret_encrypted="x"))
     _denied(company, me, role, lambda: RecoveryCode.objects.create(user=victim, code_hash=f"h-{role}"))
 

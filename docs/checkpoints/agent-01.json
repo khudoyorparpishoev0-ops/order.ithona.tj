@@ -2,14 +2,15 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "D-48",
+  "current_task": "D-49",
   "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
   "remaining_tasks": [
     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
   ],
   "changed_files": [
-    "backend/apps/identity/migrations/0011_session_key_never_reused.py",
-    "backend/apps/core/tests/test_security_definer_inventory.py"
+    "backend/apps/core/rls.py",
+    "backend/apps/core/tests/test_app_role_privileges.py",
+    "backend/apps/identity/tests/test_foreign_credentials_guard.py"
   ],
   "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
   "test_results": {
@@ -34,7 +35,7 @@
   ],
   "next_action": "независимая проверка AGENT-05",
   "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "D-48: DELETE отозван у fin_app; реестр завершённых ключей identity_ended_session_key (identity/0011); тест перечня SECURITY DEFINER-функций",
+  "last_completed": "D-49: единый список ограничений прав APP_TABLE_PRIVILEGE_LIMITS + expected_revocations в grant_app_role; тест сверки прав fin_app после migrate по всем таблицам",
   "remaining": [
     "A1-07b"
   ],

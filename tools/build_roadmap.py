@@ -60,6 +60,14 @@ md += ["\nПилот считается по задачам T1 с кодом и 
 md += [f"| {w} | {v['total']} | {v['implemented']} | {v['verified']} | {v['accepted']} |" for w, v in m["levels"].items()]
 md += ["\n| Агент | Готовность |", "|---|---|"]
 md += [f"| {tracks[k]['title']} — {tracks[k]['role']} | {f(v)} |" for k, v in m["agents"].items()]
+ps = data.get("physical_server", [])
+if ps:
+    PS = {"done": "выполнено", "partial": "частично", "blocked": "заблокировано", "planned": "впереди"}
+    pdn = sum(1 for x in ps if x["state"] == "done")
+    m["physical_server"] = {"done": pdn, "total": len(ps), "pct": round(100 * pdn / len(ps))}
+    md += [f"\n## PHYSICAL SERVER READINESS — {f(m['physical_server'])}\n", "Засчитывается только «выполнено» с подтверждением; проверки в CI и в контейнере разработки не считаются проверкой сервера компании.\n",
+           "| ID | Пункт | Состояние | Подтверждение / что нужно |", "|---|---|---|---|"]
+    md += [f"| {x['id']} | {x['title']} | {PS[x['state']]} | {x['evidence']} |" for x in ps]
 md += ["\n## Задачи по статусам\n", "| Статус | Задач |", "|---|---|"] + [f"| {ST[s]} | {n} |" for s, n in m["counts"].items()]
 bl = [t for t in tasks if t["status"] == "blocked"]
 if bl:

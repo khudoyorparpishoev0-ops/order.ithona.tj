@@ -77,6 +77,8 @@ h2.sec{font-size:17px;margin:22px 0 8px}
 <div class="kpi" id="kpi"></div>
 <h2 class="sec">Готовность агентов</h2>
 <div class="sum" id="sum"></div>
+<h2 class="sec" id="psh">PHYSICAL SERVER READINESS</h2>
+<table id="ps"></table>
 <h2 class="sec" id="blh">Заблокировано</h2>
 <table id="bl"></table>
 <h2 class="sec">Задачи</h2>
@@ -100,6 +102,7 @@ Object.entries(D.statuses).forEach(([k,v])=>{const s=el('span',null,v);s.style.s
 [['Этап',D.stage],['Где мы сейчас',D.now],['Следующий этап',D.next],['Прогноз',D.forecast]].forEach(([a,b])=>{const r=el('div');r.append(el('span',null,a+': '),document.createTextNode(b));$('#where').append(r)});
 [['platform','Платформа в целом'],['T1','T1 — разработка'],['T1_accepted','T1 — независимая приёмка'],['T2','T2'],['T3','T3'],['design','Дизайн'],['design_integration','Интеграция дизайна'],['testing','Тестирование'],['security','Безопасность'],['infra','Серверная инфраструктура'],['backup','Резервное копирование'],['history','Импорт истории 2026'],['pilot','Готовность к пилоту']].forEach(([k,l])=>{const x=M[k],d=el('div','tile');
  d.append(el('small',null,l),el('b',null,x.pct+' %'));const m=el('div','meter'),i=el('i');i.style.width=x.pct+'%';m.append(i);d.append(m,el('div','num','проверено '+x.done+' из '+x.total));$('#kpi').append(d)});
+(D.physical_server||[]).length&&(()=>{const P={done:'выполнено',partial:'частично',blocked:'заблокировано',planned:'впереди'};const tb=$('#ps');tb.append(Object.assign(document.createElement('tr'),{innerHTML:'<th>ID</th><th>Пункт</th><th>Состояние</th><th>Подтверждение</th>'}));D.physical_server.forEach(x=>{const r=document.createElement('tr');[x.id,x.title,P[x.state],x.evidence].forEach(v=>r.append(el('td',null,v)));tb.append(r)});const mp=M.physical_server;$('#psh').textContent='PHYSICAL SERVER READINESS — '+mp.done+' из '+mp.total+' ('+mp.pct+' %)'})();
 Object.entries(M.levels||{}).forEach(([w,v])=>{const d=el('div','tile');d.append(el('small',null,w+': уровни приёмки'),el('b',null,v.accepted+' / '+v.verified+' / '+v.implemented),el('div','num','принято независимо / проверено координатором / реализовано, из '+v.total));$('#kpi').append(d)});
 D.tracks.filter(t=>M.agents[t.id]).forEach(t=>{const x=M.agents[t.id],ip=D.tasks.filter(z=>z.track===t.id&&z.status==='in_progress').length;
  const d=el('div','tile');d.append(el('b',null,t.title),el('small',null,t.role));

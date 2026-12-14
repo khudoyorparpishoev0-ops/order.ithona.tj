@@ -1,12 +1,12 @@
 # Дорожная карта IT-HONA FINANCE
 
-Обновлено: 2026-12-12. Источник: `docs/ROADMAP.json`; интерактивная версия: `docs/ROADMAP.html`.
+Обновлено: 2026-12-15. Источник: `docs/ROADMAP.json`; интерактивная версия: `docs/ROADMAP.html`.
 
 > Разработка разрешена директором 11.12.2026. Промышленный запуск не разрешён. Проценты считаются только по задачам с кодом, проверенным координатором (реальный прогон тестов); документация в готовность платформы не входит. Уровни: «реализовано» — код и тесты агента; «проверено» — координатор сам прогнал тесты; «принято» — независимая приёмка AGENT-05. Проценты считаются по «проверено»; T1 — 35 задач с кодом, рубеж GATE-P учитывается только в готовности к пилоту.
 
-**Этап:** STAGE 1 — разработка T1 (решения директора №82–84 от 12.12.2026 реализованы и приняты)  
-**Сейчас:** T1: 33 из 35 задач с кодом проверены координатором; независимая приёмка AGENT-05 пройдена, блокирующих пилот дефектов в коде нет  
-**Далее:** Утверждение дизайна директором и передача цветов брендбука → применение дизайна (A4-11); запуск серверного контура на сервере, когда директор утвердит размещение (A1-09); приёмка пилота (GATE-P)  
+**Этап:** STAGE 3 — подготовка физического сервера, безопасность R-93, предпилотная подготовка  
+**Сейчас:** Комплект STAGING готов и проверен в GitHub CI; R-93 частично снижен (вариант 4), не закрыт; установка на сервер компании ждёт решения директора №9  
+**Далее:** Решения директора (№9, R-93 2a/2c/5, №17, №100); подготовка ВМ; чистая установка; 72-часовая приёмка  
 **Прогноз:** Пилот T1 — цель 1 января 2027 при утверждении дизайна до ~20.12 и сервера до ~24.12 (не гарантировано). T2 — январь. История 2026 и T3 — февраль–март.
 
 ## Готовность (по проверенным задачам с кодом)
@@ -44,6 +44,27 @@
 | AGENT-03 — Бизнес-финансы | 81 % (13 из 16) |
 | AGENT-04 — Интерфейс | 58 % (7 из 12) |
 | AGENT-05 — AI, аудит, тестирование | 42 % (5 из 12) |
+
+## PHYSICAL SERVER READINESS — 29 % (4 из 14)
+
+Засчитывается только «выполнено» с подтверждением; проверки в CI и в контейнере разработки не считаются проверкой сервера компании.
+
+| ID | Пункт | Состояние | Подтверждение / что нужно |
+|---|---|---|---|
+| PS-01 | Требования к серверу (мин./рекоменд./с запасом) | выполнено | docs/SERVER_REQUIREMENTS.md |
+| PS-02 | Скрипт предварительной проверки (только чтение) | выполнено | infra/staging/preflight.sh; в контейнере разработки правильно FAIL (диск 55 ГБ, нет NTP) |
+| PS-03 | Установочный комплект STAGING (compose, скрипты, секреты) | выполнено | infra/docker-compose.staging.yml, infra/staging/*.sh; CI staging 49394311515 — STAGING_SMOKE_OK (GitHub CI, не сервер компании) |
+| PS-04 | Инструкция установки на физический сервер (18 разделов) | выполнено | docs/PHYSICAL_SERVER_INSTALLATION_GUIDE.md |
+| PS-05 | R-93: разделение ролей PostgreSQL и процессов | частично | вариант 4 принят AGENT-05; вариант 2 (контекст в БД) и 5 — решение директора; prod compose без разделения ролей |
+| PS-06 | Резервное копирование и восстановление на сервере | частично | скрипты backup/restore проверены в CI; PITR/WAL (A1-07b) не завершён; №17 RPO/RTO ждёт директора |
+| PS-07 | Мониторинг без финансовых данных во внешних оповещениях | частично | healthcheck.sh; внешний мониторинг не подключён |
+| PS-08 | Обновление и откат STAGING | частично | update-staging.sh/rollback.sh; регрессия обновления с dd1de37 — UPGRADE_REGRESSION_OK (локально) |
+| PS-09 | Разрешение директора на подключение к серверу (№9) | заблокировано | ждёт директора |
+| PS-10 | Виртуальная машина и сеть (VPN/внутренняя сеть, межсетевой экран) | заблокировано | нужно оборудование компании и решение о доступе |
+| PS-11 | Чистая установка на сервере компании | заблокировано | зависит от PS-09, PS-10 |
+| PS-12 | 72-часовая приёмка на сервере | заблокировано | docs/SERVER_ACCEPTANCE_72H.md готова; засчитывается только на целевом сервере |
+| PS-13 | Тестирование сотрудниками (5 ролей) | заблокировано | docs/STAFF_ACCEPTANCE_SCENARIOS.md (23 сценария), протокол готов; нужен сервер |
+| PS-14 | Реальные мобильные устройства (iPhone Safari, Android, планшет) | заблокировано | docs/MOBILE_DEVICE_ACCEPTANCE.md; эмуляция Chromium не засчитана |
 
 ## Задачи по статусам
 
@@ -119,7 +140,7 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | A1-06 | documents: защищённое хранилище, антивирус, выдача по правам | AGENT-01 | A1-03 | 14.12–16.12 | — | Готово, проверено | да | да | backend: 371 passed (прогон координатора); ClamAV/S3 — на имитациях | [d08e047](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d08e047) |
 | A1-07 | Резервное копирование, шифрование, тестовое восстановление | AGENT-01 | A1-01 | 16.12–19.12 | — | Готово, проверено | да | да | backend: 371 passed, цикл копия-восстановление-сверка; внешнее хранилище и расписание не сделаны | [13b5539](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/13b5539) |
 | A1-08 | Восстановление доступа директора | AGENT-01 | A1-03 | 15.12–17.12 | 11.12–11.12 | Готово, проверено | да | да | backend 205 passed, ruff чисто (прогон координатора) | [ee5d607](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/ee5d6077d6bfed0266a3660deae91744fd919cf2) |
-| A1-09 | Production-контур: Nginx, HTTPS, secret scanning, аудит зависимостей | AGENT-01 | A1-01 | 20.12–24.12 | — | В работе | — | — | Dockerfile/compose/nginx/CI подготовлены; hadolint, shellcheck, nginx -t ok; сборка образов и запуск контейнеров не выполнялись (нет Docker в среде) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
+| A1-09 | Production-контур: Nginx, HTTPS, secret scanning, аудит зависимостей | AGENT-01 | A1-01 | 20.12–24.12 | — | В работе | — | — | CI 49394311515 6/6 (staging smoke); R93-F1…F3 приняты AGENT-05 (fa57c14) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b), [ae2ea33](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/ae2ea33), [eecc94c](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/eecc94c) |
 | A2-01 ⚑ | ledger: план счетов, проводки, баланс, неизменяемость, идемпотентность, сторно | AGENT-02 | A1-02, A1-04 | 12.12–14.12 | — | Готово, проверено | да | да | backend: 286 passed (прогон координатора) | [7ae4b67](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/7ae4b67) |
 | A2-02 ⚑ | treasury: денежные счета (включая «Деньги у генерального директора»), передачи через 1040 | AGENT-02 | A2-01 | 13.12–16.12 | — | Готово, проверено | да | да | backend: 286 passed (прогон координатора) | [0d7c4dc](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/0d7c4dc) |
 | R-01 ⚑ | requests: заявки, три оси статусов, утверждение CEO, резервы, частичные оплаты, возвраты | AGENT-03 | A2-02 | 15.12–19.12 | — | Готово, проверено | да | да | backend: 499 passed (прогон координатора); независимая проверка AGENT-05 впереди | [d76e729](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/d76e729) |
@@ -160,7 +181,7 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | A3-06 | payroll: сотрудники, ставки, табели, ведомости, выплаты | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [1a64452](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/1a64452), [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A3-07 | recurring: регулярные платежи, автозаявки | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A3-08 | loans: займы и проценты | AGENT-03 | GATE-P | — | — | Готово, проверено | да | да | координатор 12.12: backend 757/758/759 passed (обычный/роль приложения/строгий), ../tests 1822 passed 17 xfailed, frontend build ok, unit 108, mock 64, e2e-real 61, mobile-real 14; принято AGENT-05 12.12 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A3-09 | director: личные взаиморасчёты директора | AGENT-03 | GATE-P | — | — | В работе | да | да | director 34/34 normal+strict; RBAC director 60 passed | [639c64d](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/639c64d) |
+| A3-09 | director: личные взаиморасчёты директора | AGENT-03 | GATE-P | — | — | В работе | да | да | DIR_SETTLE_OUT 393c721, D-53 5e7b5ae приняты AGENT-05; №103 открыт | [639c64d](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/639c64d) |
 | A3-11 | Себестоимость, рентабельность, межпроектное финансирование | AGENT-03 | A3-02b, A3-06 | — | — | Запланировано | — | — | — | — |
 | A4-07 | Зарплата, табели, регулярные платежи (интерфейс) | AGENT-04 | A3-06, A3-07, D-06 | — | — | Запланировано | — | — | — | — |
 | A4-08 | 16 отчётов, PDF и Excel, платёжный календарь | AGENT-04 | A2-09, A3-04, D-06 | — | — | В работе | — | — | 6 отчётов из 16 + PDF/Excel; frontend: build ok, unit 101, mock 60, e2e-real 60 | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |

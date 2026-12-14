@@ -68,7 +68,8 @@ ok "backend/worker/beat: нет паролей fin_dbadmin, fin_migrate, fin_mai
 out=$("${C[@]}" exec -T backend python -c "
 import django; django.setup()
 from apps.core.owner import owner_alias, OwnerAccessForbidden
-try: owner_alias(); print('OWNER_ALIAS_AVAILABLE')
+try:
+    with owner_alias(): print('OWNER_ALIAS_AVAILABLE')
 except OwnerAccessForbidden: print('OWNER_ALIAS_FORBIDDEN')
 from django.db import connection
 c=connection.cursor(); c.execute(\"select session_user, current_user, current_setting('fin.env', true)\"); print(*c.fetchone())

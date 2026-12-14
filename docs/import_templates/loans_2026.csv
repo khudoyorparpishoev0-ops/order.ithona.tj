@@ -1,0 +1,5 @@
+row_id,operation_date,operation,loan_ref,lender_name,currency,amount,fx_rate,fx_source,interest_rate_pct,maturity_date,document_number,comment
+L-0001,2026-02-01,RECEIVE,LN-DEMO-01,ООО «Кредитор-Демо»,TJS,100000.00,,,12.00,2026-12-31,Д-З-0001,Получение займа (пример)
+L-0002,2026-05-01,INTEREST_ACCRUE,LN-DEMO-01,ООО «Кредитор-Демо»,TJS,3000.00,,,,,,Начисление процентов (пример)
+L-0003,2026-05-02,REPAY_PRINCIPAL,LN-DEMO-01,ООО «Кредитор-Демо»,TJS,20000.00,,,,,,Возврат основного долга (пример)
+L-0004,2026-05-02,PAY_INTEREST,LN-DEMO-01,ООО «Кредитор-Демо»,TJS,3000.00,,,,,,Уплата процентов (пример)

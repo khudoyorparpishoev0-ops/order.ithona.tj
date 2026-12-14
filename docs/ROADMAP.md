@@ -15,7 +15,7 @@
 |---|---|
 | Платформа в целом | 70 % (40 из 57) |
 | T1 — разработка (проверено координатором) | 94 % (33 из 35) |
-| T1 — независимая приёмка (AGENT-05) | 80 % (28 из 35) |
+| T1 — независимая приёмка (не автор задачи) | 91 % (32 из 35) |
 | T2 | 39 % (7 из 18) |
 | T3 | 0 % (0 из 4) |
 | Дизайн (Claude Designer) | 0 % (0 из 7) |
@@ -33,7 +33,7 @@
 
 | Волна | Всего задач с кодом | Реализовано | Проверено координатором | Принято независимо (AGENT-05) |
 |---|---|---|---|---|
-| T1 | 35 | 33 | 33 | 28 |
+| T1 | 35 | 33 | 33 | 32 |
 | T2 | 18 | 7 | 7 | 4 |
 | T3 | 4 | 0 | 0 | 0 |
 
@@ -141,11 +141,11 @@ A1-01 → A1-02 → A1-04 → A2-01 → A2-02 → R-01 → R-03 → A4-04 → A4
 | A4-05a ⚑ | Панель директора — базовая | AGENT-04 | A4-03, A4-04 | 21.12–24.12 | — | Готово, проверено | да | да | unit 92, e2e mock 54, e2e-real 54 passed со второго прогона (первый: 1 нестабильное падение, шаг не установлен) — прогон координатора | [832f9cf](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/832f9cf) |
 | A4-06a | Проекты, бюджеты, поступления | AGENT-04 | A3-02b, A3-03 | 19.12–23.12 | — | Готово, проверено | да | да | e2e-real 46 passed (прогон координатора): проекты, бюджеты, поступления, приёмка | [bd47a72](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/bd47a72) |
 | A4-11 | Применение утверждённого дизайна T1 | AGENT-04 | D-05, A4-05a | 20.12–27.12 | — | Заблокировано | — | — | — | — |
-| A5-01 | Тестовая инфраструктура, property-тесты инвариантов главной книги | AGENT-05 | A2-01 | 13.12–15.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A5-02a ⚑ | Независимые тесты критических сценариев T1 | AGENT-05 | R-03, A3-03 | 19.12–26.12 | — | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
-| A5-03 | Security-тесты: обход прав через API, экспорт, файлы; изоляция компаний | AGENT-05 | A1-04, R-01 | 16.12–24.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-01 | Тестовая инфраструктура, property-тесты инвариантов главной книги | AGENT-05 | A2-01 | 13.12–15.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-02a ⚑ | Независимые тесты критических сценариев T1 | AGENT-05 | R-03, A3-03 | 19.12–26.12 | — | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
+| A5-03 | Security-тесты: обход прав через API, экспорт, файлы; изоляция компаний | AGENT-05 | A1-04, R-01 | 16.12–24.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [a4ad63f](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/a4ad63f) |
 | A5-09a | E2E-тесты: desktop и мобильные браузеры | AGENT-05 | A4-04 | 21.12–27.12 | — | Готово, проверено | да | — | mobile-real (AGENT-05, повторено координатором): 14 passed, 0 failed; эмуляция iPhone 13/Pixel 7/iPad на Chromium, Safari не проверялся | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
-| A5-10 | Учения по восстановлению из резервной копии | AGENT-05 | A1-07 | 20.12–24.12 | 11.12– | Готово, проверено | да | — | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
+| A5-10 | Учения по восстановлению из резервной копии | AGENT-05 | A1-07 | 20.12–24.12 | 11.12– | Готово, проверено | да | да | принято координатором: ../tests 1909 passed, 3 skipped, 10 xfailed (ede3c72) | [6c8507b](https://github.com/khudoyorparpishoev0-ops/order.ithona.tj/commit/6c8507b) |
 | GATE-P ⚑ | Приёмка пилота: чек-лист выпуска, разрешение директора | ORCHESTRATOR | A5-02a, A5-03, A5-09a, A5-10, A4-11, A2-10 | 28.12–31.12 | — | Запланировано | — | — | — | — |
 
 ## T2 — январь 2027; история 2026 — февраль–март

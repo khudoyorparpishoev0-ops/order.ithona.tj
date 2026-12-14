@@ -50,3 +50,6 @@ cd frontend && npm ci && npm test
 ## Заметки STAGE 2 (13.12.2026)
 - Стабильная версия: `dd1de37` (CI 49131572461 success 5/5). Метки на GitHub отклонены (403) — только локальная `baseline-t1-dd1de37`.
 - Файлы Claude Designer V1.3 и отчёт CP3 не получены; ждём загрузки директором в репозиторий или в сессию.
+
+## 14.12.2026 — STAGE 2 COMPLETION
+Итоговый коммит `078d765`, регрессия и GitHub Actions зелёные. Миграции identity 0008–0013 (сессии и 2FA), importer 0001–0002. Права приложения на таблицы — только через `APP_TABLE_PRIVILEGE_LIMITS` в `backend/apps/core/rls.py` (точечные REVOKE в миграциях перекрываются post_migrate). Подробно — `docs/MORNING_REPORT_2026-12-14.md`.

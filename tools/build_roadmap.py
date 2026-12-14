@@ -48,7 +48,7 @@ m = {"platform": pct(code),
      "agents": {tr["id"]: pct(t for t in code if t["track"] == tr["id"]) for tr in data["tracks"] if tr["id"] not in ("ORCH", "DESIGN")},
      "counts": {s: sum(1 for t in tasks if t["status"] == s) for s in ST}}
 data["metrics"] = m
-L = {"platform": "Платформа в целом", "T1": "T1 — разработка (проверено координатором)", "T1_accepted": "T1 — независимая приёмка (AGENT-05)", "T2": "T2", "T3": "T3", "design": "Дизайн (Claude Designer)", "design_integration": "Интеграция дизайна", "testing": "Тестирование", "security": "Безопасность", "infra": "Серверная инфраструктура", "backup": "Резервное копирование", "history": "Импорт истории 2026", "pilot": "Готовность к пилотному запуску"}
+L = {"platform": "Платформа в целом", "T1": "T1 — разработка (проверено координатором)", "T1_accepted": "T1 — независимая приёмка (не автор задачи)", "T2": "T2", "T3": "T3", "design": "Дизайн (Claude Designer)", "design_integration": "Интеграция дизайна", "testing": "Тестирование", "security": "Безопасность", "infra": "Серверная инфраструктура", "backup": "Резервное копирование", "history": "Импорт истории 2026", "pilot": "Готовность к пилотному запуску"}
 f = lambda x: f"{x['pct']} % ({x['done']} из {x['total']})"
 
 md = ["# Дорожная карта IT-HONA FINANCE\n", f"Обновлено: {data['updated']}. Источник: `docs/ROADMAP.json`; интерактивная версия: `docs/ROADMAP.html`.\n",

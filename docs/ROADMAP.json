@@ -1517,9 +1517,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [],
-   "accepted_by": "orchestrator"
+   "accepted_by": "AGENT-02"
   },
   {
    "id": "A5-02a",
@@ -1543,9 +1543,9 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [],
-   "accepted_by": "orchestrator"
+   "accepted_by": "AGENT-02"
   },
   {
    "id": "A5-03",
@@ -1569,11 +1569,11 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "security"
    ],
-   "accepted_by": "orchestrator"
+   "accepted_by": "AGENT-03"
   },
   {
    "id": "A5-09a",
@@ -1594,7 +1594,7 @@
    "commits": [
     "6c8507b"
    ],
-   "blocked_reason": "",
+   "blocked_reason": "принято AGENT-04 только для эмуляции Chromium; нужны реальные iPhone/Android",
    "kind": "code",
    "accepted": false,
    "areas": [],
@@ -1621,12 +1621,12 @@
    ],
    "blocked_reason": "",
    "kind": "code",
-   "accepted": false,
+   "accepted": true,
    "areas": [
     "infra",
     "backup"
    ],
-   "accepted_by": "orchestrator"
+   "accepted_by": "AGENT-02"
   },
   {
    "id": "GATE-P",

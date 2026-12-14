@@ -177,6 +177,11 @@ APP_TABLE_PRIVILEGE_LIMITS = {
     "identity_ended_session_key": {"UPDATE", "DELETE"},
     # D-51: реестр использованных резервных кодов — только чтение и вставка.
     "identity_used_recovery_code": {"UPDATE", "DELETE"},
+    # R93-F2: служебные таблицы Django пишет только процесс миграций (post_migrate выполняется ролью-владельцем):
+    # журнал миграций (подделка — пропуск миграций безопасности), реестр типов и права моделей. Приложение — SELECT.
+    "django_migrations": {"INSERT", "UPDATE", "DELETE"},
+    "django_content_type": {"INSERT", "UPDATE", "DELETE"},
+    "auth_permission": {"INSERT", "UPDATE", "DELETE"},
 }
 
 

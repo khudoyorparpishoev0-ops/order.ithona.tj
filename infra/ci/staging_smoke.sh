@@ -40,10 +40,13 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$HOST" -addext "sub
 chmod 644 "$FIN_TLS_DIR"/*.pem
 
 # 2. Защита от ошибок конфигурации до запуска.
-sed 's/^STAGING_BIND_ADDR=.*/STAGING_BIND_ADDR=0.0.0.0/' "$FIN_STAGING_ENV" > "$WORK/bad.env"
-if FIN_STAGING_ENV="$WORK/bad.env" bash -c "source '$ST/common.sh'; require_staging_env" 2>"$WORK/bad.err"; then fail "0.0.0.0 принят"; fi
-grep -q "открыл бы порты во все сети" "$WORK/bad.err" || { cat "$WORK/bad.err"; fail "0.0.0.0 отклонён не той проверкой"; }
-ok "адрес 0.0.0.0 (все сети) отклоняется скриптами"
+for bad in 0.0.0.0 :: "[::]" ::0 8.8.8.8 172.32.0.1 100.64.0.1 fe80::1; do  # R93-F3
+  sed "s/^STAGING_BIND_ADDR=.*/STAGING_BIND_ADDR=$bad/" "$FIN_STAGING_ENV" > "$WORK/bad.env"
+  if FIN_STAGING_ENV="$WORK/bad.env" bash -c "source '$ST/common.sh'; require_staging_env" 2>"$WORK/bad.err"; then
+    fail "адрес $bad принят"; fi
+  grep -q "не является адресом внутренней сети" "$WORK/bad.err" || { cat "$WORK/bad.err"; fail "$bad отклонён не той проверкой"; }
+done
+ok "адреса вне частных диапазонов (0.0.0.0, ::, [::], ::0, публичные, CGNAT, link-local) отклоняются скриптами"
 
 # 3. Чистая установка штатным скриптом (preflight раннера не равен серверу — только предупреждения).
 FIN_PREFLIGHT_WARN_ONLY=1 bash "$ST/install-staging.sh" | tee "$WORK/install.log" | tail -3

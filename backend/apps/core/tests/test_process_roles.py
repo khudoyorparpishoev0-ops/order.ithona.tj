@@ -46,7 +46,7 @@ BASE = {
 
 
 def probe(**extra):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("DB_", "DJANGO_", "FIN_", "POSTGRES_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DB_", "DJANGO_", "FIN_", "POSTGRES_", "PG"))}
     env.update(BASE)
     env.update(extra)
     res = subprocess.run([sys.executable, "-c", PROBE], cwd=BACKEND, env=env, capture_output=True, text=True,
@@ -68,7 +68,8 @@ def test_web_is_default_process_role_without_debug():
     assert out["ok"] and out["role"] == "web" and out["aliases"] == ["default"], out
 
 
-@pytest.mark.parametrize("secret", ["DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD"])
+@pytest.mark.parametrize("secret", ["DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD",
+                                    "PGPASSWORD", "PGPASSFILE", "PGSERVICEFILE"])  # R93-F1: переменные libpq
 @pytest.mark.parametrize("role", ["web", "worker"])
 def test_app_process_refuses_to_start_with_privileged_secret(role, secret, tmp_path):
     out = probe(FIN_PROCESS_ROLE=role, DB_APP_PASSWORD="x", **{secret: "leaked"})

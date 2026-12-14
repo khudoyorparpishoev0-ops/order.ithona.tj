@@ -24,10 +24,26 @@ confirm() {  # опасная операция: требуется ввести 
   read -r -p "$msg. Введите $word для подтверждения: " ans
   [ "$ans" = "$word" ] || die "не подтверждено"
 }
+bind_addr_private() {  # R93-F3: адрес nginx — только частные диапазоны и loopback; [::], ::0, публичные — отказ
+  command -v python3 >/dev/null || die "нет python3 для проверки адреса"
+  python3 - "$1" <<'PY'
+import ipaddress, sys
+raw = sys.argv[1].strip()
+if raw.startswith("[") and raw.endswith("]"):
+    raw = raw[1:-1]
+try:
+    ip = ipaddress.ip_address(raw)
+except ValueError:
+    sys.exit(1)
+nets = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+                                          "fc00::/7", "::1/128")]
+sys.exit(0 if any(ip.version == n.version and ip in n for n in nets) else 1)
+PY
+}
 require_staging_env() {
   [ -n "${STAGING_HOSTNAME:-}" ] || die "не задан STAGING_HOSTNAME ($ENV_FILE)"
   [ -n "${STAGING_BIND_ADDR:-}" ] || die "не задан STAGING_BIND_ADDR ($ENV_FILE)"
-  case "$STAGING_BIND_ADDR" in 0.0.0.0|::) die "STAGING_BIND_ADDR=$STAGING_BIND_ADDR открыл бы порты во все сети; укажите адрес внутренней сети/VPN";; esac
+  bind_addr_private "$STAGING_BIND_ADDR" || die "STAGING_BIND_ADDR=$STAGING_BIND_ADDR не является адресом внутренней сети: разрешены только 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, fc00::/7, ::1 (0.0.0.0 и :: открыли бы порты во все сети)"
   [ -d "$FIN_SECRETS_DIR" ] || die "нет каталога секретов $FIN_SECRETS_DIR (infra/staging/gen-secrets.sh)"
   [ -s "$FIN_TLS_DIR/fullchain.pem" ] && [ -s "$FIN_TLS_DIR/privkey.pem" ] || die "нет сертификата в $FIN_TLS_DIR"
 }

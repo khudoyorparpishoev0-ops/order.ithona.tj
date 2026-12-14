@@ -2,7 +2,7 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-14T20:15:00+00:00",
-  "current_task": "STAGE 3: R-93 (вариант 4), STAGING-контур, установочный комплект, чистая установка в CI",
+  "current_task": "D-23 + R93-F1/F2/F3 — готово, ожидает CI и приёмки AGENT-05",
   "last_completed_task": "CI staging: чистая установка штатными скриптами — STAGING_SMOKE_OK (прогон 49378813310, ae2ea33)",
   "remaining_tasks": [
     "R-93 вариант 2a (отдельный процесс аутентификации) — ждёт решения директора, T2",
@@ -59,9 +59,9 @@
     "решение директора по R-93 вариантам 2a/2c/5",
     "разрешение директора на работу с ВМ компании"
   ],
-  "next_action": "независимая проверка AGENT-05 (R-93 вариант 4, CI staging), затем решения директора",
+  "next_action": "Дождаться CI; AGENT-05 принимает D-23 и R93-F1..F3",
   "updated_at": "2026-12-14T20:15:00+00:00",
-  "last_completed": "STAGE 3 AGENT-01 пакеты 1–4",
+  "last_completed": "R93-F2: исправлен тест (transaction=True ломал flush/content types последующих транзакционных тестов в CI)",
   "remaining": "см. remaining_tasks",
   "tests": "см. test_results",
   "errors": [

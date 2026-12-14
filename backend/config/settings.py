@@ -124,7 +124,9 @@ if FIN_PROCESS_ROLE not in _PROCESS_ROLES:
 if not DEBUG and FIN_PROCESS_ROLE == "dev":
     raise ImproperlyConfigured("FIN_PROCESS_ROLE=dev допустим только при DJANGO_DEBUG=1")
 # Переменные, которых не должно быть в окружении веб-процесса и Celery (пароли владельца, миграций, суперпользователя).
-PRIVILEGED_DB_SECRETS = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD")
+# R93-F1: переменные libpq тоже дают процессу чужие учётные данные (psycopg читает их сам).
+PRIVILEGED_DB_SECRETS = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD",
+                         "PGPASSWORD", "PGPASSFILE", "PGSERVICEFILE")
 
 
 def _set_role_options(role: str | None) -> dict:

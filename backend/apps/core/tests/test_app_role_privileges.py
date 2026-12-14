@@ -44,3 +44,31 @@ def test_session_tables_limits_survive_post_migrate():
         assert not has("identity_ended_session_key", "UPDATE")
         assert not has("identity_ended_session_key", "DELETE")
         assert has("identity_ended_session_key", "INSERT") and has("identity_ended_session_key", "SELECT")
+
+
+@pytest.mark.django_db
+def test_django_service_tables_are_read_only_for_app_role_r93_f2():
+    """R93-F2: журнал миграций, реестр типов и права моделей пишет только процесс миграций."""
+    role = settings.DB_APP_ROLE
+    with as_owner(), connection.cursor() as cur:
+        rls.grant_app_role(using="default")  # повторная выдача прав не возвращает отозванное
+        for table in ("django_migrations", "django_content_type", "auth_permission"):
+            for p in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+                cur.execute("SELECT has_table_privilege(%s, %s, %s)", [role, table, p])
+                assert not cur.fetchone()[0], (table, p)
+            cur.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", [role, table])
+            assert cur.fetchone()[0], table
+
+
+@pytest.mark.django_db  # внешняя транзакция теста: SET LOCAL ROLE снимается откатом, flush не нужен
+def test_app_role_cannot_forge_migration_record_r93_f2():
+    from django.db import DatabaseError, transaction
+
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute(f'SET LOCAL ROLE "{settings.DB_APP_ROLE}"')
+        with pytest.raises(DatabaseError, match="permission denied"), transaction.atomic():
+            cur.execute("INSERT INTO django_migrations (app, name, applied) VALUES ('core', '9999_forged', now())")
+        with pytest.raises(DatabaseError, match="permission denied"), transaction.atomic():
+            cur.execute("DELETE FROM django_migrations WHERE app = 'identity'")
+        cur.execute("SELECT count(*) FROM django_migrations")
+        assert cur.fetchone()[0] > 0

@@ -126,7 +126,8 @@ def test_security_headers_on_api_response(anon_client):
     assert "Permissions-Policy" in resp
 
 
-PRIVILEGED = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD")
+PRIVILEGED = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD",
+              "PGPASSWORD", "PGPASSFILE", "PGSERVICEFILE")
 
 
 def _prod_env(**extra):

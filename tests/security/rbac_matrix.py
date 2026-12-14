@@ -510,7 +510,7 @@ MATRIX: dict[tuple[str, str], dict] = {
         "access": CEO_ACC, "world": "flow",
         "query": lambda w: f"?owner_type=payment_request&owner_id={w['req_doc']}",
         "expect": {"CASHIER": (200, 404)},  # кассир: «свои операции» — он платил по этой заявке
-        "empty": NO_SECTION, "empty_finding": "D-23",  # чужая заявка: пустой список вместо 404
+        # D-23 устранён (AGENT-01): роль, не видящая объект-владелец (чужая заявка), получает 404, не пустой список
     },
     (P + "documents/files", "POST"): {"access": ALL, "multipart": True},
     (P + "documents/files/<uuid:file_id>", "GET"): {

@@ -29,7 +29,7 @@ log "новые миграции:"
 git -C "$REPO_DIR" diff --name-only --diff-filter=A "$CUR" "$SHA" -- 'backend/apps/*/migrations/*.py' | tee /tmp/itfin-new-migrations.txt
 irrev=0
 while read -r m; do [ -n "$m" ] || continue
-  if git -C "$REPO_DIR" show "$SHA:$m" | grep -qE 'RunPython\([^)]*\)$|RunPython\([a-z_]+\)|RunSQL\([^,]*\)$'; then
+  if grep -qE 'RunPython\([^)]*\)$|RunPython\([a-z_]+\)|RunSQL\([^,]*\)$' <<<"$(git -C "$REPO_DIR" show "$SHA:$m")"; then
     log "  ВНИМАНИЕ: возможно необратима (RunPython/RunSQL без обратной операции): $m"; irrev=1; fi
 done < /tmp/itfin-new-migrations.txt
 [ "$irrev" = 0 ] || confirm IRREVERSIBLE "Есть миграции без обратной операции: откат только восстановлением копии"

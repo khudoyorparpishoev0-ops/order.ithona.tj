@@ -7,7 +7,10 @@ source "$(dirname "$0")/common.sh"
 DIR="${1:?каталог копии, например fin-backup-20261215T010000Z}"; SWAP="${2:-}"
 : "${FIN_RESTORE_IDENTITY:?задайте FIN_RESTORE_IDENTITY (закрытый ключ age)}"; export FIN_RESTORE_IDENTITY
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; NEW="fin_staging_r${STAMP,,}"; NEW="${NEW//[^a-z0-9_]/}"
-"${COMPOSE[@]}" --profile restore run --rm -e TARGET_DB="$NEW" -e DOCUMENTS_RESTORE_ROOT="/restore/$NEW" restore "/backups/$DIR" | tail -1 | grep -q "^RESTORE_OK" || die "восстановление не прошло"
+out="$("${COMPOSE[@]}" --profile restore run --rm -T -e TARGET_DB="$NEW" -e DOCUMENTS_RESTORE_ROOT="/app/var/restore/$NEW" restore "/app/var/backups/$DIR")" \
+  || { echo "$out"; die "восстановление не прошло"; }
+echo "$out"
+[ "$(tail -1 <<<"$out" | cut -d' ' -f1)" = RESTORE_OK ] || die "восстановление не подтверждено"
 log "RESTORE_OK в базу $NEW (рабочая база не тронута)"
 [ "$SWAP" = --swap ] || { log "Для замены рабочей базы: $0 $DIR --swap"; exit 0; }
 confirm SWAP "Рабочая база fin_staging будет заменена копией $DIR (старая сохранится как fin_staging_pre_${STAMP,,})"

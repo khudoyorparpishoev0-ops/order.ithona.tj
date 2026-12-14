@@ -15,7 +15,7 @@ if [ -z "$plan" ]; then log "новых миграций нет: откат то
 else
   log "миграции, добавленные обновлением:"; echo "$plan"
   mode=migrations
-  for m in $plan; do git -C "$REPO_DIR" show "$CUR:$m" | grep -qE 'RunPython\([^)]*\)$|RunPython\([a-z_]+\)|RunSQL\([^,]*\)$' && mode=restore; done
+  for m in $plan; do grep -qE 'RunPython\([^)]*\)$|RunPython\([a-z_]+\)|RunSQL\([^,]*\)$' <<<"$(git -C "$REPO_DIR" show "$CUR:$m")" && mode=restore; done
 fi
 log "режим отката: $mode"
 confirm ROLLBACK "Откат STAGING к $PREV (режим $mode)"

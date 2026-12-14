@@ -25,7 +25,10 @@ grep -q "$HOST" /etc/hosts || echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts >/
 
 # 1. Секреты (gen-secrets.sh), ключ копий age (закрытый — только у раннера, как «вне сервера»), сертификат.
 bash "$ST/gen-secrets.sh" >/dev/null || fail "gen-secrets"
-bash "$ST/gen-secrets.sh" | grep -q "есть: db_app_password" || fail "gen-secrets повторно перезаписал секрет"
+h1=$(sha256sum "$FIN_SECRETS_DIR/db_app_password")
+again=$(bash "$ST/gen-secrets.sh")   # вывод в переменную: `cmd | grep -q` при pipefail даёт ложный отказ (SIGPIPE)
+grep -q "есть: db_app_password" <<<"$again" || fail "gen-secrets повторно перезаписал секрет"
+[ "$(sha256sum "$FIN_SECRETS_DIR/db_app_password")" = "$h1" ] || fail "значение секрета изменилось"
 age-keygen -o "$WORK/age.key" 2>/dev/null; age-keygen -y "$WORK/age.key" > "$FIN_SECRETS_DIR/backup_age_recipients"
 chmod 644 "$FIN_SECRETS_DIR/backup_age_recipients"
 [ "$(stat -c %a "$FIN_SECRETS_DIR")" = 700 ] || fail "права каталога секретов"

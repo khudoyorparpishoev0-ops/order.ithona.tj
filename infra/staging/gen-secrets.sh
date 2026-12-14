@@ -11,6 +11,7 @@ rnd() { openssl rand -hex 32; }
 write() {  # имя, значение
   local f="$FIN_SECRETS_DIR/$1"
   if [ -e "$f" ] && [ "${ROTATE:-}" != "$1" ]; then log "есть: $1"; return; fi
+  if [ -e "$f" ]; then cp -p "$f" "$f.prev"; log "прежнее значение $1 сохранено в $1.prev (удалить после применения)"; fi
   printf '%s' "$2" > "$f.tmp"; chmod 644 "$f.tmp"; mv "$f.tmp" "$f"; log "создан: $1"
 }
 ROTATE=""

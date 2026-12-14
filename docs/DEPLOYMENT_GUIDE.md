@@ -38,14 +38,23 @@
 
 Пароли обеих ролей задаются на сервере и в Git не попадают.
 
-## 3. Файл `.env.prod` (лежит только на сервере, рядом с compose-файлом)
+## 3. Файлы `.env.prod` и `.env.prod.owner` (лежат только на сервере, рядом с compose-файлом, права 600)
+
+С 15.12.2026 (R-93) секреты разделены: пароль владельца БД — **только** в `.env.prod.owner`, его получают
+сервисы `postgres` и `migrate`. Веб-процесс и фоновые задачи (`FIN_PROCESS_ROLE=web/worker`) при наличии
+`DB_PASSWORD`/`POSTGRES_PASSWORD` в окружении **не стартуют**. Образцы: `infra/.env.prod.example`,
+`infra/.env.prod.owner.example`. Полное разделение ролей (fin_migrate, fin_worker, fin_maint, fin_backup,
+docker secrets) — в STAGING-контуре: `docs/PHYSICAL_SERVER_INSTALLATION_GUIDE.md`.
+
+| Переменная | Файл | Значение |
+|---|---|---|
+| `POSTGRES_PASSWORD`, `DB_PASSWORD`, `DB_USER=fin_owner`, `FIN_APP_PASSWORD` | `.env.prod.owner` | пароль владельца (только postgres и migrate) |
+| `FIN_ENV=production`, `DB_NAME=fin_production` | `.env.prod` (и явно в compose) | метка окружения; имя базы обязано быть `fin_<FIN_ENV>`, база помечается `fin.env`, `check_db_security` сверяет |
 
 | Переменная | Значение |
 |---|---|
-| `POSTGRES_PASSWORD`, `DB_PASSWORD` | пароль `fin_owner` |
-| `DB_NAME=fin`, `DB_USER=fin_owner` | владелец — только для миграций |
 | `DB_APP_ROLE=fin_app`, `DB_APP_USER=fin_app`, `DB_APP_PASSWORD` | соединение приложения |
-| `DB_APP_ROLE_LOGIN=1` | обязательно: при `DJANGO_DEBUG=0` без него запуск отклоняется |
+| `FIN_PROCESS_ROLE` | задаётся в compose: `migrate`, `web` (backend), `worker` (worker, beat); значение `0` у `DB_APP_ROLE_LOGIN` при `DJANGO_DEBUG=0` отклоняется |
 | `DJANGO_SECRET_KEY` | случайная строка не короче 50 символов |
 | `DJANGO_ALLOWED_HOSTS` | доменное имя |
 | `MFA_ENCRYPTION_KEY` | ключ Fernet для секретов 2FA (команда ниже) |
@@ -161,7 +170,9 @@ docker compose -f docker-compose.prod.yml run --rm nginx nginx -t
 При потере устройства 2FA или пароля — на сервере:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec backend python manage.py recover_ceo_access --key-file /путь/к/ключу --reset-password
+# Служебная команда требует прав владельца: выполняется в одноразовом контейнере migrate, не в backend
+# (в веб-процессе псевдоним владельца запрещён, R-93).
+docker compose -f docker-compose.prod.yml run --rm -v /путь/к/ключу:/tmp/key:ro migrate python manage.py recover_ceo_access --key-file /tmp/key --reset-password
 ```
 
 Команда не создаёт учётных записей и не меняет роли. Она сбрасывает второй фактор существующего директора, завершает все его сессии, при `--reset-password` выдаёт временный пароль, записывает событие в журнал аудита и включает период охлаждения (`CEO_RECOVERY_COOLDOWN_HOURS`, по умолчанию 24 часа), в течение которого чувствительные команды недоступны и повторное восстановление невозможно. Неверный ключ — отказ и запись в журнал.
@@ -255,7 +266,7 @@ docker compose -f docker-compose.prod.yml exec backend python manage.py recover_
 2. Межсетевой экран: входящие 80/443 (и 22 только с разрешённых адресов/VPN). PostgreSQL, Redis, MinIO наружу не
    публикуются (compose-сеть).
 3. Автоматические обновления безопасности ОС (`unattended-upgrades`), перезапуск по окну обслуживания.
-4. Секреты — только в `infra/.env.prod` на сервере (права 600) или в менеджере секретов; в Git — только заглушки
+4. Секреты — только в `infra/.env.prod` и `infra/.env.prod.owner` на сервере (права 600) или в менеджере секретов; в Git — только заглушки
    (`infra/.env.prod.example`). Закрытый ключ `age` для расшифровки копий на сервере **не хранится**.
 5. Шифрование диска провайдера (если доступно) + шифрование всех копий `age`.
 6. Роль приложения `fin_app` без SUPERUSER/BYPASSRLS; проверка `check_db_security` после каждого развёртывания.

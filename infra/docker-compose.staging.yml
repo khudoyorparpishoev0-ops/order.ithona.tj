@@ -42,7 +42,7 @@ x-app-env: &app_env
   DOCUMENTS_SCANNER: clamd
   DOCUMENTS_CLAMD_HOST: clamav
   DOCUMENTS_SCAN_FAIL_CLOSED: "1"
-  BACKUP_DIR: /backups
+  BACKUP_DIR: /app/var/backups
   NOTIFY_TELEGRAM_ENABLED: "0"       # внешние уведомления в staging выключены
 
 x-backend-image: &backend_image
@@ -128,7 +128,7 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
       clamav: {condition: service_started}
-    volumes: ["documents:/app/var/documents", "backups:/backups:ro"]
+    volumes: ["documents:/app/var/documents", "backups:/app/var/backups:ro"]
 
   worker:
     <<: [*backend_image, *hardening]
@@ -200,14 +200,14 @@ services:
       PGDATABASE: fin_staging
       PGUSER: fin_backup
       PGPASSFILE: /tmp/.pgpass
-      BACKUP_DIR: /backups
+      BACKUP_DIR: /app/var/backups
       DOCUMENTS_ROOT: /app/var/documents
       AGE_RECIPIENTS_FILE: /run/secrets/backup_age_recipients
     secrets: [db_backup_password, backup_age_recipients]
     entrypoint: ["sh", "-c", "printf 'postgres:5432:fin_staging:fin_backup:%s\\n' \"$$(cat /run/secrets/db_backup_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/backup.sh"]
     read_only: true
     tmpfs: ["/tmp"]
-    volumes: ["documents:/app/var/documents:ro", "backups:/backups", "./backup:/ops:ro"]
+    volumes: ["documents:/app/var/documents:ro", "backups:/app/var/backups", "./backup:/ops:ro"]
     networks: [internal]
     restart: "no"
 
@@ -226,7 +226,7 @@ services:
     entrypoint: ["sh", "-c", "printf 'postgres:5432:*:pg_admin:%s\\n' \"$$(cat /run/secrets/pg_admin_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/restore.sh \"$$@\"", "restore"]
     read_only: true
     tmpfs: ["/tmp"]
-    volumes: ["backups:/backups:ro", "./backup:/ops:ro", "${FIN_RESTORE_IDENTITY:-/nonexistent}:/identity/age.key:ro", "restoredocs:/restore"]
+    volumes: ["backups:/app/var/backups:ro", "./backup:/ops:ro", "${FIN_RESTORE_IDENTITY:-/nonexistent}:/identity/age.key:ro", "restoredocs:/app/var/restore"]
     networks: [internal]
     restart: "no"
 

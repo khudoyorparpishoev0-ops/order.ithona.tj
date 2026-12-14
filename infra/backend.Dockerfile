@@ -22,7 +22,7 @@ RUN uv pip install --system --no-cache -r pyproject.toml
 COPY . .
 
 # Непривилегированный пользователь; файловая система контейнера — только чтение (compose: read_only).
-RUN useradd --system --uid 10001 --home-dir /app app && mkdir -p /app/var/documents && chown -R app /app/var
+RUN useradd --system --uid 10001 --home-dir /app app && mkdir -p /app/var/documents /app/var/backups /app/var/restore && chown -R app /app/var
 USER 10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

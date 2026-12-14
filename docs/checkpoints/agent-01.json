@@ -2,15 +2,17 @@
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
   "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "D-49",
+  "current_task": "D-50",
   "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
   "remaining_tasks": [
     "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
   ],
   "changed_files": [
-    "backend/apps/core/rls.py",
-    "backend/apps/core/tests/test_app_role_privileges.py",
-    "backend/apps/identity/tests/test_foreign_credentials_guard.py"
+    "backend/apps/identity/migrations/0012_mfa_integrity_guard.py",
+    "backend/apps/identity/tests/test_mfa_integrity_d50.py",
+    "backend/apps/identity/management/commands/recover_ceo_access.py",
+    "backend/apps/identity/management/commands/rotate_mfa_key.py",
+    "docs/AUDIT_FINDINGS.md"
   ],
   "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
   "test_results": {
@@ -33,9 +35,9 @@
   "dependencies": [
     "решение директора о размещении сервера и внешнем хранилище копий"
   ],
-  "next_action": "независимая проверка AGENT-05",
+  "next_action": "независимая проверка D-50 AGENT-05",
   "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "D-49: единый список ограничений прав APP_TABLE_PRIVILEGE_LIMITS + expected_revocations в grant_app_role; тест сверки прав fin_app после migrate по всем таблицам",
+  "last_completed": "D-50: триггер целостности 2FA (identity/0012); команды восстановления и ротации ключа — контекст SYSTEM",
   "remaining": [
     "A1-07b"
   ],

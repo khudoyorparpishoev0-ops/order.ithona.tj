@@ -9,6 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.audit import services as audit
+from apps.core.rls import SYSTEM_ROLE, rls_context
 from apps.identity import crypto
 from apps.identity.models import TOTPDevice
 
@@ -40,7 +41,9 @@ class Command(BaseCommand):
             if options["apply"]:
                 for device, new_token in stale:
                     device.secret_encrypted = new_token
-                    device.save(update_fields=["secret_encrypted"])
+                    # Служебный контекст SYSTEM: секрет привязанного устройства меняется только так (D-50).
+                    with rls_context(device.user.company_id, None, SYSTEM_ROLE):
+                        device.save(update_fields=["secret_encrypted"])
                     audit.record("identity.mfa_key_rotated", company_id=device.user.company_id, actor_id=None,
                                  object_type="user", object_id=device.user_id)
         verb = "перешифровано" if options["apply"] else "требуют перешифрования"

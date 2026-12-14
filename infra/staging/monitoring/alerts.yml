@@ -1,0 +1,25 @@
+# Правила оповещений (видны в интерфейсе Prometheus на 127.0.0.1:9090 через SSH-туннель).
+# Прикладные проверки (backend, БД, очередь, копии, сертификат) выполняет infra/staging/healthcheck.sh из cron.
+groups:
+  - name: host
+    rules:
+      - alert: DiskAlmostFull
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes) < 0.15
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Свободно меньше 15 % диска {{ $labels.mountpoint }}"}
+      - alert: MemoryPressure
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.10
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Свободно меньше 10 % RAM"}
+      - alert: HighCPU
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.9
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "CPU загружен больше 90 % 15 минут"}
+      - alert: ClockNotSynced
+        expr: node_timex_sync_status == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Время сервера не синхронизировано (сессии и 2FA зависят от времени)"}

@@ -126,11 +126,17 @@ def test_security_headers_on_api_response(anon_client):
     assert "Permissions-Policy" in resp
 
 
+PRIVILEGED = ("DB_PASSWORD", "DB_OWNER_PASSWORD", "DB_MIGRATE_PASSWORD", "POSTGRES_PASSWORD")
+
+
 def _prod_env(**extra):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "MFA_", "ALLOW_DEBUG", "DB_APP_"))}
+    """Окружение веб-процесса production: пароль приложения есть, пароля владельца нет (R-93)."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("DJANGO_", "MFA_", "ALLOW_DEBUG", "DB_APP_", "FIN_")) and k not in PRIVILEGED
+           and not (k.endswith("_FILE") and k[:-5] in PRIVILEGED)}
     env.update({
         "DJANGO_SETTINGS_MODULE": "config.settings", "DJANGO_DEBUG": "0",
-        "DJANGO_SECRET_KEY": "t3st-only-" + "k9Zq" * 15, "DB_PASSWORD": "test-only", "DB_APP_PASSWORD": "test-only-app",
+        "DJANGO_SECRET_KEY": "t3st-only-" + "k9Zq" * 15, "DB_APP_PASSWORD": "test-only-app",
         "MFA_ENCRYPTION_KEY": "dGVzdC1vbmx5LWtleS10ZXN0LW9ubHkta2V5LTEyMzQ=", "CACHE_BACKEND": "locmem",
         "DJANGO_ALLOWED_HOSTS": "finance.example.test",
     })
@@ -159,11 +165,17 @@ def test_production_settings_values():
 
 
 def test_production_requires_secrets_from_environment():
-    for missing in ("DJANGO_SECRET_KEY", "DB_PASSWORD", "DB_APP_PASSWORD", "MFA_ENCRYPTION_KEY"):
+    for missing in ("DJANGO_SECRET_KEY", "DB_APP_PASSWORD", "MFA_ENCRYPTION_KEY"):
         env = _prod_env()
         del env[missing]
         result = _run(["manage.py", "check"], env)
         assert result.returncode != 0 and missing in result.stderr, missing
+    # Пароль владельца обязателен процессу миграций и запрещён веб-процессу (R-93).
+    result = _run(["manage.py", "check"], _prod_env(FIN_PROCESS_ROLE="migrate"))
+    assert result.returncode != 0 and "DB_PASSWORD" in result.stderr
+    assert _run(["manage.py", "check"], _prod_env(FIN_PROCESS_ROLE="migrate", DB_PASSWORD="test-only")).returncode == 0
+    result = _run(["manage.py", "check"], _prod_env(DB_PASSWORD="test-only"))
+    assert result.returncode != 0 and "R-93" in result.stderr
 
 
 def test_app_server_refuses_to_start_in_debug():
@@ -175,13 +187,18 @@ def test_app_server_refuses_to_start_in_debug():
 
 
 def test_production_connects_as_app_role_and_migrates_as_owner():
-    """D-04: в production приложение соединяется ролью приложения, владелец — отдельный псевдоним."""
+    """D-04 + R-93: веб-процесс production соединяется только ролью приложения и псевдонима владельца не имеет;
+    права владельца — только у процесса миграций (FIN_PROCESS_ROLE=migrate) с собственным паролем."""
     code = ("from django.conf import settings as s; d = s.DATABASES; "
-            "print(d['default']['USER'], d['owner']['USER'], d['default']['PASSWORD'] != d['owner']['PASSWORD'])")
+            "print(d['default']['USER'], 'owner' in d)")
     result = _run(["-c", code], _prod_env())
-    assert result.stdout.split() == ["fin_app", "fin_owner", "True"], result.stderr
+    assert result.stdout.split() == ["fin_app", "False"], result.stderr
     refused = _run(["manage.py", "check"], _prod_env(DB_APP_ROLE_LOGIN="0"))
     assert refused.returncode != 0 and "DB_APP_ROLE_LOGIN" in refused.stderr
+    code = ("from django.conf import settings as s; d = s.DATABASES; "
+            "print(d['default']['USER'], d['owner']['USER'])")
+    result = _run(["-c", code], _prod_env(FIN_PROCESS_ROLE="migrate", DB_USER="fin_owner", DB_PASSWORD="test-only"))
+    assert result.stdout.split() == ["fin_owner", "fin_owner"], result.stderr
 
 
 def test_ssl_redirect_switch_behind_nginx_keeps_https_policy():

@@ -224,5 +224,6 @@ __marimo__/
 
 # Секреты сервера и артефакты проверки контейнеров в CI
 infra/.env.prod
+infra/.env.prod.owner
 infra/ci-tls/
 infra/ci-backups/

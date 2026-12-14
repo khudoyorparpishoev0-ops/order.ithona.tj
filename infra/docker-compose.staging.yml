@@ -1,0 +1,291 @@
+# STAGING-контур IT-HONA FINANCE для тестового сервера (виртуальная машина на физическом сервере компании).
+# Не production: отдельные имя проекта (itfin-staging), база fin_staging, тома, секреты и домен.
+# Запуск — только скриптами infra/staging/*.sh после разрешения генерального директора.
+# Проверяется запуском в GitHub CI (задание staging, infra/ci/staging_smoke.sh) с одноразовыми секретами.
+#
+# Безопасность (R-93): каждый процесс получает только свои учётные данные БД (docker secrets из каталога
+# ${FIN_SECRETS_DIR}, генерируются infra/staging/gen-secrets.sh, в Git не попадают):
+#   postgres — fin_dbadmin (суперпользователь кластера) и пароли ролей для первичной инициализации;
+#   migrate  — fin_migrate (права владельца схемы через -c role=fin_owner);
+#   backend  — fin_app;  worker/beat — fin_worker (права fin_app);  backup — fin_backup (только чтение);
+#   maint    — fin_maint (профиль maint, только ручной запуск администратором).
+# Пароль владельца и миграций веб-процессу не передаётся: при их наличии backend не стартует.
+# PostgreSQL и Redis наружу не публикуются; единственные открытые порты — 80/443 nginx (на адресе
+# ${STAGING_BIND_ADDR}: внутренняя сеть или VPN, не публичный интернет).
+name: itfin-staging
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [internal]
+  logging: &logging
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+x-app-env: &app_env
+  FIN_ENV: staging
+  DJANGO_DEBUG: "0"
+  DB_HOST: postgres
+  DB_NAME: fin_staging
+  DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+  MFA_ENCRYPTION_KEY_FILE: /run/secrets/mfa_encryption_key
+  REDIS_URL_FILE: /run/secrets/redis_url
+  DJANGO_ALLOWED_HOSTS: ${STAGING_HOSTNAME:?задайте STAGING_HOSTNAME},backend,localhost,127.0.0.1
+  PLATFORM_URL: https://${STAGING_HOSTNAME}
+  TRUSTED_PROXY_COUNT: "1"
+  DJANGO_SECURE_SSL_REDIRECT: "0"
+  DOCUMENTS_STORAGE: local           # решение №100 (хранилище документов) не принято: том documents
+  DOCUMENTS_ROOT: /app/var/documents
+  DOCUMENTS_SCANNER: clamd
+  DOCUMENTS_CLAMD_HOST: clamav
+  DOCUMENTS_SCAN_FAIL_CLOSED: "1"
+  BACKUP_DIR: /app/var/backups
+  NOTIFY_TELEGRAM_ENABLED: "0"       # внешние уведомления в staging выключены
+
+x-backend-image: &backend_image
+  image: itfin-backend:${FIN_VERSION:-local}
+  build: {context: ../backend, dockerfile: ../infra/backend.Dockerfile}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: fin_dbadmin
+      POSTGRES_DB: fin_staging
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      FIN_ENV: staging
+    secrets: [db_admin_password, db_app_password, db_migrate_password, db_worker_password,
+              db_maint_password, db_backup_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./staging/db/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - ./staging/db/20-role-passwords.sh:/docker-entrypoint-initdb.d/20-role-passwords.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fin_dbadmin -d fin_staging"]
+      interval: 10s
+      retries: 10
+      start_period: 60s
+    networks: [internal]
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 256m
+
+  redis:
+    image: redis:7
+    # Пароль Redis — из секрета; порт не публикуется.
+    entrypoint: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    secrets: [redis_password]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      retries: 10
+    networks: [internal]
+    restart: unless-stopped
+    logging: *logging
+
+  clamav:
+    image: clamav/clamav:1.4
+    volumes: ["clamdb:/var/lib/clamav"]
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 60s
+      retries: 10
+      start_period: 300s
+    networks: [internal]
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *backend_image
+    environment:
+      <<: *app_env
+      FIN_PROCESS_ROLE: migrate
+      DB_USER: fin_migrate
+      DB_PASSWORD_FILE: /run/secrets/db_migrate_password
+      DB_SET_ROLE: fin_owner
+    secrets: [db_migrate_password, django_secret_key, mfa_encryption_key, redis_url]
+    command: ["python", "manage.py", "migrate", "--database", "owner", "--noinput"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [internal]
+    restart: "no"
+    logging: *logging
+
+  backend:
+    <<: [*backend_image, *hardening]
+    environment:
+      <<: *app_env
+      FIN_PROCESS_ROLE: web
+      DB_APP_USER: fin_app
+      DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets: [db_app_password, django_secret_key, mfa_encryption_key, redis_url]
+    # Перед стартом: роль и учётная запись соединения без прав владельца, RLS, метка окружения базы.
+    command: ["sh", "-c", "python manage.py check_db_security && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60 --access-logfile -"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      clamav: {condition: service_started}
+    volumes: ["documents:/app/var/documents", "backups:/app/var/backups:ro"]
+
+  worker:
+    <<: [*backend_image, *hardening]
+    environment: &worker_env
+      <<: *app_env
+      FIN_PROCESS_ROLE: worker
+      DB_APP_USER: fin_worker
+      DB_APP_PASSWORD_FILE: /run/secrets/db_worker_password
+      DB_APP_SET_ROLE: fin_app
+    secrets: [db_worker_password, django_secret_key, mfa_encryption_key, redis_url]
+    command: ["sh", "-c", "python manage.py check_db_security && exec celery -A config worker -l info --concurrency 2"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping --timeout 10 -d celery@$$HOSTNAME | grep -q pong"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    volumes: ["documents:/app/var/documents"]
+
+  beat:
+    <<: [*backend_image, *hardening]
+    environment: *worker_env
+    secrets: [db_worker_password, django_secret_key, mfa_encryption_key, redis_url]
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck: {disable: true}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  frontend:
+    image: itfin-frontend:${FIN_VERSION:-local}
+    build: {context: ../frontend, dockerfile: ../infra/frontend.Dockerfile}
+    <<: *hardening
+    environment: {API_BASE_URL: "http://backend:8000"}
+    tmpfs: ["/tmp", "/app/.next/cache"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      retries: 5
+      start_period: 30s
+    depends_on: [backend]
+
+  nginx:
+    image: nginx:1.27
+    ports:
+      - "${STAGING_BIND_ADDR:?задайте STAGING_BIND_ADDR (адрес внутренней сети/VPN)}:80:80"
+      - "${STAGING_BIND_ADDR}:443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${FIN_TLS_DIR:?задайте FIN_TLS_DIR}:/etc/nginx/tls:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/443"]
+      interval: 30s
+      retries: 5
+    depends_on: [backend, frontend]
+    networks: [internal]
+    restart: unless-stopped
+    logging: *logging
+
+  # Резервное копирование: запуск вручную или из cron хоста — infra/staging/backup.sh.
+  backup:
+    <<: *backend_image
+    profiles: ["ops"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: fin_staging
+      PGUSER: fin_backup
+      PGPASSFILE: /tmp/.pgpass
+      BACKUP_DIR: /app/var/backups
+      DOCUMENTS_ROOT: /app/var/documents
+      AGE_RECIPIENTS_FILE: /run/secrets/backup_age_recipients
+    secrets: [db_backup_password, backup_age_recipients]
+    entrypoint: ["sh", "-c", "printf 'postgres:5432:fin_staging:fin_backup:%s\\n' \"$$(cat /run/secrets/db_backup_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/backup.sh"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["documents:/app/var/documents:ro", "backups:/app/var/backups", "./backup:/ops:ro"]
+    networks: [internal]
+    restart: "no"
+
+  # Восстановление (профиль restore, запускает только restore.sh): в НОВУЮ базу, владелец объектов fin_owner.
+  # Единственный контейнер с паролем fin_dbadmin; ключ age приносится на время восстановления (FIN_RESTORE_IDENTITY).
+  restore:
+    <<: *backend_image
+    profiles: ["restore"]
+    environment:
+      PGHOST: postgres
+      PGUSER: fin_dbadmin
+      PGPASSFILE: /tmp/.pgpass
+      RESTORE_ROLE: fin_owner
+      AGE_IDENTITY_FILE: /identity/age.key
+    secrets: [db_admin_password]
+    entrypoint: ["sh", "-c", "printf 'postgres:5432:*:fin_dbadmin:%s\\n' \"$$(cat /run/secrets/db_admin_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/restore.sh \"$$@\"", "restore"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["backups:/app/var/backups:ro", "./backup:/ops:ro", "${FIN_RESTORE_IDENTITY:-/nonexistent}:/identity/age.key:ro", "restoredocs:/app/var/restore"]
+    networks: [internal]
+    restart: "no"
+
+  # Служебные команды администратора (профиль maint): сброс 2FA директора, ротация ключа MFA.
+  maint:
+    <<: *backend_image
+    profiles: ["maint"]
+    environment:
+      <<: *app_env
+      FIN_PROCESS_ROLE: maint
+      DB_USER: fin_maint
+      DB_PASSWORD_FILE: /run/secrets/db_maint_password
+      DB_SET_ROLE: fin_owner
+      DB_APP_SET_ROLE: fin_app
+    secrets: [db_maint_password, django_secret_key, mfa_encryption_key, redis_url]
+    entrypoint: ["python", "manage.py"]
+    command: ["help"]
+    networks: [internal]
+    restart: "no"
+
+  # Мониторинг без внешних передач: метрики хоста и PostgreSQL на внутренней сети (профиль monitoring).
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    profiles: ["monitoring"]
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro,rslave"]
+    networks: [internal]
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    profiles: ["monitoring"]
+    volumes: ["./staging/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro",
+              "./staging/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro", "promdata:/prometheus"]
+    ports: ["127.0.0.1:9090:9090"]  # только локально на сервере (SSH-туннель администратора)
+    networks: [internal]
+    restart: unless-stopped
+
+networks:
+  internal: {}
+
+volumes:
+  pgdata: {name: itfin_staging_pgdata}
+  redisdata: {name: itfin_staging_redisdata}
+  documents: {name: itfin_staging_documents}
+  clamdb: {name: itfin_staging_clamdb}
+  backups: {name: itfin_staging_backups}
+  promdata: {name: itfin_staging_promdata}
+  restoredocs: {name: itfin_staging_restoredocs}
+
+secrets:
+  db_admin_password: {file: "${FIN_SECRETS_DIR:?задайте FIN_SECRETS_DIR}/db_admin_password"}
+  db_app_password: {file: "${FIN_SECRETS_DIR}/db_app_password"}
+  db_migrate_password: {file: "${FIN_SECRETS_DIR}/db_migrate_password"}
+  db_worker_password: {file: "${FIN_SECRETS_DIR}/db_worker_password"}
+  db_maint_password: {file: "${FIN_SECRETS_DIR}/db_maint_password"}
+  db_backup_password: {file: "${FIN_SECRETS_DIR}/db_backup_password"}
+  redis_password: {file: "${FIN_SECRETS_DIR}/redis_password"}
+  redis_url: {file: "${FIN_SECRETS_DIR}/redis_url"}
+  django_secret_key: {file: "${FIN_SECRETS_DIR}/django_secret_key"}
+  mfa_encryption_key: {file: "${FIN_SECRETS_DIR}/mfa_encryption_key"}
+  backup_age_recipients: {file: "${FIN_SECRETS_DIR}/backup_age_recipients"}

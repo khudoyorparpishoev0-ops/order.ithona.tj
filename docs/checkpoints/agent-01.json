@@ -1,50 +1,72 @@
 {
   "agent": "AGENT-01",
   "branch": "agent/01-architecture-security",
-  "updated": "2026-12-13T19:23:23+00:00",
-  "current_task": "D-51, D-52",
-  "last_completed_task": "D-42 (миграция identity/0008, допуск SESSION_CLOCK_SKEW_TOLERANCE=120 с), варианты пилотного сервера, план полной потери сервера + учения «чистый сервер»",
+  "updated": "2026-12-14T20:15:00+00:00",
+  "current_task": "STAGE 3: R-93 (вариант 4), STAGING-контур, установочный комплект, чистая установка в CI",
+  "last_completed_task": "CI staging: чистая установка штатными скриптами — STAGING_SMOKE_OK (прогон 49378813310, ae2ea33)",
   "remaining_tasks": [
-    "A1-07b: учения восстановления на сервере пилота (после №9, №100, №17)"
+    "R-93 вариант 2a (отдельный процесс аутентификации) — ждёт решения директора, T2",
+    "R-93 вариант 5 (сброс 2FA только через maint) — ждёт решения директора",
+    "перенос полной схемы ролей staging в production-compose — до промышленного запуска",
+    "preflight.sh и установка на ВМ компании — после разрешения директора",
+    "независимая проверка AGENT-05: R-93 вариант 4, staging-комплект"
   ],
   "changed_files": [
-    "backend/apps/identity/migrations/0013_mfa_used_codes_and_no_context_bypass.py",
+    "backend/config/settings.py",
     "backend/apps/core/owner.py",
     "backend/apps/core/rls.py",
-    "backend/apps/identity/management/commands/recover_ceo_access.py",
-    "backend/apps/identity/management/commands/rotate_mfa_key.py",
-    "backend/apps/core/management/commands/db_schema_doc.py",
-    "docs/DATABASE_SCHEMA.md",
-    "docs/RISK_REGISTER.md",
-    "docs/AUDIT_FINDINGS.md"
+    "backend/apps/core/management/commands/check_db_security.py",
+    "backend/apps/core/tests/test_process_roles.py",
+    "backend/apps/core/tests/test_process_privileges.py",
+    "backend/apps/core/tests/test_env_marker.py",
+    "backend/apps/core/tests/test_security_hardening.py",
+    "infra/docker-compose.staging.yml",
+    "infra/docker-compose.prod.yml",
+    "infra/.env.prod.example",
+    "infra/.env.prod.owner.example",
+    "infra/backend.Dockerfile",
+    "infra/nginx/nginx.conf",
+    "infra/db/20-app-password.sh",
+    "infra/backup/restore.sh",
+    "infra/staging/*",
+    "infra/ci/staging_smoke.sh",
+    "infra/ci/containers_smoke.sh",
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "docs/THREAT_MODEL_R93.md",
+    "docs/SERVER_REQUIREMENTS.md",
+    "docs/PHYSICAL_SERVER_INSTALLATION_GUIDE.md",
+    "docs/STAGING_OPERATIONS.md",
+    "docs/DEPLOYMENT_GUIDE.md",
+    "docs/SECURITY_POLICY.md"
   ],
-  "last_commit": "9d88af8 (код); следующий — документы [skip ci]",
+  "last_commit": "ae2ea33",
   "test_results": {
-    "d42_normal": "11 passed",
-    "d42_strict": "11 passed",
-    "identity+core normal": "201 passed, 2 skipped",
-    "identity+core strict": "202 passed, 1 skipped",
-    "backend normal": "860 passed, 3 skipped, 1 warning",
+    "local_core_identity_normal": "237 passed, 2 skipped",
+    "local_core_identity_strict_TEST_AS_APP_ROLE_2": "238 passed, 1 skipped",
     "ruff": "All checks passed!",
-    "pitr_clean_server": "PITR_DRILL_OK runs=2 (rto 6.5/5.9 s, rpo 3.2/1.6 s, демо)"
+    "makemigrations_check": "No changes detected",
+    "shellcheck_warning": "0 замечаний (infra/staging, infra/ci, infra/backup, infra/db, infra/security)",
+    "ci_staging_49378813310_ae2ea33": "success (STAGING_SMOKE_OK)",
+    "ci_backend_containers_f531b26_5cdb120": "success"
   },
-  "notes_for_other_agents": [
-    "receivables/0004: backfill пишет через schema_editor.connection.alias (AGENT-03 — проверить)",
-    "pyproject: добавлен packaging>=24 (нужен kombu redis) — на утверждение ORCHESTRATOR",
-    "frontend.Dockerfile: devDependencies не удаляются (typescript нужен next.config.ts) — AGENT-04 может перейти на output: standalone"
-  ],
+  "notes_for_other_agents": "FIN_ENV задан явно: staging (fin_staging) и production (fin_production); seed_demo AGENT-03 — только при FIN_ENV in (development, staging). Веб-процесс без DEBUG не стартует с паролем владельца; служебные команды владельца — контейнер maint (staging) или migrate (prod).",
   "known_issues": [
-    "shellcheck в среде отсутствует — pitr_drill.sh проверен только bash -n и прогоном"
+    "R-93 открыт частично: подделка app.* в пределах прав fin_app остаётся (docs/THREAT_MODEL_R93.md §5)",
+    "prod-compose: POSTGRES_USER=fin_owner — суперпользователь; роли fin_migrate/fin_worker/fin_maint/fin_backup не введены"
   ],
   "dependencies": [
-    "решение директора о размещении сервера и внешнем хранилище копий"
+    "решение директора по R-93 вариантам 2a/2c/5",
+    "разрешение директора на работу с ВМ компании"
   ],
-  "next_action": "независимая проверка AGENT-05",
-  "updated_at": "2026-12-13T19:23:23+00:00",
-  "last_completed": "D-51 реестр использованных резервных кодов; D-52 без обхода по app.role, команды ролью-владельцем; R-93",
-  "remaining": [
-    "A1-07b"
-  ],
+  "next_action": "независимая проверка AGENT-05 (R-93 вариант 4, CI staging), затем решения директора",
+  "updated_at": "2026-12-14T20:15:00+00:00",
+  "last_completed": "STAGE 3 AGENT-01 пакеты 1–4",
+  "remaining": "см. remaining_tasks",
   "tests": "см. test_results",
-  "errors": []
+  "errors": [
+    "Найдено CI staging и исправлено: pg_dump 15 в образе backend против сервера 16 (копия из контейнера не работала) — postgresql-client-16 из PGDG",
+    "initdb запрещает имя pg_admin — суперпользователь fin_dbadmin",
+    "Локальный побочный эффект: пробный прогон init-скриптов сбросил пароли локальных ролей fin_app/fin_migrate/fin_worker/fin_maint/fin_backup; установлены в NULL (тесты используют SET SESSION AUTHORIZATION, не пароль)"
+  ]
 }

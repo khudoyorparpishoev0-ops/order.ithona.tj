@@ -84,8 +84,13 @@ jobs:
       - name: Compose (разбор, образец окружения с заглушками)
         run: |
           cp infra/.env.prod.example infra/.env.prod
+          cp infra/.env.prod.owner.example infra/.env.prod.owner
           docker compose -f infra/docker-compose.prod.yml config --quiet
           docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.ci.yml config --quiet
+          STAGING_HOSTNAME=staging.ci.invalid STAGING_BIND_ADDR=127.0.0.1 FIN_SECRETS_DIR=/tmp FIN_TLS_DIR=/tmp \
+            docker compose -f infra/docker-compose.staging.yml --profile ops --profile maint --profile restore --profile monitoring config --quiet
+          for f in infra/staging/*.sh infra/staging/db/*.sh infra/ci/*.sh; do bash -n "$f"; done
+          shellcheck -S warning -x -P infra/staging infra/staging/*.sh infra/staging/db/*.sh
   containers:
     # Сборка образов и запуск контура на одноразовых вымышленных секретах. Реестр и deploy не используются.
     runs-on: ubuntu-24.04
@@ -95,6 +100,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Сборка, запуск, миграции, health checks, HTTPS, очереди, перезапуск, антивирус, секреты в образах
         run: bash infra/ci/containers_smoke.sh
+  staging:
+    # Чистая установка STAGING-контура штатными скриптами infra/staging на одноразовом раннере GitHub.
+    # НЕ физический сервер компании и НЕ развёртывание: вымышленные секреты и данные, всё удаляется.
+    runs-on: ubuntu-24.04
+    needs: infra
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Инструменты (age для ключа копий)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      - name: Установка, роли БД (R-93), вход с 2FA, операции, перезапуск, копия и восстановление
+        run: bash infra/ci/staging_smoke.sh
   security:
     runs-on: ubuntu-latest
     steps:

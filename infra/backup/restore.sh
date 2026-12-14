@@ -6,6 +6,7 @@
 #   TARGET_DB              — имя новой базы (не должна существовать)
 #   DOCUMENTS_RESTORE_ROOT — новый каталог документов (не должен существовать или должен быть пуст); необязательно
 #   PGHOST/PGPORT/PGUSER/PGPASSWORD — подключение ролью-владельцем (роли fin_owner и fin_app должны существовать)
+#   RESTORE_ROLE           — необязательно: владелец новой базы и объектов (createdb -O, pg_restore --role), напр. fin_owner
 # После восстановления сверяет каждый файл документов с sha256 из таблицы documents_stored_file.
 # Последняя строка вывода: RESTORE_OK <база> files_checked=<n>
 set -euo pipefail
@@ -30,8 +31,10 @@ if [ -n "${DOCUMENTS_RESTORE_ROOT:-}" ] && [ -d "$DOCUMENTS_RESTORE_ROOT" ] \
 fi
 
 echo "[2/4] база данных → $TARGET_DB"
-createdb "$TARGET_DB"
-age -d -i "$AGE_IDENTITY_FILE" "$DIR/db.pgc.age" | pg_restore --no-owner --exit-on-error -d "$TARGET_DB"
+ROLE_ARGS=(); OWNER_ARGS=()
+if [ -n "${RESTORE_ROLE:-}" ]; then ROLE_ARGS=(--role="$RESTORE_ROLE"); OWNER_ARGS=(-O "$RESTORE_ROLE"); fi
+createdb "${OWNER_ARGS[@]}" "$TARGET_DB"
+age -d -i "$AGE_IDENTITY_FILE" "$DIR/db.pgc.age" | pg_restore --no-owner "${ROLE_ARGS[@]}" --exit-on-error -d "$TARGET_DB"
 
 CHECKED=0
 if [ -n "${DOCUMENTS_RESTORE_ROOT:-}" ] && [ -f "$DIR/documents.tar.age" ]; then

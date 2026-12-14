@@ -30,7 +30,7 @@
 - PostgreSQL (5432), Redis (6379), Prometheus (9090) на внешних интерфейсах **не публикуются** (compose не
   пробрасывает порты БД и Redis; Prometheus — только 127.0.0.1).
 - Исходящие: реестры образов Docker (docker.io, ghcr.io), GitHub (получение проверенной версии), репозитории
-  Ubuntu и Docker, источник времени NTP, обновления баз ClamAV (database.clamav.net). Других внешних передач нет.
+  Ubuntu и Docker, Debian и PostgreSQL (deb.debian.org, apt.postgresql.org — при сборке образа backend), PyPI и npm (сборка), источник времени NTP, обновления баз ClamAV (database.clamav.net). Других внешних передач нет.
 - DNS-имя во внутренней зоне (например `finance-staging.<внутренний домен>`) и сертификат на это имя
   (внутренний УЦ компании или иной согласованный способ; самоподписанный — только для проверки).
 

@@ -15,7 +15,7 @@ log "RESTORE_OK в базу $NEW (рабочая база не тронута)"
 [ "$SWAP" = --swap ] || { log "Для замены рабочей базы: $0 $DIR --swap"; exit 0; }
 confirm SWAP "Рабочая база fin_staging будет заменена копией $DIR (старая сохранится как fin_staging_pre_${STAMP,,})"
 "${COMPOSE[@]}" stop backend worker beat frontend nginx
-psqla() { "${COMPOSE[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U pg_admin -d postgres "$@"; }
+psqla() { "${COMPOSE[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U fin_dbadmin -d postgres "$@"; }
 psqla -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='fin_staging' AND pid<>pg_backend_pid();" >/dev/null
 psqla -c "ALTER DATABASE fin_staging RENAME TO fin_staging_pre_${STAMP,,};"
 psqla -c "ALTER DATABASE $NEW RENAME TO fin_staging;"

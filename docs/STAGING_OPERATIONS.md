@@ -16,8 +16,8 @@
 ## 2. Секреты и их ротация
 | Секрет | Кто получает | Ротация | Порядок |
 |---|---|---|---|
-| `pg_admin_password` | postgres, restore | при смене администратора | `gen-secrets.sh --rotate pg_admin_password` → `ALTER ROLE pg_admin PASSWORD …` (psql в контейнере postgres) |
-| `db_app/worker/migrate/maint/backup_password` | только свой процесс | раз в 6 мес. или при подозрении | `--rotate <имя>` → `ALTER ROLE <роль> PASSWORD …` ролью pg_admin → `start-staging.sh` |
+| `db_admin_password` | postgres, restore | при смене администратора | `gen-secrets.sh --rotate db_admin_password` → `ALTER ROLE fin_dbadmin PASSWORD …` (psql в контейнере postgres) |
+| `db_app/worker/migrate/maint/backup_password` | только свой процесс | раз в 6 мес. или при подозрении | `--rotate <имя>` → `ALTER ROLE <роль> PASSWORD …` ролью fin_dbadmin → `start-staging.sh` |
 | `django_secret_key` | backend, worker, migrate, maint | раз в год | `--rotate` → перезапуск; все сессии завершаются (повторный вход с 2FA) |
 | `mfa_encryption_key` | backend, worker, migrate, maint | раз в год | процедура `docs/THREAT_MODEL_R93.md` §7 п. 3 (`rotate_mfa_key --apply`) |
 | `redis_password` / `redis_url` | redis / приложения | раз в год | `--rotate redis_password` (обновляет оба) → `stop` + `start` |

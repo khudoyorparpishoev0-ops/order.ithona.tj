@@ -52,19 +52,19 @@ grep -q HEALTH_OK "$WORK/install.log" || fail "healthcheck"
 ok "install-staging.sh: сборка, миграции под fin_migrate, все сервисы healthy, DB_SECURITY_OK (web), HTTPS /healthz"
 
 # 4. R-93: процессы и роли.
-pg() { "${C[@]}" exec -T postgres psql -X -U pg_admin -d fin_staging -tAc "$1"; }
+pg() { "${C[@]}" exec -T postgres psql -X -U fin_dbadmin -d fin_staging -tAc "$1"; }
 [ "$(pg "select rolcanlogin from pg_roles where rolname='fin_owner'")" = f ] || fail "fin_owner может входить"
 [ "$(pg "select bool_or(rolsuper or rolbypassrls or rolcreaterole or rolcreatedb) from pg_roles where rolname in ('fin_app','fin_worker','fin_migrate','fin_maint')")" = f ] || fail "атрибуты ролей"
 [ "$(pg "select pg_has_role('fin_app','fin_owner','MEMBER') or pg_has_role('fin_worker','fin_owner','MEMBER')")" = f ] || fail "fin_app/fin_worker входят в fin_owner"
 ok "fin_owner NOLOGIN; fin_app/fin_worker без прав владельца; ни у одной роли приложения нет SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB"
 for s in backend worker beat; do
   sec=$("${C[@]}" exec -T "$s" sh -c 'ls /run/secrets; env' 2>&1)
-  for f in pg_admin_password db_migrate_password db_maint_password db_backup_password; do
+  for f in db_admin_password db_migrate_password db_maint_password db_backup_password; do
     grep -q "$f" <<<"$sec" && fail "$s видит секрет $f"
     grep -qF "$(cat "$FIN_SECRETS_DIR/$f")" <<<"$sec" && fail "$s содержит значение $f"
   done
 done
-ok "backend/worker/beat: нет паролей pg_admin, fin_migrate, fin_maint, fin_backup (ни файлов, ни переменных)"
+ok "backend/worker/beat: нет паролей fin_dbadmin, fin_migrate, fin_maint, fin_backup (ни файлов, ни переменных)"
 out=$("${C[@]}" exec -T backend python -c "
 import django; django.setup()
 from apps.core.owner import owner_alias, OwnerAccessForbidden
@@ -163,9 +163,9 @@ B=$(sed -n 's/.*BACKUP_OK \(fin-backup-[^ ]*\).*/\1/p' "$WORK/backup.log" | tail
 FIN_RESTORE_IDENTITY="$WORK/age.key" bash "$ST/restore.sh" "$B" | tee "$WORK/restore.log" | tail -2
 grep -q RESTORE_OK "$WORK/restore.log" || fail "restore.sh"
 R=$(sed -n 's/.*RESTORE_OK в базу \([a-z0-9_]*\).*/\1/p' "$WORK/restore.log")
-rr=$("${C[@]}" exec -T postgres psql -X -U pg_admin -d "$R" -tAc "select count(*)||':'||coalesce(sum(amount_base),0) from ledger_entry_line")
+rr=$("${C[@]}" exec -T postgres psql -X -U fin_dbadmin -d "$R" -tAc "select count(*)||':'||coalesce(sum(amount_base),0) from ledger_entry_line")
 [ "$rr" = "$before" ] || fail "восстановленная книга $rr ≠ $before"
-[ "$("${C[@]}" exec -T postgres psql -X -U pg_admin -d "$R" -tAc "select tableowner from pg_tables where tablename='ledger_journal_entry'")" = fin_owner ] || fail "владелец восстановленных таблиц"
+[ "$("${C[@]}" exec -T postgres psql -X -U fin_dbadmin -d "$R" -tAc "select tableowner from pg_tables where tablename='ledger_journal_entry'")" = fin_owner ] || fail "владелец восстановленных таблиц"
 ok "backup.sh → restore.sh: копия $B восстановлена в $R, книга совпадает ($rr), владелец объектов fin_owner"
 
 # 9. Секретов в образах нет.

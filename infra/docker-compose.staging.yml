@@ -5,7 +5,7 @@
 #
 # Безопасность (R-93): каждый процесс получает только свои учётные данные БД (docker secrets из каталога
 # ${FIN_SECRETS_DIR}, генерируются infra/staging/gen-secrets.sh, в Git не попадают):
-#   postgres — pg_admin (суперпользователь кластера) и пароли ролей для первичной инициализации;
+#   postgres — fin_dbadmin (суперпользователь кластера) и пароли ролей для первичной инициализации;
 #   migrate  — fin_migrate (права владельца схемы через -c role=fin_owner);
 #   backend  — fin_app;  worker/beat — fin_worker (права fin_app);  backup — fin_backup (только чтение);
 #   maint    — fin_maint (профиль maint, только ручной запуск администратором).
@@ -53,18 +53,18 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: pg_admin
+      POSTGRES_USER: fin_dbadmin
       POSTGRES_DB: fin_staging
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin_password
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
       FIN_ENV: staging
-    secrets: [pg_admin_password, db_app_password, db_migrate_password, db_worker_password,
+    secrets: [db_admin_password, db_app_password, db_migrate_password, db_worker_password,
               db_maint_password, db_backup_password]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./staging/db/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
       - ./staging/db/20-role-passwords.sh:/docker-entrypoint-initdb.d/20-role-passwords.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pg_admin -d fin_staging"]
+      test: ["CMD-SHELL", "pg_isready -U fin_dbadmin -d fin_staging"]
       interval: 10s
       retries: 10
       start_period: 60s
@@ -213,18 +213,18 @@ services:
     restart: "no"
 
   # Восстановление (профиль restore, запускает только restore.sh): в НОВУЮ базу, владелец объектов fin_owner.
-  # Единственный контейнер с паролем pg_admin; ключ age приносится на время восстановления (FIN_RESTORE_IDENTITY).
+  # Единственный контейнер с паролем fin_dbadmin; ключ age приносится на время восстановления (FIN_RESTORE_IDENTITY).
   restore:
     <<: *backend_image
     profiles: ["restore"]
     environment:
       PGHOST: postgres
-      PGUSER: pg_admin
+      PGUSER: fin_dbadmin
       PGPASSFILE: /tmp/.pgpass
       RESTORE_ROLE: fin_owner
       AGE_IDENTITY_FILE: /identity/age.key
-    secrets: [pg_admin_password]
-    entrypoint: ["sh", "-c", "printf 'postgres:5432:*:pg_admin:%s\\n' \"$$(cat /run/secrets/pg_admin_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/restore.sh \"$$@\"", "restore"]
+    secrets: [db_admin_password]
+    entrypoint: ["sh", "-c", "printf 'postgres:5432:*:fin_dbadmin:%s\\n' \"$$(cat /run/secrets/db_admin_password)\" > /tmp/.pgpass && chmod 600 /tmp/.pgpass && exec bash /ops/restore.sh \"$$@\"", "restore"]
     read_only: true
     tmpfs: ["/tmp"]
     volumes: ["backups:/app/var/backups:ro", "./backup:/ops:ro", "${FIN_RESTORE_IDENTITY:-/nonexistent}:/identity/age.key:ro", "restoredocs:/app/var/restore"]
@@ -278,7 +278,7 @@ volumes:
   restoredocs: {name: itfin_staging_restoredocs}
 
 secrets:
-  pg_admin_password: {file: "${FIN_SECRETS_DIR:?задайте FIN_SECRETS_DIR}/pg_admin_password"}
+  db_admin_password: {file: "${FIN_SECRETS_DIR:?задайте FIN_SECRETS_DIR}/db_admin_password"}
   db_app_password: {file: "${FIN_SECRETS_DIR}/db_app_password"}
   db_migrate_password: {file: "${FIN_SECRETS_DIR}/db_migrate_password"}
   db_worker_password: {file: "${FIN_SECRETS_DIR}/db_worker_password"}

@@ -20,7 +20,7 @@ if [ "${1:-}" = "--rotate" ]; then
   confirm ROTATE "Замена секрета $ROTATE: после неё нужно применить его в БД/сервисах (см. инструкцию, раздел «Ротация»)"
 fi
 command -v openssl >/dev/null || die "нет openssl"
-for n in pg_admin_password db_app_password db_migrate_password db_worker_password db_maint_password \
+for n in db_admin_password db_app_password db_migrate_password db_worker_password db_maint_password \
          db_backup_password django_secret_key; do write "$n" "$(rnd)"; done
 REDIS_PW="$(cat "$FIN_SECRETS_DIR/redis_password" 2>/dev/null || true)"
 if [ -z "$REDIS_PW" ] || [ "$ROTATE" = redis_password ]; then REDIS_PW="$(rnd)"; ROTATE_SAVE="$ROTATE"; ROTATE=redis_password

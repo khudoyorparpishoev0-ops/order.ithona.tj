@@ -10,12 +10,13 @@ import hashlib
 import uuid
 from decimal import Decimal
 
+from django.core.management import call_command
+from django.db import connection
+
 from apps.core.rls import rls_context
 from apps.core.timeutils import business_today
 from apps.identity.models import Role
 from apps.ledger.services import Line, post_entry
-from django.core.management import call_command
-from django.db import connection
 
 
 def h(s):
@@ -38,7 +39,7 @@ with connection.cursor() as cur:
                 "created_at, must_change_password) SELECT %s, company_id, 'cashier-a@upgrade.example.test', password, "
                 "%s, 'Кассир А', true, language, now(), false FROM identity_user WHERE id = %s",
                 [cashier, Role.CASHIER, ceo])
-    for i, (key, ended) in enumerate((("open-a", False), ("ended-a", True))):
+    for key, ended in (("open-a", False), ("ended-a", True)):
         cur.execute("INSERT INTO identity_user_session (id, key_hash, ip, user_agent, created_at, last_seen_at, "
                     "mfa_passed_at, ended_at, end_reason, user_id) VALUES (%s, %s, '127.0.0.1', 'upgrade', "
                     "now() - interval '1 hour', now() - interval '5 minutes', now() - interval '1 hour', "

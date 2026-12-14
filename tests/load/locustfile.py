@@ -20,7 +20,8 @@ from locust import HttpUser, between, events, task
 
 API = "/api/v1"
 DATA = json.load(open(os.environ["LOAD_ACCOUNTS"]))
-_slots = itertools.cycle([(c, a) for c in DATA["companies"] for a in c["accounts"]])  # по компаниям: 5 = полный набор ролей
+# по компаниям: 5 = полный набор ролей
+_slots = itertools.cycle([(c, a) for c in DATA["companies"] for a in c["accounts"]])
 _lock = threading.Lock()
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 

@@ -1,7 +1,8 @@
 """Синтетика для нагрузочных сценариев (STAGE 3 §24). Только отдельная тестовая база (fin_load_*).
 
 Запуск из backend/:
-    LOAD_COMPANIES=10 LOAD_OUT=/путь/accounts.json python manage.py shell -c "exec(open('../tests/load/seed_load.py').read())"
+    LOAD_COMPANIES=10 LOAD_OUT=/путь/accounts.json \
+        python manage.py shell -c "exec(open('../tests/load/seed_load.py').read())"
 Создаёт LOAD_COMPANIES вымышленных компаний; в каждой — директор, кассир, бухгалтер и два заявителя с
 привязанным вторым фактором (секрет известен только этому файлу учётных записей), счета с остатками,
 поставщик, категория. Пишет JSON с учётными записями для locustfile.py. Пароли и секреты — синтетические,
@@ -13,12 +14,13 @@ import secrets
 import sys
 
 import pyotp
+from django.db import connection
+from django.utils import timezone
+
 from apps.core.models import Company, CompanySettings
 from apps.expenses.services import seed_defaults
 from apps.identity import crypto
 from apps.identity.models import Role, TOTPDevice, User
-from django.db import connection
-from django.utils import timezone
 
 sys.path.insert(0, os.path.abspath("../tests/security"))
 from world import build_treasury_world, build_world  # noqa: E402

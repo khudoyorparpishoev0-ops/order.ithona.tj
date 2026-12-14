@@ -8,10 +8,9 @@ from decimal import Decimal as D
 
 import pytest
 
-from apps.importer import services as imp
 from apps.importer.models import ImportBatch, ImportKey
 from apps.importer.tests.test_batches import MAP, backup_store, confirm, create, csv, world  # noqa: F401
-from apps.importer.tests.test_importer import ACCOUNTS, BANK_USD, OFFICE, _run, _csv
+from apps.importer.tests.test_importer import BANK_USD, OFFICE, _csv, _run
 from apps.ledger.models import JournalEntry
 from apps.ledger.services import opening_source_state
 from apps.treasury.tests.conftest import acc, bal  # noqa: F401

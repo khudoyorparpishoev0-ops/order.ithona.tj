@@ -9,9 +9,10 @@
 import hashlib
 import sys
 
-from apps.core.rls import db_role_problems, expected_revocations
 from django.conf import settings
 from django.db import connection, transaction
+
+from apps.core.rls import db_role_problems, expected_revocations
 
 APP = settings.DB_APP_ROLE or "fin_app"
 results = []

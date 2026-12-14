@@ -189,12 +189,22 @@ def isolation(cur):
 
 
 def ledger_balanced(cur):
-    cur.execute("SELECT count(*) FROM (SELECT entry_id FROM ledger_entry_line GROUP BY entry_id "
-                "HAVING sum(CASE WHEN side = 'DEBIT' THEN amount_base ELSE -amount_base END) <> 0) t")
-    unbalanced = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM ledger_journal_entry WHERE description LIKE 'UPGRADE-%%'")
-    seeded = cur.fetchone()[0]
-    return unbalanced == 0 and seeded == 10, f"проводок засева {seeded} (ожидалось 10), несбалансированных {unbalanced}"
+    # По каждой компании под ролью приложения с контекстом её CEO: владелец схемы на STAGING не SUPERUSER,
+    # и при FORCE RLS без контекста видит 0 строк — проверка «0 несбалансированных» была бы пустой.
+    cur.execute("SELECT company_id, id FROM identity_user WHERE role = 'CEO' AND email LIKE '%%upgrade.example.test'")
+    ceos = cur.fetchall()
+    cur.execute(f'SET LOCAL ROLE "{APP}"')
+    unbalanced = seeded = 0
+    for comp, ceo_id in ceos:
+        cur.execute("SELECT set_config('app.company_id', %s, true), set_config('app.user_id', %s, true), "
+                    "set_config('app.role', 'CEO', true)", [str(comp), str(ceo_id)])
+        cur.execute("SELECT count(*) FROM (SELECT entry_id FROM ledger_entry_line GROUP BY entry_id "
+                    "HAVING sum(CASE WHEN side = 'DEBIT' THEN amount_base ELSE -amount_base END) <> 0) t")
+        unbalanced += cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM ledger_journal_entry WHERE description LIKE 'UPGRADE-%%'")
+        seeded += cur.fetchone()[0]
+    return (len(ceos) == 2 and unbalanced == 0 and seeded == 10,
+            f"компаний {len(ceos)}, проводок засева {seeded} (ожидалось 10), несбалансированных {unbalanced}")
 
 
 for name, fn in (("D-44 update future", d44_update_future), ("D-44 insert future", d44_insert_future),

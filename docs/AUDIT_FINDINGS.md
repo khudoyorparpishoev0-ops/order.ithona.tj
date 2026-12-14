@@ -870,3 +870,88 @@ CEO-05 шаг 1 (оплата директором поставщику без �
 - **Чек-лист закрытия.** over_limit без решения директора блокирует закрытие месяца (WORKFLOWS §9.1). Ведомости и проценты по займам дают только предупреждения. В чек-листе дня этих пунктов нет.
 
 **Итог: 5e7b5ae принят независимо (AGENT-05).**
+
+## Независимая приёмка AGENT-05: R-93 (вариант 4) и комплект STAGING (AGENT-01, ae2ea33) — 14.12.2026
+
+**Что выполнено фактически.**
+- **CI.** Прогон 49378813310 на `ae2ea33ee089fd0e91ee99ea2c5505aaa7e8d5b6`: `success`, все 6 заданий — infra, backend, security, frontend, staging, containers. Проверено через GitHub API.
+- **Тесты.** `test_security_hardening`, `test_process_roles`, `test_process_privileges`, `test_env_marker`: `42 passed` в режиме a05 и `42 passed` в режиме a05s.
+- **Изолированный кластер PostgreSQL 16.** Отдельный `initdb`, порт 55433, суперпользователь `fin_dbadmin`, синтетические пароли; после проверки удалён. Шаги:
+  - применён `10-roles.sql` — **дважды** (идемпотентно: только NOTICE);
+  - пароли ролей и `fin.env=staging`, как в `20-role-passwords.sh`;
+  - `migrate` процессом `migrate` (`fin_migrate`, `-c role=fin_owner`);
+  - засев `tests/upgrade/seed.py`, зонды `tests/upgrade/probe.py`.
+- Docker в среде нет: контейнеры проверены только CI (`infra/ci/staging_smoke.sh`), не мной.
+
+**(1) Вариант 4 — права после migrate и старт процессов**
+
+| Проверка | Результат |
+|---|---|
+| `check_db_security` web (`fin_app`) | `DB_SECURITY_OK` |
+| `check_db_security` worker (`fin_worker`, `-c role=fin_app`) | `DB_SECURITY_OK` |
+| web с `DB_MIGRATE_PASSWORD` в окружении | отказ старта `ImproperlyConfigured … (R-93)` |
+| web, подключённый как `fin_migrate` | отказ: «член роли fin_migrate», «владеет объектами схемы (614)» |
+| web, подключённый как `fin_backup` | отказ: `BYPASSRLS` |
+| `FIN_ENV=production` на базе staging | отказ старта |
+| Зонды D-42…D-52 на ролях staging | `UPGRADE_PROBES_OK`, 13/13 |
+
+**Обходы под `fin_app` (модель A3), изолированная копия.** Все отклонены:
+- `SET ROLE fin_owner` и `SET ROLE fin_migrate`;
+- `ALTER TABLE … DISABLE TRIGGER` и `… DISABLE ROW LEVEL SECURITY` («must be owner»);
+- `TRUNCATE ledger_entry_line`;
+- `COPY … TO PROGRAM`, `pg_read_file`, `lo_import`;
+- `CREATE EXTENSION dblink`;
+- временные таблицы: нет TEMP;
+- `CREATE` в `public`.
+
+Права роли:
+- `fin_app` не член ни одной роли.
+- 5 функций `SECURITY DEFINER`, у всех задан `search_path`.
+- На `audit_event` и `ledger_journal_entry` нет UPDATE, DELETE и TRUNCATE.
+
+**test_security_hardening (D-04) стал строже.** Diff с `dd1de37`:
+- у веб-процесса в production больше нет псевдонима `owner` (было `fin_owner` с отдельным паролем);
+- `DB_PASSWORD` у веб-процесса — отказ;
+- процесс `migrate` без `DB_PASSWORD` — отказ.
+
+Ни одна проверка не удалена.
+
+**Замечания (R-93 не блокируют, в пределах §5 модели угроз).**
+
+- **R93-F1 (низкий).** Запрет секретов проверяет только `DB_PASSWORD`, `DB_OWNER_PASSWORD`, `DB_MIGRATE_PASSWORD`, `POSTGRES_PASSWORD` и их `_FILE`.
+  - Проба: web с `PGPASSWORD=<пароль fin_migrate>` стартует (`DB_SECURITY_OK`). libpq использует этот пароль для любого нового соединения, так что A3 может подключиться как `fin_migrate`.
+  - Те же вопросы к `PGPASSFILE`, `PGSERVICEFILE`, `~/.pgpass`.
+  - Compose их не задаёт, поэтому это ошибка развёртывания, а не дефект комплекта.
+  - Предложение AGENT-01: добавить `PGPASSWORD`, `PGPASSFILE`, `PGSERVICEFILE` в отказ старта web/worker; `HOME=/tmp` уже не содержит `.pgpass`.
+- **R93-F2 (низкий/средний).** `fin_app` имеет INSERT, UPDATE, DELETE на `django_migrations`, а также на `django_content_type` и `auth_permission`. Источник — общий `GRANT … ON ALL TABLES` в `apps/core/rls.py:157`.
+  - Проба в транзакции с откатом: удалена запись `identity.0013…`, вставлена фиктивная `identity.0014_future_security_fix`. Обе операции приняты.
+  - Последствие при A3: будущая миграция безопасности будет помечена применённой и пропущена `migrate`; удаление записи сломает следующее обновление.
+  - Предложение AGENT-01: снять с `fin_app` запись в `django_migrations`, `django_content_type`, `auth_permission` и `auth_group*`; оставить только чтение, если оно нужно. Добавить их в `APP_TABLE_PRIVILEGE_LIMITS`, чтобы `check_db_security` и зонд D-49 это ловили.
+  - `update-staging.sh` уже сверяет отпечаток схемы: это смягчает риск, но не устраняет.
+- **R93-F3 (низкий).** `require_staging_env` отклоняет только `0.0.0.0` и `::`. Принимаются `[::]`, `::0`, `0:0:0:0:0:0:0:0` и публичные адреса (`8.8.8.8`).
+  - Предложение: белый список частных диапазонов (RFC 1918, 100.64/10, fd00::/8) или явное подтверждение для остальных.
+- **Наблюдение.** Метку `fin.env` проверяет сам процесс; A3 может переопределить её в своей сессии (`SET fin.env`). Это допустимо: метка защищает от ошибки конфигурации, а не от A3. Так и записать в модели угроз.
+
+**(2) Комплект STAGING (`infra/staging/*.sh`, `docker-compose.staging.yml`).**
+- **Сеть.** PostgreSQL и Redis без `ports`, только сеть `internal`. Наружу публикуется только nginx на `${STAGING_BIND_ADDR}`. Prometheus — `127.0.0.1:9090`. backend слушает `0.0.0.0:8000` только внутри сети compose, не опубликован.
+- **Настройки.** `DJANGO_DEBUG: "0"`, `FIN_ENV: staging`.
+- **Контейнеры.** `read_only`, `cap_drop: ALL`, `no-new-privileges`.
+- **Секреты.** Только docker secrets, каждому контейнеру свои. backend: `db_app_password`; worker и beat: `db_worker_password`.
+- **Демо-пароли.** В скриптах и compose литеральных паролей не найдено. `gen-secrets.sh` генерирует через `openssl rand` и `os.urandom`, `umask 077`, каталог 700. Повторный запуск не перезаписывает (замена только с `ROTATE` и словом подтверждения).
+- **Подтверждения.** `confirm` требует слово: `SWAP`, `ROLLBACK`, `IRREVERSIBLE`, `CI_CONFIRMED`, `FINGERPRINT_REVIEWED`, `ROTATE`. Без терминала — только явный `FIN_CONFIRM`.
+- **Синтаксис.** `bash -n` по всем скриптам — без ошибок.
+- **Права файлов секретов.** Файлы 644 внутри каталога 700 — нужно для чтения непривилегированным пользователем контейнера; приемлемо.
+
+**(3) RISK_REGISTER.** R-93 — «открыт, частично снижен». Вариант 4 реализован и проверен; 2a, 2c и 5 ждут директора; остаточный риск — `THREAT_MODEL_R93.md` §5 и R93-F1…F3. **R-93 не закрыт.**
+
+**(4) SERVER_ACCEPTANCE_72H.md.**
+- Все ссылки на скрипты существуют.
+- Добавлены `gen-secrets.sh`, слова подтверждения, `staging_smoke.sh`, `seed_demo`, способ запуска зондов в контейнере `migrate`, проверка `STAGING_BIND_ADDR`.
+- Исправлена ссылка на несуществующий сценарий нагрузки `concurrent`.
+
+**Исправление собственного инструмента AGENT-05.** На ролях staging зонд `ledger` в `tests/upgrade/probe.py` показал `проводок засева 0`.
+- Причина: владелец схемы там не SUPERUSER, и при FORCE RLS без контекста видит 0 строк. Значит, раньше проверка «0 несбалансированных» на такой базе была бы **пустой**.
+- Исправлено: проверка идёт по каждой компании под `fin_app` с контекстом её CEO.
+- Повторно: на staging-ролях `UPGRADE_PROBES_OK` (компаний 2, проводок 10, несбалансированных 0); `upgrade_regression.sh` — `UPGRADE_REGRESSION_OK base=dd1de37`.
+
+**Итог.** Вариант 4 R-93 **принят независимо (AGENT-05)** в пределах модели угроз. Комплект STAGING принят с замечаниями R93-F1…F3: они не блокируют установку на тестовый сервер, их рекомендуется исправить до 72-часового испытания. R-93 остаётся открытым.

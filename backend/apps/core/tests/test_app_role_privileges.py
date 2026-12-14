@@ -60,7 +60,7 @@ def test_django_service_tables_are_read_only_for_app_role_r93_f2():
             assert cur.fetchone()[0], table
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db  # внешняя транзакция теста: SET LOCAL ROLE снимается откатом, flush не нужен
 def test_app_role_cannot_forge_migration_record_r93_f2():
     from django.db import DatabaseError, transaction
 

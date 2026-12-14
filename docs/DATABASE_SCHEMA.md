@@ -574,7 +574,7 @@ erDiagram
 
 Для каждой таблицы: назначение, связи (внешние ключи), ограничения (UNIQUE/CHECK/EXCLUDE), индексы, изоляция (RLS, FORCE, политики), права роли приложения, триггеры защиты. «Права `fin_app`: … DELETE» у журнальных таблиц не означает возможность удаления: проведённые записи защищены триггерами (`*_guard`, `*_immutable`) и запретом TRUNCATE (тест `test_db_protection.py`).
 
-Всего таблиц: **92**.
+Всего таблиц: **93**.
 
 #### `accountable_issue`
 
@@ -842,7 +842,7 @@ erDiagram
 - Связи: нет
 - Индексы: 1
 - Изоляция: без `company_id`; RLS выключена; политики: нет
-- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Права `fin_app`: SELECT, INSERT
 
 #### `identity_login_attempt`
 
@@ -863,7 +863,7 @@ erDiagram
 - Индексы: 4 (`identity_recovery_code_code_hash_664a77cc_like`, `identity_recovery_code_code_hash_key`, `identity_recovery_code_user_id_2eb2542c`)
 - Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
-- Триггеры: `identity_recovery_code_foreign_credentials_guard`
+- Триггеры: `identity_recovery_code_foreign_credentials_guard`, `recovery_code_mfa_integrity`, `recovery_code_not_used`, `recovery_code_register_use`
 
 #### `identity_totp_device`
 
@@ -874,7 +874,15 @@ erDiagram
 - Индексы: 2 (`identity_totp_device_user_id_key`)
 - Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
 - Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
-- Триггеры: `identity_totp_device_foreign_credentials_guard`
+- Триггеры: `identity_totp_device_foreign_credentials_guard`, `totp_device_mfa_integrity`
+
+#### `identity_used_recovery_code`
+
+- Назначение: Реестр хешей использованных резервных кодов 2FA (D-51): использованный код повторно не выпускается; роль приложения — только чтение и вставка.
+- Связи: нет
+- Индексы: 1
+- Изоляция: без `company_id`; RLS выключена; политики: нет
+- Права `fin_app`: SELECT, INSERT
 
 #### `identity_user`
 
@@ -895,7 +903,7 @@ erDiagram
 - Ограничения: UNIQUE `UNIQUE (key_hash)`
 - Индексы: 5 (`identity_us_user_id_2e6852_idx`, `identity_user_session_key_hash_166ad70a_like`, `identity_user_session_key_hash_key`, `identity_user_session_user_id_48b38a12`)
 - Изоляция: без `company_id`; RLS включена, FORCE; политики: `owner_all` (ALL), `user_company` (ALL)
-- Права `fin_app`: SELECT, INSERT, UPDATE, DELETE
+- Права `fin_app`: SELECT, INSERT, UPDATE
 - Триггеры: `identity_user_session_foreign_credentials_guard`, `user_session_key_not_ended`, `user_session_register_end`, `user_session_time_bound`
 
 #### `importer_import_batch`

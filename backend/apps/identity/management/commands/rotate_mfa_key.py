@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.audit import services as audit
-from apps.core.rls import SYSTEM_ROLE, rls_context
+from apps.core.owner import owner_alias
 from apps.identity import crypto
 from apps.identity.models import TOTPDevice
 
@@ -21,8 +21,9 @@ class Command(BaseCommand):
         parser.add_argument("--apply", action="store_true", help="выполнить перешифрование (без флага — только отчёт)")
 
     def handle(self, *args, **options):
-        with transaction.atomic():
-            devices = list(TOTPDevice.objects.select_for_update().select_related("user").order_by("pk"))
+        # Вся команда — ролью-владельцем (D-52): блокировка и запись в одном соединении.
+        with owner_alias() as db, transaction.atomic(using=db):
+            devices = list(TOTPDevice.objects.using(db).select_for_update().select_related("user").order_by("pk"))
             stale, broken = [], []
             for device in devices:
                 if crypto.is_current(device.secret_encrypted):
@@ -41,9 +42,7 @@ class Command(BaseCommand):
             if options["apply"]:
                 for device, new_token in stale:
                     device.secret_encrypted = new_token
-                    # Служебный контекст SYSTEM: секрет привязанного устройства меняется только так (D-50).
-                    with rls_context(device.user.company_id, None, SYSTEM_ROLE):
-                        device.save(update_fields=["secret_encrypted"])
+                    device.save(using=db, update_fields=["secret_encrypted"])
                     audit.record("identity.mfa_key_rotated", company_id=device.user.company_id, actor_id=None,
                                  object_type="user", object_id=device.user_id)
         verb = "перешифровано" if options["apply"] else "требуют перешифрования"

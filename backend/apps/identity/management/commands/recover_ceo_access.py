@@ -15,9 +15,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.audit import services as audit
-from apps.core.rls import SYSTEM_ROLE, rls_context
-from apps.identity import backends, mfa, sessions
-from apps.identity.models import Role, User
+from apps.core.owner import owner_alias
+from apps.core.rls import rls_context
+from apps.identity import backends, ratelimit, sessions
+from apps.identity.models import RecoveryCode, Role, TOTPDevice, User
 
 
 class Command(BaseCommand):
@@ -46,9 +47,13 @@ class Command(BaseCommand):
             raise CommandError(f"Повторное восстановление возможно не раньше {allowed:%Y-%m-%d %H:%M} UTC")
 
         temp_password = None
-        # Служебный контекст SYSTEM: сброс привязанного второго фактора разрешён триггером D-50 только CEO и SYSTEM.
-        with rls_context(ceo.company_id, None, SYSTEM_ROLE):
-            mfa.reset(ceo)
+        # Сброс привязанного второго фактора — ролью-владельцем (D-52): триггер mfa_integrity не пускает роль
+        # приложения ни по какому значению app.role; команда сама проверила ключ восстановления.
+        with owner_alias() as db:
+            TOTPDevice.objects.using(db).filter(user_id=ceo.pk).delete()
+            RecoveryCode.objects.using(db).filter(user_id=ceo.pk).delete()
+        ratelimit.mfa_succeeded(ceo.pk)
+        with rls_context(ceo.company_id, None, None):
             ended = sessions.end_all(ceo, "ceo_recovery")
             ceo.last_recovery_at = now
             # Период охлаждения: чувствительные команды недоступны, пока директор не убедится, что доступ у него.

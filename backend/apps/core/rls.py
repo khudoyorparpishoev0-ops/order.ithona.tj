@@ -175,6 +175,8 @@ APP_TABLE_PRIVILEGE_LIMITS = {
     "identity_user_session": {"DELETE"},
     # D-48: реестр ключей завершённых сессий — только чтение и вставка.
     "identity_ended_session_key": {"UPDATE", "DELETE"},
+    # D-51: реестр использованных резервных кодов — только чтение и вставка.
+    "identity_used_recovery_code": {"UPDATE", "DELETE"},
 }
 
 

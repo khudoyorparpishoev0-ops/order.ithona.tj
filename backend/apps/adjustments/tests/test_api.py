@@ -44,8 +44,10 @@ def test_adjustment_flow_and_permissions(company, ceo, users, clients, api_clien
 
     assert [a["id"] for a in get(clients["ACCOUNTANT"], "adjustments").json()["results"]] == [aid]
     assert get(clients["ACCOUNTANT"], f"adjustments/{aid}").status_code == 200
+    assert get(clients["CASHIER"], "adjustments").json()["results"] == []
+    for role in ("CHIEF_ENGINEER", "REQUESTER"):  # D-23: раздел для них не существует — 404, не пустой список
+        assert get(clients[role], "adjustments").status_code == 404
     for role in ("CASHIER", "CHIEF_ENGINEER", "REQUESTER"):
-        assert get(clients[role], "adjustments").json()["results"] == []
         assert get(clients[role], f"adjustments/{aid}").status_code == 404
     missing = get(clients["CASHIER"], f"adjustments/{uuid.uuid4()}")
     assert missing.json() == get(clients["CASHIER"], f"adjustments/{aid}").json()  # закрытое = несуществующее

@@ -1,51 +1,53 @@
 {
- "agent": "AGENT-02",
- "branch": "agent/02-financial-core",
- "updated": "2026-12-13",
- "current_task": "MASTER NIGHT COMMAND STAGE 2 COMPLETION §3: строгая проверка книги, независимые тесты в строгом режиме",
- "last_completed_task": "book_is_balanced строгий (пустая книга, баланс каждой проводки, курс TJS, ожидаемые количества по operation_type) в 25 местах вызова; независимые тесты tests/ зелёные в строгом режиме TEST_AS_APP_ROLE=2",
- "remaining_tasks": [
-  "Независимая приёмка изменений tests/ — AGENT-05 (владелец tests/, AGENT-02 своё не принимает)",
-  "A2-09 закрытие периодов T2 — не начато в этой волне",
-  "D-41 — вопрос директора",
-  "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения по счёту 1110"
- ],
- "changed_files": [
-  "tests/conftest.py",
-  "tests/acceptance/flow.py",
-  "tests/acceptance/test_flow_helper_strict.py",
-  "tests/acceptance/test_*.py (10 файлов: expect= в вызовах book_is_balanced)",
-  "tests/security/test_rls_guard.py",
-  "tests/security/test_audit_chain.py",
-  "tests/security/test_auth_independent.py",
-  "tests/security/test_confidentiality_a03.py",
-  "tests/financial/test_ledger_invariants.py",
-  "tests/financial/test_treasury_invariants.py",
-  "tests/financial/test_budget_control_independent.py",
-  "tests/backup/test_restore_drill.py",
-  "tests/acceptance/test_book_vs_request_totals.py"
- ],
- "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
- "test_results": "tests/ обычный: 1981 passed, 3 skipped, 12 xfailed; tests/ строгий (TEST_AS_APP_ROLE=2): 1981 passed, 3 skipped, 12 xfailed (до исправления: 23 failed). Мутации SUP_OFFSET: двойная проводка — старый хелпер ловит 2 теста, новый 3; потерянная проводка — старый 3, новый 4. ruff: All checks passed",
- "known_issues": [
-  "Ожидаемые количества проводок зафиксированы по фактическому прогону и сверены с назначением каждого теста; в гоночном тесте выводятся из принятых команд",
-  "В 2 параметризованных местах (test_d28_independent:75, test_book_vs_request_totals:90) набор операций зависит от сценария — там только структурная строгая проверка"
- ],
- "dependencies": [
-  "AGENT-03 receivables/payroll",
-  "AGENT-01 Celery beat"
- ],
- "next_action": "AGENT-05: независимо принять изменения tests/; затем A2-09",
- "last_completed": "docs/INDEPENDENT_REVIEW_A5.md; backend/apps/ledger/tests/test_periods_a209.py",
- "remaining": [
-  "независимая проверка D-34 AGENT-05"
- ],
- "errors": [],
- "tests": {
-  "requests+treasury+ledger обычный": "238 passed, 1 skipped",
-  "то же строгий": "239 passed",
-  "backend весь": "829 passed, 3 skipped",
-  "../tests": "1909 passed, 3 skipped, 10 xfailed",
-  "ruff": "All checks passed!"
- }
+  "agent": "AGENT-02",
+  "branch": "agent/02-financial-core",
+  "updated": "2026-12-13",
+  "current_task": "нет (STAGE 3 пакет AGENT-02 завершён)",
+  "last_completed_task": "book_is_balanced строгий (пустая книга, баланс каждой проводки, курс TJS, ожидаемые количества по operation_type) в 25 местах вызова; независимые тесты tests/ зелёные в строгом режиме TEST_AS_APP_ROLE=2",
+  "remaining_tasks": [
+    "Независимая приёмка изменений tests/ — AGENT-05 (владелец tests/, AGENT-02 своё не принимает)",
+    "A2-09 закрытие периодов T2 — не начато в этой волне",
+    "D-41 — вопрос директора",
+    "TRANSFER_DISC_EMPLOYEE, CASH_SHORTAGE_EMPLOYEE — ждут решения по счёту 1110"
+  ],
+  "changed_files": [
+    "backend/apps/adjustments/api/views.py",
+    "backend/apps/adjustments/tests/test_api.py",
+    "backend/apps/ledger/services.py",
+    "backend/apps/treasury/services.py",
+    "backend/apps/ledger/tests/test_period_close_concurrency.py",
+    "backend/apps/ledger/tests/test_period_close_t2.py",
+    "backend/apps/ledger/tests/test_e2e_money_flow.py",
+    "backend/apps/treasury/tests/test_receive_fx_single_line.py",
+    "tests/security/rbac_matrix.py",
+    "docs/AUDIT_FINDINGS.md"
+  ],
+  "last_commit": "см. git log agent/02-financial-core (волна 7: b569524, e0675f4, 4d9bc06, f761804 и следующий)",
+  "test_results": "tests/ обычный: 1981 passed, 3 skipped, 12 xfailed; tests/ строгий (TEST_AS_APP_ROLE=2): 1981 passed, 3 skipped, 12 xfailed (до исправления: 23 failed). Мутации SUP_OFFSET: двойная проводка — старый хелпер ловит 2 теста, новый 3; потерянная проводка — старый 3, новый 4. ruff: All checks passed",
+  "known_issues": [
+    "Ожидаемые количества проводок зафиксированы по фактическому прогону и сверены с назначением каждого теста; в гоночном тесте выводятся из принятых команд",
+    "В 2 параметризованных местах (test_d28_independent:75, test_book_vs_request_totals:90) набор операций зависит от сценария — там только структурная строгая проверка"
+  ],
+  "dependencies": [
+    "AGENT-03 receivables/payroll",
+    "AGENT-01 Celery beat"
+  ],
+  "next_action": "ждать приёмки AGENT-05 и указаний координатора",
+  "last_completed": "A2-09 закрытие периодов T2; D-23 adjustments; D-54 treasury; e2e денежного потока; независимая проверка DIR_SETTLE_OUT (393c721) — принято с D-53",
+  "remaining": [
+    "независимая приёмка AGENT-05: A2-09, D-23 adjustments, D-54",
+    "AGENT-03: D-53, блокирующая проверка over_limit при закрытии, проверки ведомостей/процентов",
+    "AGENT-01: D-23 documents/files",
+    "D-41 — решение директора"
+  ],
+  "errors": [],
+  "tests": {
+    "requests+treasury+ledger обычный": "238 passed, 1 skipped",
+    "то же строгий": "239 passed",
+    "backend весь": "829 passed, 3 skipped",
+    "../tests": "1909 passed, 3 skipped, 10 xfailed",
+    "ruff": "All checks passed!"
+  },
+  "worktree": "/home/user/wt/a02",
+  "updated_at": "2026-12-14"
 }

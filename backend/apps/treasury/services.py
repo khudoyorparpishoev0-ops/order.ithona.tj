@@ -717,16 +717,16 @@ def receive_to_account(*, company_id, actor_id, money_account_id, amount, credit
         if rate is None:
             raise FxRateRequired("Не задан курс валюты на дату поступления")
         base = (amount * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
-        if len(credits) > 1:
-            # Эквиваленты строк считаются тем же курсом; остаток округления ложится на последнюю строку,
-            # чтобы проводка сошлась в базовой валюте до копейки.
-            left, priced = base, []
-            for i, c in enumerate(credits):
-                part = left if i == len(credits) - 1 else (
-                    money(c.amount) * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
-                priced.append(dataclasses.replace(c, amount_base=part))
-                left -= part
-            credits = priced
+        # Эквиваленты строк считаются тем же курсом; остаток округления ложится на последнюю строку, чтобы проводка
+        # сошлась в базовой валюте до копейки. Для единственной строки — тоже: без эквивалента post_entry отвергал
+        # валютную строку, взявшую курс из справочника (поступление в валюте без явного курса было невозможно).
+        left, priced = base, []
+        for i, c in enumerate(credits):
+            part = left if i == len(credits) - 1 else (
+                money(c.amount) * Decimal(str(rate))).quantize(CENT, rounding=ROUND_HALF_UP)
+            priced.append(dataclasses.replace(c, amount_base=part))
+            left -= part
+        credits = priced
     debit = Line(account=acc.ledger_code, side="DEBIT", amount=amount, currency=acc.currency, amount_base=base,
                  fx_rate=None if settle_at_rate else debit_rate, fx_rate_source=debit_source,
                  fx_rate_date=credit_line.fx_rate_date, money_account_id=acc.pk,
@@ -1227,6 +1227,13 @@ def close_checks(company_id, period_type, start_date, end_date) -> list:
     if mismatch:
         issues.append(CloseIssue("balance_cache_mismatch", "Остатки счетов расходятся с главной книгой",
                                  len(mismatch), True, tuple(mismatch)))
+    reserved = Reservation.unscoped.filter(company_id=company_id, status=ReservationStatus.ACTIVE)
+    if reserved.exists():
+        # Резерв — не проводка и не расход (канон §5); в отчёте закрытия показывается явно и переходит в следующий
+        # период (WORKFLOWS §9.1 «Результат закрытия»). Закрытие не блокирует.
+        issues.append(CloseIssue("active_reservations", "Есть активные резервы под заявки (переходят в следующий "
+                                 "период)", reserved.count(), False,
+                                 tuple(reserved.values_list("payment_request_id", flat=True)[:50])))
     accountable = MoneyAccountBalance.unscoped.filter(company_id=company_id, money_account__kind=K.ACCOUNTABLE,
                                                       balance__gt=0)
     if accountable.exists():

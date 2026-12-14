@@ -11,6 +11,7 @@ from .models import (
     DocumentAllocation,
     Payment,
     PaymentRequest,
+    PaymentStatus,
     SupplierRefund,
     VerificationStatus,
 )
@@ -142,9 +143,18 @@ def period_close_issues(company_id, period_type, start_date, end_date) -> list:
     if period_type == "DAY":
         return issues
     over = active_payments(company_id=company_id, over_limit=True, paid_on__gte=start_date, paid_on__lte=end_date)
-    if over.exists():
-        issues.append(CloseIssue("payments_over_limit", "Есть оплаты сверх утверждённой суммы", over.count(), False,
-                                 tuple(over.values_list("request_id", flat=True)[:50])))
+    # WORKFLOWS §9.1: «Нет оплат over_limit без решения CEO» — блокирует. Решение CEO — дополнительное утверждение
+    # заявки (WORKFLOWS §3, ACCOUNTING_RULES `PAY_*`+`over_limit`): пока заявка OVERPAID, решения нет.
+    pending_over = over.filter(request__payment_status=PaymentStatus.OVERPAID)
+    if pending_over.exists():
+        issues.append(CloseIssue("payments_over_limit_without_ceo_decision",
+                                 "Есть оплаты сверх утверждённой суммы без решения директора", pending_over.count(),
+                                 True, tuple(pending_over.values_list("request_id", flat=True)[:50])))
+    decided_over = over.exclude(request__payment_status=PaymentStatus.OVERPAID)
+    if decided_over.exists():
+        issues.append(CloseIssue("payments_over_limit", "Оплаты сверх утверждённой суммы (решение директора есть)",
+                                 decided_over.count(), False,
+                                 tuple(decided_over.values_list("request_id", flat=True)[:50])))
     open_requests = base.filter(approval_status=ApprovalStatus.APPROVED, is_closed=False,
                                 created_at__date__lte=end_date)
     if open_requests.exists():

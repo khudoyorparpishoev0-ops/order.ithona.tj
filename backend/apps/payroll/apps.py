@@ -17,6 +17,8 @@ class PayrollConfig(AppConfig):
         # Проводки зарплаты меняют ведомость и аванс: сторнируются только выплата и начисление целиком,
         # вместе с пересчётом ведомости обработчиком владельца в той же транзакции.
         ledger_hooks.register_reversal_guard(selectors.reversal_guard)
+        # WORKFLOWS §9.1: «Ведомости за период утверждены» — предупреждение в чек-листе закрытия.
+        ledger_hooks.register_close_check(selectors.period_close_issues)
         from apps.adjustments import hooks as adjustment_hooks
 
         from . import services

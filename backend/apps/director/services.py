@@ -117,6 +117,9 @@ def register(kind: str, data: dict, idempotency_key: str):
         raise DomainError("basis_required", "Укажите основание операции", status=422)
     key = f"director:{kind}:{idempotency_key}"
     description = f"{title}: {basis}"
+    # D-53: повтор с тем же ключом возвращает исходную проводку, предел по сальдо проверяется только при первом
+    # проведении (после позднейших операций сальдо иное). Конфликт тела по-прежнему ловит ledger (409).
+    replay = ledger_selectors.entry_by_idempotency_key(company_id, key) is not None
     if direction == "IN":
         entry = treasury.receive_to_account(
             company_id=company_id, actor_id=actor_id, money_account_id=acc.pk, amount=amount, operation_type=op,
@@ -127,10 +130,12 @@ def register(kind: str, data: dict, idempotency_key: str):
             company_id=company_id, actor_id=actor_id, money_account_id=acc.pk, amount=amount,
             debit_line=Line(code, "DEBIT", amount, acc.currency), operation_type=op, entry_date=on,
             idempotency_key=key, description=description, source_type=SOURCE, is_confidential=True)
-        if op in NON_NEGATIVE:
+        if op in NON_NEGATIVE and not replay:
             code_, err_code, message = NON_NEGATIVE[op]
             if _credit_balance_negative(company_id, code_, acc.currency):
                 raise DomainError(err_code, message, status=422)
+    if replay:
+        return entry
     _audit(f"director.{kind}", entry, {"operation_type": op, "amount": str(amount), "currency": acc.currency,
                                        "money_account_id": str(acc.pk), "basis": basis})
     return entry

@@ -6,7 +6,15 @@ from decimal import Decimal
 
 from apps.core.context import current_role, current_user_id
 
-from .models import Employee, EmployeeRate, PayrollLine, PayrollLineProject, PayrollSheet, Timesheet
+from .models import (
+    Employee,
+    EmployeeRate,
+    PayrollLine,
+    PayrollLineProject,
+    PayrollSheet,
+    SheetStatus,
+    Timesheet,
+)
 
 ZERO = Decimal("0.00")
 ACCRUED = ("APPROVED", "PARTIALLY_PAID", "PAID")
@@ -108,3 +116,19 @@ def director_employee():
     from django.contrib.auth import get_user_model
     ceo_ids = get_user_model().objects.filter(role="CEO").values_list("pk", flat=True)
     return Employee.objects.filter(user_id__in=list(ceo_ids), is_active=True).order_by("created_at").first()
+
+
+def period_close_issues(company_id, period_type, start_date, end_date) -> list:
+    """WORKFLOWS §9.1 «Ведомости за период утверждены» — месяц/год, предупреждение (не блокирует).
+    Не утверждена = DRAFT/SUBMITTED (в т. ч. предварительная ведомость, решение №83)."""
+    from apps.ledger.periods import CloseIssue
+
+    if period_type == "DAY":
+        return []
+    sheets = PayrollSheet.unscoped.filter(company_id=company_id, period__gte=start_date.replace(day=1),
+                                          period__lte=end_date,
+                                          status__in=(SheetStatus.DRAFT, SheetStatus.SUBMITTED))
+    if not sheets.exists():
+        return []
+    return [CloseIssue("payroll_sheets_not_approved", "Есть неутверждённые зарплатные ведомости за период",
+                       sheets.count(), False, tuple(str(pk) for pk in sheets.values_list("pk", flat=True)[:50]))]
